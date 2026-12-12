@@ -1,6 +1,6 @@
 // Pieces that more than one screen uses: a group's card, a check-in card, the week strip,
 // reading links and the reaction bar.
-import { Image, Pressable, View } from 'react-native';
+import { Alert, Image, Pressable, View } from 'react-native';
 import { router } from 'expo-router';
 import type { Firestore } from 'firebase/firestore';
 import * as Haptics from 'expo-haptics';
@@ -12,7 +12,7 @@ import { groupStreak } from './domain/groups.ts';
 import { formatPassage, type Passage } from './domain/passages.ts';
 import { countsByDay, type ReadersByDay } from './backend/days.ts';
 import { act } from './act.ts';
-import { StatusOutline } from './status.tsx';
+import { COMPLETE_RING, StatusOutline } from './status.tsx';
 import { radius, space } from './theme.ts';
 import { Avatar, Card, Icon, Photos, Pill, T, styles, useTheme } from './ui.tsx';
 
@@ -58,6 +58,53 @@ export function readersLine(readers: number, count: number | null): string {
  * How much of a group has read today, as a bar with no number. Its outline is yours: gray until
  * you have done your QT today, then shimmering gold.
  */
+/** How tall the share bar stands on Main, and the ring StatusOutline draws around it. */
+const GLANCE_BAR = 72;
+const BAR_RING = 2 + 1.5;
+/** The picture on a group's card in a list. */
+const CARD_FACE = 48;
+
+/** Join a group with a code, or create one. */
+export function chooseAddGroup() {
+  Alert.alert('Add a group', undefined, [
+    { text: 'Join a group', onPress: () => router.push('/join') },
+    { text: 'Create a group', onPress: () => router.push('/new-group') },
+    { text: 'Cancel', style: 'cancel' },
+  ]);
+}
+
+/**
+ * Stands in for your groups while you have none: a dashed outline the size of a group's card,
+ * on Main (`glance`) or in a list, that offers to join or create one.
+ */
+export function AddGroupCard({ glance }: { glance?: boolean }) {
+  const { palette } = useTheme();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel="Add or join a group"
+      onPress={chooseAddGroup}
+      style={({ pressed }) => [
+        styles.card,
+        {
+          backgroundColor: 'transparent',
+          borderStyle: 'dashed',
+          borderWidth: 1,
+          // Mist at 30%.
+          borderColor: `${palette.mist}4D`,
+          opacity: pressed ? 0.6 : 1,
+        },
+        glance ? { padding: space.md } : null,
+      ]}
+    >
+      <View style={[styles.row, { justifyContent: 'center', gap: space.sm, minHeight: glance ? GLANCE_BAR + 2 * BAR_RING : CARD_FACE }]}>
+        <Icon name="plus" size={18} color="peacock" />
+        <T variant="bodyStrong" color="inkSoft">Add or join a group</T>
+      </View>
+    </Pressable>
+  );
+}
+
 export function ShareBar({ share, read, height }: {
   share: number;
   read: boolean;
@@ -69,7 +116,8 @@ export function ShareBar({ share, read, height }: {
   return (
     <StatusOutline done={read} radius={7} gap={1.5} gapColor={palette.card} style={height ? undefined : { alignSelf: 'stretch' }}>
       <View style={[{ backgroundColor: palette.cardAlt, borderRadius: 4, overflow: 'hidden' }, height ? { width: 8, height, justifyContent: 'flex-end' } : { height: 8 }]}>
-        <View style={[{ backgroundColor: palette.inkFaint, borderRadius: 4 }, height ? { height: fill } : { width: fill, height: '100%' }]} />
+        {/* The share that read, in the same green as a day's pie. */}
+        <View style={[{ backgroundColor: palette.complete, borderRadius: 4 }, height ? { height: fill } : { width: fill, height: '100%' }]} />
       </View>
     </StatusOutline>
   );
@@ -84,7 +132,7 @@ export function GroupCard({ group, days, count, today, read, nameOf, photoOf }: 
   days: ReadersByDay;
   count: number | null;
   today: DayKey;
-  /** Whether you have done your QT today, which colors the bar. */
+  /** Whether you have done your QT today, which outlines the bar in gold. */
   read: boolean;
   nameOf: (uid: string) => string;
   photoOf: (uid: string) => string | null;
@@ -95,7 +143,7 @@ export function GroupCard({ group, days, count, today, read, nameOf, photoOf }: 
   return (
     <Card onPress={() => router.push(`/group/${group.id}`)} accessibilityLabel={`Open ${group.name}. ${readersLine(readers.length, count)}`}>
       <View style={[styles.row, { gap: space.md }]}>
-        <Avatar uid={group.id} name={group.name} size={48} photo={group.photo} />
+        <Avatar uid={group.id} name={group.name} size={CARD_FACE} photo={group.photo} />
         <View style={{ flex: 1, gap: 6 }}>
           <T variant="bodyStrong" numberOfLines={1}>{group.name}</T>
           {readers.length > 0 ? <AvatarRow uids={readers} nameOf={nameOf} photoOf={photoOf} size={22} max={6} done /> : null}
@@ -118,7 +166,7 @@ export function GroupGlance({ group, days, count, today, read }: {
   days: ReadersByDay;
   count: number | null;
   today: DayKey;
-  /** Whether you have done your QT today, which colors the bar. */
+  /** Whether you have done your QT today, which outlines the bar in gold. */
   read: boolean;
 }) {
   const readers = (days[today] ?? []).length;
@@ -134,7 +182,7 @@ export function GroupGlance({ group, days, count, today, read }: {
         <Avatar uid={group.id} name={group.name} size={40} photo={group.photo} />
         <StreakBadge count={streak} />
       </View>
-      <ShareBar share={readers / total} read={read} height={72} />
+      <ShareBar share={readers / total} read={read} height={GLANCE_BAR} />
     </Card>
   );
 }
@@ -171,8 +219,9 @@ export function WeekStrip({ days, done, today, photos }: {
                 height: size,
                 borderRadius: size / 2,
                 overflow: 'hidden',
-                backgroundColor: isDone ? palette.done : palette.cardAlt,
-                borderWidth: isToday ? 2 : 0,
+                // A completed day matches a full pie; the rest, its track (Mist at 6%).
+                backgroundColor: isDone ? palette.complete : `${palette.mist}0F`,
+                borderWidth: isToday || isDone ? COMPLETE_RING : 0,
                 borderColor: palette.lamp,
                 alignItems: 'center',
                 justifyContent: 'center',
@@ -180,8 +229,6 @@ export function WeekStrip({ days, done, today, photos }: {
             >
               {photo ? (
                 <Image source={{ uri: `data:image/jpeg;base64,${photo}` }} style={{ width: '100%', height: '100%' }} resizeMode="cover" />
-              ) : isDone ? (
-                <Icon name="checkmark" size={size * 0.46} color="card" />
               ) : null}
             </View>
           </View>

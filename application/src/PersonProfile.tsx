@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Share, View } from 'react-native';
+import { Pressable, Share, View } from 'react-native';
 import { Stack, router } from 'expo-router';
 import { act, confirm } from './act.ts';
 import { recentFriendCheckIns } from './backend/checkins.ts';
@@ -14,15 +14,74 @@ import { liveStreak } from './domain/streaks.ts';
 import { appInviteMessage } from './links.ts';
 import { ProfileStats } from './ProfileStats.tsx';
 import { useReady } from './session.tsx';
+import { StatusOutline } from './status.tsx';
 import { space } from './theme.ts';
-import { Avatar, Button, Card, Screen, SectionTitle, T, styles } from './ui.tsx';
+import { Avatar, Button, Card, Glass, Icon, Screen, SectionTitle, T, styles } from './ui.tsx';
+
+const FACE = 112;
+const RING = 2.5;
+const RING_GAP = 3;
+const PILL = 32;
+const CONTROL = 36;
 
 /**
- * A person's page: picture, name, streak, shared groups and recent reading. Your own page adds
- * a link to Edit profile, your lifetime numbers, a weekly report and Share Lamplight.
+ * The top of your own page: your picture outlined in gold once you've read today, your streak
+ * on a pill across its lower edge, your name, then Share Lamplight and Edit profile.
+ */
+function MyHeader() {
+  const { me, profile, myCheckIns, today, photoOf } = useReady();
+  const name = profile?.name ?? '';
+  const readToday = myCheckIns.some((c) => c.day === today);
+  const share = () => {
+    if (profile) Share.share({ message: appInviteMessage(profile.friendCode) }).catch(() => undefined);
+  };
+  return (
+    <View style={{ alignItems: 'center' }}>
+      <View style={{ marginBottom: PILL / 2 }}>
+        <StatusOutline done={readToday} radius={FACE} width={RING} gap={RING_GAP}>
+          <Avatar uid={me} name={name} size={FACE} photo={photoOf(me)} />
+        </StatusOutline>
+        <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, bottom: -PILL / 2, alignItems: 'center' }}>
+          <Glass height={PILL} style={{ paddingHorizontal: space.md }}>
+            <StreakBadge count={liveStreak(profile?.streak, today)} />
+          </Glass>
+        </View>
+      </View>
+      <T variant="title" align="center" style={{ marginTop: space.md }}>{name}</T>
+      <View style={[styles.row, { gap: space.sm, marginTop: space.md }]}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Share Lamplight"
+          disabled={!profile}
+          onPress={share}
+          style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}
+        >
+          <Glass height={CONTROL} style={[styles.row, { gap: 6, paddingHorizontal: space.md }]}>
+            <Icon name="square.and.arrow.up" size={16} />
+            <T variant="bodyStrong">Share</T>
+          </Glass>
+        </Pressable>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Edit profile"
+          onPress={() => router.push('/edit-profile')}
+          style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}
+        >
+          <Glass height={CONTROL}>
+            <Icon name="pencil" size={16} />
+          </Glass>
+        </Pressable>
+      </View>
+    </View>
+  );
+}
+
+/**
+ * A person's page: picture, name, streak, shared groups and recent reading. Your own page has
+ * Share Lamplight and Edit profile under your name, then your lifetime numbers and a weekly report.
  */
 export function PersonProfile({ uid }: { uid: string }) {
-  const { db, me, profile, friends, incoming, outgoing, groups, profiles, memberCounts, today, nameOf, photoOf, loadProfiles } = useReady();
+  const { db, me, friends, incoming, outgoing, groups, profiles, memberCounts, today, nameOf, photoOf, loadProfiles } = useReady();
   const [recent, setRecent] = useState<CheckIn[]>([]);
   const [memberOf, setMemberOf] = useState<Set<string> | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -71,20 +130,19 @@ export function PersonProfile({ uid }: { uid: string }) {
   return (
     <Screen padTop={false}>
       <Stack.Screen options={{ title: isMe ? 'Your profile' : '' }} />
-      <View style={{ alignItems: 'center' }}>
-        <Avatar uid={uid} name={name} size={84} photo={photo} />
-        <T variant="title" align="center" style={{ marginTop: space.md }}>{name}</T>
-        <View style={{ marginTop: space.sm }}>
-          <StreakBadge count={liveStreak(isMe ? profile?.streak : profiles[uid]?.streak, today)} />
-        </View>
-      </View>
-
       {isMe ? (
-        <Card>
-          <T color="inkSoft">Friends see your name, picture, streak and last 7 check-ins on this page.</T>
-          <Button label="Edit profile" icon="pencil" kind="secondary" onPress={() => router.push('/edit-profile')} style={{ marginTop: space.md }} />
-        </Card>
-      ) : !isFriend ? (
+        <MyHeader />
+      ) : (
+        <View style={{ alignItems: 'center' }}>
+          <Avatar uid={uid} name={name} size={84} photo={photo} />
+          <T variant="title" align="center" style={{ marginTop: space.md }}>{name}</T>
+          <View style={{ marginTop: space.sm }}>
+            <StreakBadge count={liveStreak(profiles[uid]?.streak, today)} />
+          </View>
+        </View>
+      )}
+
+      {!isMe && !isFriend ? (
         <Card>
           {incoming.includes(uid) ? (
             <Button label={`Accept ${name.split(/\s+/)[0]}’s request`} busy={busy === 'f'} onPress={() => act(() => acceptFriend(db, me, uid), busyFor('f'))} />
@@ -158,16 +216,6 @@ export function PersonProfile({ uid }: { uid: string }) {
             )}
           </Card>
         </>
-      ) : null}
-
-      {isMe && profile ? (
-        <Button
-          label="Share Lamplight"
-          icon="square.and.arrow.up"
-          kind="secondary"
-          onPress={() => Share.share({ message: appInviteMessage(profile.friendCode) }).catch(() => undefined)}
-          style={{ marginTop: space.xl }}
-        />
       ) : null}
 
       {isFriend ? (

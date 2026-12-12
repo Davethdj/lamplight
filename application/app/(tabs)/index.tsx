@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { Animated, Pressable, View } from 'react-native';
 import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { GroupGlance, WeekStrip, useOpenReading } from '../../src/components.tsx';
+import { AddGroupCard, GroupGlance, WeekStrip, useOpenReading } from '../../src/components.tsx';
 import { monthOf, parseDayKey, weekOf } from '../../src/domain/dates.ts';
 import { monthInsights } from '../../src/domain/insights.ts';
 import { formatPassage, formatPassages, nextPassage, type Passage } from '../../src/domain/passages.ts';
@@ -101,7 +101,9 @@ export default function Main() {
             </Pressable>
 
             {/* Up to three groups: the group streak and the share of the group that read today. */}
-            {groups.length > 0 ? (
+            {groups.length === 0 ? (
+              <AddGroupCard glance />
+            ) : (
               <View style={[styles.row, { gap: space.sm }]}>
                 {groups.slice(0, GROUPS_SHOWN).map((g) => (
                   <GroupGlance key={g.id} group={g} days={groupDays[g.id] ?? {}} count={memberCounts[g.id] ?? null} today={today} read={todayCheckIn !== null} />
@@ -109,7 +111,7 @@ export default function Main() {
                 {/* Empty slots keep each group a third of the row. */}
                 {Array.from({ length: Math.max(0, GROUPS_SHOWN - groups.length) }, (_, i) => <View key={i} style={{ flex: 1 }} />)}
               </View>
-            ) : null}
+            )}
 
             <QtCalendar heading="Your QT calendar" style={{ marginTop: space.lg }} />
 

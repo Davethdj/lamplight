@@ -1,7 +1,8 @@
 // A group's days as pies of how much of the group read: this week, and a month calendar.
+// Tapping a day that has come shows who read on it; future days are dimmed.
 import { useEffect, useState } from 'react';
 import { Pressable, View } from 'react-native';
-import { countsByDay, watchDays } from './backend/days.ts';
+import { watchDays, type ReadersByDay } from './backend/days.ts';
 import { addDays, addMonths, monthGrid, monthOf, parseDayKey, shortWeekday, type DayKey, type MonthKey } from './domain/dates.ts';
 import { useReady } from './session.tsx';
 import { Pie } from './status.tsx';
@@ -13,38 +14,56 @@ const WEEKDAYS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 /** The share of the group that read: counts against today's member count, at most all of it. */
 const shareOf = (readers: number, total: number) => (total > 0 ? Math.min(1, readers / total) : 0);
 
+/** How a day that hasn't come yet is dimmed. */
+const FUTURE_OPACITY = 0.35;
+
 const dayLabel = (day: DayKey, readers: number, total: number, today: DayKey) =>
   `${parseDayKey(day).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}: ${
     day > today ? 'not yet' : readers >= total ? 'everyone read' : `${readers} of ${total} read`
   }`;
 
-/** This week, one pie per day. */
-export function GroupWeek({ days, counts, total, today }: {
+/** This week, one pie per day. `byDay` holds who read on each day. */
+export function GroupWeek({ days, byDay, total, today, onPick }: {
   days: readonly DayKey[];
-  counts: Readonly<Record<DayKey, number>>;
+  byDay: Readonly<ReadersByDay>;
   total: number;
   today: DayKey;
+  onPick?: (day: DayKey, readers: string[]) => void;
 }) {
   return (
     <View style={[styles.row, { justifyContent: 'space-between' }]}>
       {days.map((d) => {
-        const readers = d > today ? 0 : counts[d] ?? 0;
+        const future = d > today;
+        const who = future ? [] : byDay[d] ?? [];
         return (
-          <View key={d} style={{ alignItems: 'center', gap: 6 }} accessible accessibilityLabel={dayLabel(d, readers, total, today)}>
+          <Pressable
+            key={d}
+            disabled={future || !onPick}
+            onPress={() => onPick?.(d, who)}
+            accessibilityRole="button"
+            accessibilityState={{ disabled: future }}
+            accessibilityLabel={dayLabel(d, who.length, total, today)}
+            style={({ pressed }) => ({ alignItems: 'center', gap: 6, opacity: future ? FUTURE_OPACITY : pressed ? 0.6 : 1 })}
+          >
             <T variant="caption" color={d === today ? 'ink' : 'inkFaint'}>{shortWeekday(d)}</T>
-            <Pie share={shareOf(readers, total)} size={30} />
-          </View>
+            <Pie share={shareOf(who.length, total)} size={30} />
+          </Pressable>
         );
       })}
     </View>
   );
 }
 
-/** A month of the group's days as pies. Future days stay empty. */
-export function GroupCalendar({ groupId, total, style }: { groupId: string; total: number; style?: object }) {
+/** A month of the group's days as pies. Future days stay empty and dimmed. */
+export function GroupCalendar({ groupId, total, style, onPick }: {
+  groupId: string;
+  total: number;
+  style?: object;
+  onPick?: (day: DayKey, readers: string[]) => void;
+}) {
   const { db, today } = useReady();
   const [month, setMonth] = useState<MonthKey>(() => monthOf(today));
-  const [shown, setShown] = useState<{ month: MonthKey; counts: Record<DayKey, number> } | null>(null);
+  const [shown, setShown] = useState<{ month: MonthKey; byDay: ReadersByDay } | null>(null);
   const [width, setWidth] = useState(0);
   const first = `${month}-01`;
   const last = addDays(`${addMonths(month, 1)}-01`, -1);
@@ -55,14 +74,14 @@ export function GroupCalendar({ groupId, total, style }: { groupId: string; tota
         db,
         groupId,
         first,
-        (days) => setShown({ month, counts: countsByDay(days) }),
-        () => setShown({ month, counts: {} }),
+        (byDay) => setShown({ month, byDay }),
+        () => setShown({ month, byDay: {} }),
         last,
       ),
     [db, groupId, month, first, last],
   );
 
-  const counts = shown?.month === month ? shown.counts : {};
+  const byDay = shown?.month === month ? shown.byDay : {};
   const isCurrent = month >= monthOf(today);
   const size = Math.max(0, Math.floor(width / 7) - 6);
 
@@ -97,15 +116,25 @@ export function GroupCalendar({ groupId, total, style }: { groupId: string; tota
               {row.map((day, c) => {
                 if (!day) return <View key={`pad-${r}-${c}`} style={{ flex: 1, aspectRatio: 1 }} />;
                 const future = day > today;
-                const readers = future ? 0 : counts[day] ?? 0;
+                const who = future ? [] : byDay[day] ?? [];
                 return (
-                  <View key={day} style={{ flex: 1, aspectRatio: 1, alignItems: 'center', justifyContent: 'center' }} accessible accessibilityLabel={dayLabel(day, readers, total, today)}>
-                    <Pie share={shareOf(readers, total)} size={size}>
-                      <T variant="caption" color={future ? 'inkFaint' : 'ink'} style={{ fontWeight: day === today ? '800' : '400' }}>
-                        {Number(day.slice(8))}
-                      </T>
-                    </Pie>
-                  </View>
+                  <Pressable
+                    key={day}
+                    disabled={future || !onPick}
+                    onPress={() => onPick?.(day, who)}
+                    accessibilityRole="button"
+                    accessibilityState={{ disabled: future }}
+                    accessibilityLabel={dayLabel(day, who.length, total, today)}
+                    style={({ pressed }) => ({
+                      flex: 1,
+                      aspectRatio: 1,
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      opacity: future ? FUTURE_OPACITY : pressed ? 0.6 : 1,
+                    })}
+                  >
+                    <Pie share={shareOf(who.length, total)} size={size} label={String(Number(day.slice(8)))} strong={day === today} />
+                  </Pressable>
                 );
               })}
             </View>

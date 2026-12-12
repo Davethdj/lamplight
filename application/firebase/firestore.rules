@@ -96,6 +96,15 @@ service cloud.firestore {
         && optionalImage(request.resource.data.get('photo', null), 40000);
       allow delete: if signedIn() && me() == uid;
 
+      // Your own settings: the groups you pinned to Main. Only you read or write them.
+      match /settings/{name} {
+        allow read, delete: if signedIn() && me() == uid;
+        allow create, update: if signedIn() && me() == uid && name == 'main'
+          && request.resource.data.keys().hasOnly(['pinnedGroups'])
+          && request.resource.data.pinnedGroups is list
+          && request.resource.data.pinnedGroups.size() <= 3;
+      }
+
       match /checkins/{day} {
         allow read: if signedIn() && (me() == uid || areFriends(me(), uid));
         allow create, update: if signedIn() && me() == uid

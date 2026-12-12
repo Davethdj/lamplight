@@ -58,9 +58,12 @@ Check-ins saved before the photo list hold a single `photo`; the app reads it as
 users/{uid}                        name, friend code, personal streak
 users/{uid}/checkins/{day}         your check-in for a day: passages, note, up to 3 photos;
                                    you and your friends read it
+users/{uid}/settings/main          the up to 3 groups you pinned to Main; only you read it
 friendCodes/{code}                 friend code -> uid
 friendships/{a_b}                  pending request or friendship between two people
-groups/{gid}                       name, owner, up to 12 member ids, invite code, group streak
+groups/{gid}                       name, owner, invite code, join mode, reading plan
+groups/{gid}/members/{uid}         one per member, any number: name, role, how they joined
+groups/{gid}/days/{day}            who read on a day, for the week, calendar and group streak
 groupCodes/{code}                  invite code -> group id
 groups/{gid}/checkins/{uid_day}    a member's check-in as shared with the group
 groups/{gid}/readingWeeks/{day}    member-visible weekly goal and optional stake, set by the owner

@@ -6,6 +6,28 @@ export const MAX_GROUP_DESCRIPTION = 300;
 
 export type Role = 'admin' | 'member';
 
+/** How many groups Main shows. With more than this, you pin which ones. */
+export const PINS = 3;
+
+/**
+ * Which of `ids` (most recently active first) Main shows: all of them up to PINS; past that,
+ * the ones you pinned that you're still in, or until you've pinned any, the PINS most recently
+ * active.
+ */
+export function shownGroupIds(ids: readonly string[], pinned: readonly string[] | null): string[] {
+  if (ids.length <= PINS) return [...ids];
+  if (pinned === null) return ids.slice(0, PINS);
+  const present = new Set(ids);
+  return pinned.filter((id) => present.has(id)).slice(0, PINS);
+}
+
+/** Pins or unpins `id` among `shown`; 'full' when PINS are already pinned. */
+export function togglePin(shown: readonly string[], id: string): string[] | 'full' {
+  if (shown.includes(id)) return shown.filter((g) => g !== id);
+  if (shown.length >= PINS) return 'full';
+  return [...shown, id];
+}
+
 /** Members already in the group, and repeats, are left out; order is kept. */
 export function newMembers(memberIds: Iterable<string>, candidates: readonly string[]): string[] {
   const present = new Set(memberIds);

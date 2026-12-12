@@ -8,6 +8,7 @@ import { countsByDay } from '../../../src/backend/days.ts';
 import { membersPage, watchRequests } from '../../../src/backend/groups.ts';
 import type { CheckIn, JoinRequest, Member } from '../../../src/backend/types.ts';
 import { CheckInCard, PassagePills, StreakBadge, useOpenReading } from '../../../src/components.tsx';
+import { DaySheet, type PickedDay } from '../../../src/DaySheet.tsx';
 import { GroupCalendar, GroupWeek } from '../../../src/GroupDays.tsx';
 import { StatusOutline } from '../../../src/status.tsx';
 import { weekOf } from '../../../src/domain/dates.ts';
@@ -69,6 +70,8 @@ export default function GroupScreen() {
   const [busy, setBusy] = useState<string | null>(null);
   // Group: the week, members and check-ins. Notes: the passage the group reads together.
   const [tab, setTab] = useState<'group' | 'notes'>('group');
+  // A day tapped in the week or the calendar, shown in a sheet of who read on it.
+  const [picked, setPicked] = useState<PickedDay | null>(null);
   const admin = group ? canManage({ me, ownerId: group.ownerId, role: group.myRole }) : false;
 
   useEffect(() => {
@@ -190,7 +193,7 @@ export default function GroupScreen() {
           >
             This week
           </SectionTitle>
-          <GroupWeek days={week} counts={counts} total={total} today={today} />
+          <GroupWeek days={week} byDay={days} total={total} today={today} onPick={(day, who) => setPicked({ day, readers: who })} />
           {myToday && !sharedHere ? (
             <Button
               label="Share today’s check-in here"
@@ -236,7 +239,7 @@ export default function GroupScreen() {
             </Card>
           ) : null}
 
-          <GroupCalendar groupId={group.id} total={total} style={{ marginTop: space.xl }} />
+          <GroupCalendar groupId={group.id} total={total} style={{ marginTop: space.xl }} onPick={(day, who) => setPicked({ day, readers: who })} />
 
           <SectionTitle>Check-ins</SectionTitle>
           <Button
@@ -258,6 +261,7 @@ export default function GroupScreen() {
           ) : null}
         </>
       )}
+      <DaySheet key={`${group.id}:${total}`} groupId={group.id} total={total} picked={picked} onClose={() => setPicked(null)} />
     </Screen>
   );
 }

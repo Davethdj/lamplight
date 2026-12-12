@@ -7,6 +7,7 @@ import type { CheckIn } from './backend/types.ts';
 import { PassagePills } from './components.tsx';
 import { addDays, addMonths, monthGrid, monthOf, parseDayKey, type DayKey, type MonthKey } from './domain/dates.ts';
 import { MY_CHECKIN_DAYS, useReady } from './session.tsx';
+import { COMPLETE_RING } from './status.tsx';
 import { space } from './theme.ts';
 import { Button, Card, CardTitle, Icon, Photos, T, styles, useTheme } from './ui.tsx';
 
@@ -43,15 +44,16 @@ function DayCell({ day, checkIn, today, selected, onPress }: {
           overflow: 'hidden',
           alignItems: 'center',
           justifyContent: 'center',
-          backgroundColor: checkIn ? palette.done : 'transparent',
-          borderWidth: selected || isToday ? 2 : 0,
+          // A day you read matches a full pie on a group's calendar.
+          backgroundColor: checkIn ? palette.complete : `${palette.mist}0F`,
+          borderWidth: selected || isToday || checkIn ? COMPLETE_RING : 0,
           borderColor: selected ? palette.ink : palette.lamp,
         }}
       >
         {checkIn?.photos[0] ? (
           <Image source={{ uri: `data:image/jpeg;base64,${checkIn.photos[0]}` }} style={StyleSheet.absoluteFill} resizeMode="cover" />
         ) : (
-          <T variant="caption" style={{ color: checkIn ? palette.card : day > today ? palette.inkFaint : palette.inkSoft, fontWeight: checkIn ? '700' : '400' }}>
+          <T variant="caption" style={{ color: checkIn ? palette.onComplete : day > today ? palette.inkFaint : palette.inkSoft, fontWeight: checkIn ? '700' : '400' }}>
             {Number(day.slice(8))}
           </T>
         )}

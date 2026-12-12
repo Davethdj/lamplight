@@ -15,6 +15,8 @@ import {
   namesSentence,
   newMembers,
   pairId,
+  shownGroupIds,
+  togglePin,
   weekInsights,
   weekTally,
 } from '../src/domain/groups.ts';
@@ -329,4 +331,22 @@ test('widget snapshot for a large group', () => {
   assert.equal(snap.groups[1].total, null);
   // Your own check-in is not "who just read".
   assert.deepEqual(snap.latest, { name: 'Person7', passage: null, group: 'Challenge' });
+});
+
+test('Main shows every group up to three, then your pins or the most recently active', () => {
+  assert.deepEqual(shownGroupIds([], null), []);
+  assert.deepEqual(shownGroupIds(['a', 'b'], ['b']), ['a', 'b']);
+  assert.deepEqual(shownGroupIds(['a', 'b', 'c'], []), ['a', 'b', 'c']);
+  // Past three: the three most recently active until you pin.
+  assert.deepEqual(shownGroupIds(['d', 'a', 'c', 'b'], null), ['d', 'a', 'c']);
+  // Your pins in the order you pinned them, leaving out groups you've left.
+  assert.deepEqual(shownGroupIds(['d', 'a', 'c', 'b'], ['b', 'gone', 'a']), ['b', 'a']);
+  assert.deepEqual(shownGroupIds(['d', 'a', 'c', 'b'], []), []);
+});
+
+test('a fourth pin is refused until one is unpinned', () => {
+  assert.deepEqual(togglePin(['a', 'b'], 'c'), ['a', 'b', 'c']);
+  assert.equal(togglePin(['a', 'b', 'c'], 'd'), 'full');
+  assert.deepEqual(togglePin(['a', 'b', 'c'], 'b'), ['a', 'c']);
+  assert.deepEqual(togglePin(['a', 'c'], 'd'), ['a', 'c', 'd']);
 });

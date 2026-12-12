@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { createContext, useContext } from 'react';
 import {
   ActivityIndicator,
   Animated,
@@ -18,14 +18,61 @@ import {
   type ViewStyle,
 } from 'react-native';
 import * as Haptics from 'expo-haptics';
+import { GlassView, isLiquidGlassAvailable } from 'expo-glass-effect';
 import { SymbolView, type SymbolViewProps } from 'expo-symbols';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { avatarHue, initials } from './domain/groups.ts';
 import { dark, light, margin, radius, space, type, type Palette, type TypeVariant } from './theme.ts';
 
+const PaletteOverride = createContext<Palette | null>(null);
+
+/** Draws its contents in `palette`, for a surface with colors of its own, like the glass sheets. */
+export function PaletteScope({ palette, children }: { palette: Palette; children: React.ReactNode }) {
+  return <PaletteOverride.Provider value={palette}>{children}</PaletteOverride.Provider>;
+}
+
 export function useTheme() {
-  const isDark = useColorScheme() === 'dark';
+  const scheme = useColorScheme();
+  const forced = useContext(PaletteOverride);
+  if (forced) return { isDark: true, palette: forced };
+  const isDark = scheme === 'dark';
   return { isDark, palette: isDark ? dark : light };
+}
+
+/**
+ * Translucent glass with a thin light border, `height` tall. Round ends unless `corner` is given.
+ * Where Liquid Glass isn't available, a frosted fill stands in.
+ */
+export function Glass({ height, corner, style, children }: {
+  height: number;
+  corner?: number;
+  style?: StyleProp<ViewStyle>;
+  children: React.ReactNode;
+}) {
+  const { isDark } = useTheme();
+  const glass = isLiquidGlassAvailable();
+  const round = corner ?? height / 2;
+  return (
+    <View
+      style={[
+        {
+          height,
+          minWidth: height,
+          borderRadius: round,
+          borderWidth: 1,
+          borderColor: isDark ? 'rgba(255, 255, 255, 0.22)' : 'rgba(255, 255, 255, 0.9)',
+          overflow: 'hidden',
+          backgroundColor: glass ? 'transparent' : isDark ? 'rgba(255, 255, 255, 0.1)' : 'rgba(255, 255, 255, 0.65)',
+          alignItems: 'center',
+          justifyContent: 'center',
+        },
+        style,
+      ]}
+    >
+      {glass ? <GlassView glassEffectStyle="regular" style={[StyleSheet.absoluteFill, { borderRadius: round }]} /> : null}
+      {children}
+    </View>
+  );
 }
 
 type TProps = TextProps & { variant?: TypeVariant; color?: keyof Palette; align?: TextStyle['textAlign'] };

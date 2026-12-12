@@ -1,20 +1,13 @@
-import { Alert, Pressable, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { router } from 'expo-router';
-import { GroupCard } from '../../src/components.tsx';
+import { AddGroupCard, GroupCard, chooseAddGroup } from '../../src/components.tsx';
 import { FriendsStrip, PersonRow } from '../../src/Friends.tsx';
 import { useReady } from '../../src/session.tsx';
 import { space } from '../../src/theme.ts';
-import { Button, Card, Empty, Icon, Screen, SectionTitle, T, styles } from '../../src/ui.tsx';
+import { Button, Card, Icon, Screen, SectionTitle, T, styles } from '../../src/ui.tsx';
 
 export default function People() {
   const { me, friends, incoming, groups, groupDays, memberCounts, today, todayCheckIn, nameOf, photoOf } = useReady();
-
-  const addGroup = () =>
-    Alert.alert('Add a group', undefined, [
-      { text: 'Join a group', onPress: () => router.push('/join') },
-      { text: 'Create a group', onPress: () => router.push('/new-group') },
-      { text: 'Cancel', style: 'cancel' },
-    ]);
 
   return (
     <Screen>
@@ -30,7 +23,7 @@ export default function People() {
 
       <SectionTitle
         action={
-          <Pressable accessibilityRole="button" accessibilityLabel="Join or create a group" onPress={addGroup} hitSlop={12}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Join or create a group" onPress={chooseAddGroup} hitSlop={12}>
             <Icon name="plus" size={22} color="lampText" />
           </Pressable>
         }
@@ -38,10 +31,7 @@ export default function People() {
         Your groups
       </SectionTitle>
       {groups.length === 0 ? (
-        <Empty title="Read together" body="Start a group and invite as many people as you like, or join one with a code someone sent you.">
-          <Button label="Start a group" icon="plus" onPress={() => router.push('/new-group')} />
-          <Button label="Join with a code" kind="secondary" onPress={() => router.push('/join')} style={{ marginTop: space.sm }} />
-        </Empty>
+        <AddGroupCard />
       ) : (
         groups.map((g) => (
           <GroupCard key={g.id} group={g} days={groupDays[g.id] ?? {}} count={memberCounts[g.id] ?? null} today={today} read={todayCheckIn !== null} nameOf={nameOf} photoOf={photoOf} />

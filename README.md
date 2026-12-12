@@ -6,14 +6,17 @@ if they like, and their groups see it right away.
 
 - **Main**: your streak tree behind the page, this week, up to three of your groups (each with
   its streak and a bar of how much of the group has read today, outlined in gold once you have),
-  your QT calendar, the Bible and insights.
+  your QT calendar, the Bible and insights. Until you're in a group, Main and People show a
+  dashed card in the groups' place that opens Join a group or Create a group.
 - **Log QT** in the tab bar opens the in-app camera, with a button for the photo library: take
   up to three photos, then add the passage and a note.
 - **Groups** of any size, with the group's week and a monthly calendar (each day a pie of who
-  read), members outlined in gold once they've read today, reactions, threaded comments, a
-  group chat with reading reminders, and a Notes tab for a shared reading plan.
+  read; tap a day to see who did their QT on it), members outlined in gold once they've read
+  today, reactions, threaded comments, a group chat with reading reminders, and a Notes tab for a
+  shared reading plan.
   Every group page has an Add member button: add friends straight in, or share the invite code.
-- **Your profile**: days with a QT, your current streak, a weekly report and Share Lamplight.
+- **Your profile**: your picture (outlined in gold once you've read today) with your streak, Share
+  and Edit profile buttons, then days with a QT, your current streak and a weekly report.
 - **Goals, recaps and history** let groups set a weekly target and a friendly stake, share
   a recap, and look back through past check-ins.
 - **Offline Bible** includes four public-domain editions in English, Spanish and French,

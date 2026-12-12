@@ -12,6 +12,7 @@ import { sortFriendships, watchFriendships } from './backend/friends.ts';
 import { memberCount, watchMyGroups, type MyGroup } from './backend/groups.ts';
 import { watchMyNudges } from './backend/nudges.ts';
 import { getProfiles, toProfile } from './backend/profiles.ts';
+import { watchPinnedGroups } from './backend/settings.ts';
 import type { CheckIn, Friendship, Nudge, Profile } from './backend/types.ts';
 import { addDays, dayKey, type DayKey } from './domain/dates.ts';
 import { firebase, isConfigured } from './firebase.ts';
@@ -48,6 +49,8 @@ type SessionValue = {
   todayCheckIn: CheckIn | null;
   /** Nudges from the last week, newest first. */
   nudges: Nudge[];
+  /** The groups you pinned to Main, or null until you've pinned or unpinned one. */
+  pinnedGroups: string[] | null;
   profiles: Record<string, Profile>;
   nameOf: (uid: string) => string;
   photoOf: (uid: string) => string | null;
@@ -103,6 +106,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
   const [friendships, setFriendships] = useState<Friendship[]>([]);
   const [myCheckIns, setMyCheckIns] = useState<CheckIn[]>([]);
   const [nudges, setNudges] = useState<Nudge[]>([]);
+  const [pinnedGroups, setPinnedGroups] = useState<string[] | null>(null);
   const [profiles, setProfiles] = useState<Record<string, Profile>>({});
   const [names, setNames] = useState<Record<string, string>>({});
   const [suggestedName, setSuggestedName] = useState<string | null>(null);
@@ -121,6 +125,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
         setFriendships([]);
         setMyCheckIns([]);
         setNudges([]);
+        setPinnedGroups(null);
         setProfiles({});
         setNames({});
         requested.current.clear();
@@ -147,6 +152,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       watchFriendships(db, me, setFriendships),
       watchMyCheckIns(db, me, addDays(today, -MY_CHECKIN_DAYS), setMyCheckIns),
       watchMyNudges(db, me, addDays(today, -6), setNudges),
+      watchPinnedGroups(db, me, setPinnedGroups),
     ];
     return () => subs.forEach((u) => u());
   }, [db, me, hasProfile, today]);
@@ -264,6 +270,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     myCheckIns,
     todayCheckIn: myCheckIns.find((c) => c.day === today) ?? null,
     nudges,
+    pinnedGroups,
     profiles,
     nameOf,
     photoOf,

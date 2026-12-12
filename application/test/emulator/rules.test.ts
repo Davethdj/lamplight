@@ -222,3 +222,14 @@ test('profiles: one code each, only your own, small pictures', async () => {
   await assertFails(updateDoc(doc(dbFor(env, owner), 'users', owner), { photo: 'x'.repeat(40001) }));
   await assertFails(setDoc(doc(dbFor(env, outsider), 'friendCodes', 'QQQQQQ'), { uid: owner }));
 });
+
+test('pinned groups are yours alone and hold at most three', async () => {
+  const mine = doc(dbFor(env, member), 'users', member, 'settings', 'main');
+  await assertSucceeds(setDoc(mine, { pinnedGroups: [group.id, 'b', 'c'] }));
+  await assertSucceeds(getDoc(mine));
+  await assertFails(setDoc(mine, { pinnedGroups: ['a', 'b', 'c', 'd'] }));
+  await assertFails(setDoc(mine, { pinnedGroups: [], theme: 'dark' }));
+  await assertFails(setDoc(doc(dbFor(env, member), 'users', member, 'settings', 'other'), { pinnedGroups: [] }));
+  await assertFails(getDoc(doc(dbFor(env, owner), 'users', member, 'settings', 'main')));
+  await assertFails(setDoc(doc(dbFor(env, owner), 'users', member, 'settings', 'main'), { pinnedGroups: [] }));
+});
