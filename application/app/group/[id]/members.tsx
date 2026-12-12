@@ -326,7 +326,7 @@ export default function Members() {
       ) : null}
       {filter === 'waiting' ? (
         <T variant="caption" color="inkFaint" style={{ marginTop: space.sm }}>
-          A nudge shows on their Today screen. One a day from you to each person.
+          A nudge shows in their Activity. One a day from you to each person.
         </T>
       ) : null}
     </Screen>

@@ -7,7 +7,8 @@ import { AppError, LIMITS } from './backend/types.ts';
 
 const TOO_LARGE = 'That photo is too large. Try another.';
 
-async function shrink(uri: string): Promise<string> {
+/** A photo file as a small base64 JPEG. Throws an AppError when it can't be made small enough. */
+export async function shrinkPhoto(uri: string): Promise<string> {
   for (const [width, compress] of [[900, 0.6], [700, 0.5], [520, 0.45]] as const) {
     const ref = await ImageManipulator.manipulate(uri).resize({ width }).renderAsync();
     const out = await ref.saveAsync({ compress, format: SaveFormat.JPEG, base64: true });
@@ -30,7 +31,7 @@ export async function pickPhoto(source: 'camera' | 'library'): Promise<string | 
   const options: ImagePicker.ImagePickerOptions = { mediaTypes: ['images'], quality: 0.8, allowsEditing: true, aspect: [4, 3] };
   const result = camera ? await ImagePicker.launchCameraAsync(options) : await ImagePicker.launchImageLibraryAsync(options);
   if (result.canceled || !result.assets[0]) return null;
-  return shrink(result.assets[0].uri);
+  return shrinkPhoto(result.assets[0].uri);
 }
 
 /** pickPhoto, pointing to the Settings app when camera access is off. */

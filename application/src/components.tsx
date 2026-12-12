@@ -12,13 +12,14 @@ import { groupStreak } from './domain/groups.ts';
 import { formatPassage, type Passage } from './domain/passages.ts';
 import { countsByDay, type ReadersByDay } from './backend/days.ts';
 import { act } from './act.ts';
+import { StatusOutline } from './status.tsx';
 import { radius, space } from './theme.ts';
 import { Avatar, Card, Icon, Photos, Pill, T, styles, useTheme } from './ui.tsx';
 
 export function StreakBadge({ count, label }: { count: number; label?: string }) {
   return (
     <View style={[styles.row, { gap: 4 }]} accessibilityLabel={`${count} day streak${label ? ` ${label}` : ''}`}>
-      <Icon name="flame.fill" size={16} color={count > 0 ? 'lamp' : 'inkFaint'} />
+      <Icon name="leaf.fill" size={16} color={count > 0 ? 'done' : 'inkFaint'} />
       <T variant="bodyStrong" color={count > 0 ? 'ink' : 'inkFaint'}>{count}</T>
     </View>
   );
@@ -54,21 +55,43 @@ export function readersLine(readers: number, count: number | null): string {
 }
 
 /**
- * A group in a list: its picture and name, who read today, how many of the group that is, and
- * the group streak. Opens the group.
+ * How much of a group has read today, as a bar with no number. Its outline is yours: gray until
+ * you have done your QT today, then shimmering gold.
  */
-export function GroupCard({ group, days, count, today, nameOf, photoOf }: {
+export function ShareBar({ share, read, height }: {
+  share: number;
+  read: boolean;
+  /** Stands the bar up at this height, filling from the bottom. Otherwise it lies flat across its space. */
+  height?: number;
+}) {
+  const { palette } = useTheme();
+  const fill = `${Math.round(Math.min(1, Math.max(0, share)) * 100)}%` as const;
+  return (
+    <StatusOutline done={read} radius={7} gap={1.5} gapColor={palette.card} style={height ? undefined : { alignSelf: 'stretch' }}>
+      <View style={[{ backgroundColor: palette.cardAlt, borderRadius: 4, overflow: 'hidden' }, height ? { width: 8, height, justifyContent: 'flex-end' } : { height: 8 }]}>
+        <View style={[{ backgroundColor: palette.inkFaint, borderRadius: 4 }, height ? { height: fill } : { width: fill, height: '100%' }]} />
+      </View>
+    </StatusOutline>
+  );
+}
+
+/**
+ * A group in a list: its picture and name, who read today, the group streak and how much of the
+ * group has read today. Opens the group.
+ */
+export function GroupCard({ group, days, count, today, read, nameOf, photoOf }: {
   group: MyGroup;
   days: ReadersByDay;
   count: number | null;
   today: DayKey;
+  /** Whether you have done your QT today, which colors the bar. */
+  read: boolean;
   nameOf: (uid: string) => string;
   photoOf: (uid: string) => string | null;
 }) {
-  const { palette } = useTheme();
   const readers = days[today] ?? [];
-  const streak = groupStreak(countsByDay(days), count ?? Math.max(1, readers.length), today);
-  const all = count !== null && count > 0 && readers.length >= count;
+  const total = count ?? Math.max(1, readers.length);
+  const streak = groupStreak(countsByDay(days), total, today);
   return (
     <Card onPress={() => router.push(`/group/${group.id}`)} accessibilityLabel={`Open ${group.name}. ${readersLine(readers.length, count)}`}>
       <View style={[styles.row, { gap: space.md }]}>
@@ -77,25 +100,41 @@ export function GroupCard({ group, days, count, today, nameOf, photoOf }: {
           <T variant="bodyStrong" numberOfLines={1}>{group.name}</T>
           {readers.length > 0 ? <AvatarRow uids={readers} nameOf={nameOf} photoOf={photoOf} size={22} max={6} done /> : null}
         </View>
-        <View
-          style={{
-            minWidth: 44,
-            height: 28,
-            paddingHorizontal: space.sm,
-            borderRadius: 14,
-            alignItems: 'center',
-            justifyContent: 'center',
-            backgroundColor: all ? palette.done : palette.cardAlt,
-          }}
-        >
-          {all ? (
-            <Icon name="checkmark" size={14} color="card" />
-          ) : (
-            <T variant="caption" color="inkSoft">{count !== null ? `${readers.length}/${count}` : readers.length}</T>
-          )}
+        <View style={{ width: 64, alignItems: 'flex-end', gap: space.sm }}>
+          <StreakBadge count={streak} label="for the group" />
+          <ShareBar share={readers.length / total} read={read} />
         </View>
-        <StreakBadge count={streak} label="for the group" />
       </View>
+    </Card>
+  );
+}
+
+/**
+ * A group at a glance on Main: its picture over its streak, and a bar of how much of the group
+ * has read today. Opens the group.
+ */
+export function GroupGlance({ group, days, count, today, read }: {
+  group: MyGroup;
+  days: ReadersByDay;
+  count: number | null;
+  today: DayKey;
+  /** Whether you have done your QT today, which colors the bar. */
+  read: boolean;
+}) {
+  const readers = (days[today] ?? []).length;
+  const total = count ?? Math.max(1, readers);
+  const streak = groupStreak(countsByDay(days), total, today);
+  return (
+    <Card
+      onPress={() => router.push(`/group/${group.id}`)}
+      accessibilityLabel={`Open ${group.name}. ${streak}-day group streak. ${readersLine(readers, count)}`}
+      style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.sm, padding: space.md }}
+    >
+      <View style={{ flex: 1, gap: space.sm }}>
+        <Avatar uid={group.id} name={group.name} size={40} photo={group.photo} />
+        <StreakBadge count={streak} />
+      </View>
+      <ShareBar share={readers / total} read={read} height={72} />
     </Card>
   );
 }

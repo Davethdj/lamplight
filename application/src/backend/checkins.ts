@@ -7,6 +7,7 @@ import {
   collectionGroup,
   deleteField,
   doc,
+  getCountFromServer,
   getDoc,
   getDocs,
   increment,
@@ -180,6 +181,12 @@ export async function shareCheckInWithGroup(db: Firestore, me: string, day: DayK
 export async function groupsWithCheckIn(db: Firestore, me: string, day: DayKey, groupIds: readonly string[]): Promise<string[]> {
   const found = await Promise.all(groupIds.map(async (gid) => ((await getDoc(doc(db, 'groups', gid, 'checkins', groupCheckInId(me, day)))).exists() ? gid : null)));
   return found.filter((gid): gid is string => gid !== null);
+}
+
+/** How many days you have checked in, ever. One aggregate read, without loading the check-ins. */
+export async function countMyCheckIns(db: Firestore, me: string): Promise<number> {
+  const snap = await getCountFromServer(collection(db, 'users', me, 'checkins'));
+  return snap.data().count;
 }
 
 export async function getMyCheckIn(db: Firestore, me: string, day: DayKey): Promise<CheckIn | null> {

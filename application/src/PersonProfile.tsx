@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { View } from 'react-native';
+import { Share, View } from 'react-native';
 import { Stack, router } from 'expo-router';
 import { act, confirm } from './act.ts';
 import { recentFriendCheckIns } from './backend/checkins.ts';
@@ -11,13 +11,15 @@ import { relativeDay } from './domain/dates.ts';
 import { canManage } from './domain/groups.ts';
 import { formatPassages } from './domain/passages.ts';
 import { liveStreak } from './domain/streaks.ts';
+import { appInviteMessage } from './links.ts';
+import { ProfileStats } from './ProfileStats.tsx';
 import { useReady } from './session.tsx';
 import { space } from './theme.ts';
 import { Avatar, Button, Card, Screen, SectionTitle, T, styles } from './ui.tsx';
 
 /**
  * A person's page: picture, name, streak, shared groups and recent reading. Your own page adds
- * a link to Edit profile.
+ * a link to Edit profile, your lifetime numbers, a weekly report and Share Lamplight.
  */
 export function PersonProfile({ uid }: { uid: string }) {
   const { db, me, profile, friends, incoming, outgoing, groups, profiles, memberCounts, today, nameOf, photoOf, loadProfiles } = useReady();
@@ -94,6 +96,8 @@ export function PersonProfile({ uid }: { uid: string }) {
         </Card>
       ) : null}
 
+      {isMe ? <ProfileStats /> : null}
+
       {isFriend ? (
         <>
           <SectionTitle>Add to a group</SectionTitle>
@@ -154,6 +158,16 @@ export function PersonProfile({ uid }: { uid: string }) {
             )}
           </Card>
         </>
+      ) : null}
+
+      {isMe && profile ? (
+        <Button
+          label="Share Lamplight"
+          icon="square.and.arrow.up"
+          kind="secondary"
+          onPress={() => Share.share({ message: appInviteMessage(profile.friendCode) }).catch(() => undefined)}
+          style={{ marginTop: space.xl }}
+        />
       ) : null}
 
       {isFriend ? (

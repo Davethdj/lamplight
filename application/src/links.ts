@@ -17,8 +17,17 @@ export function groupInviteMessage(groupName: string, code: string): string {
   return lines.join('\n');
 }
 
-export function friendInviteMessage(code: string): string {
-  const lines = ['Add me as a friend on Lamplight.', inviteLink('friend', code, LINK_HOST), `Friend code: ${code}`];
+function friendInvite(opening: string, code: string): string {
+  const lines = [opening, inviteLink('friend', code, LINK_HOST), `Friend code: ${code}`];
   if (TESTFLIGHT_URL && !LINK_HOST) lines.push(`Get the app: ${TESTFLIGHT_URL}`);
   return lines.join('\n');
+}
+
+export function friendInviteMessage(code: string): string {
+  return friendInvite('Add me as a friend on Lamplight.', code);
+}
+
+/** Share Lamplight on your profile: an invitation to the app that also adds you as a friend. */
+export function appInviteMessage(code: string): string {
+  return friendInvite('Read the Bible with me on Lamplight.', code);
 }

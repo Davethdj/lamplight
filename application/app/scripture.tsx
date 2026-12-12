@@ -147,7 +147,7 @@ function Chapter({ book, chapter, edition, previous, next, choose, chooseEdition
 }
 
 export default function ScriptureScreen() {
-  // `choose=1` opens on the book list, for Today's "Choose book and chapter".
+  // `choose=1` opens on the book list, for Main's "Choose book and chapter".
   const params = useLocalSearchParams<{ book?: string; chapter?: string; choose?: string }>();
   const [location, setLocation] = useState(() => {
     const opened = params.book && params.chapter ? makePassage(params.book, Number(params.chapter)) : null;

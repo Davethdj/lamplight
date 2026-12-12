@@ -7,7 +7,7 @@ import { space } from '../../src/theme.ts';
 import { Button, Card, Empty, Icon, Screen, SectionTitle, T, styles } from '../../src/ui.tsx';
 
 export default function People() {
-  const { me, friends, incoming, groups, groupDays, memberCounts, today, nameOf, photoOf } = useReady();
+  const { me, friends, incoming, groups, groupDays, memberCounts, today, todayCheckIn, nameOf, photoOf } = useReady();
 
   const addGroup = () =>
     Alert.alert('Add a group', undefined, [
@@ -44,7 +44,7 @@ export default function People() {
         </Empty>
       ) : (
         groups.map((g) => (
-          <GroupCard key={g.id} group={g} days={groupDays[g.id] ?? {}} count={memberCounts[g.id] ?? null} today={today} nameOf={nameOf} photoOf={photoOf} />
+          <GroupCard key={g.id} group={g} days={groupDays[g.id] ?? {}} count={memberCounts[g.id] ?? null} today={today} read={todayCheckIn !== null} nameOf={nameOf} photoOf={photoOf} />
         ))
       )}
 

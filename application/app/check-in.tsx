@@ -5,9 +5,8 @@ import { act, confirm } from '../src/act.ts';
 import { checkIn, undoCheckIn } from '../src/backend/checkins.ts';
 import { LIMITS } from '../src/backend/types.ts';
 import { addDays, type DayKey } from '../src/domain/dates.ts';
-import { addPassage, formatPassage, makePassage, nextPassage, type Passage } from '../src/domain/passages.ts';
-import { PassagePicker } from '../src/PassagePicker.tsx';
-import { planStatus } from '../src/domain/plans.ts';
+import { makePassage, type Passage } from '../src/domain/passages.ts';
+import { PassageEditor, suggestedReading } from '../src/PassagePicker.tsx';
 import { choosePhoto } from '../src/photo.ts';
 import { useReady } from '../src/session.tsx';
 import { space } from '../src/theme.ts';
@@ -29,15 +28,7 @@ export default function CheckInScreen() {
     ? makePassage(readingBook, Number(readingChapter))
     : null;
 
-  const planned = groups.find((g) => g.id === planGroup)?.plan ?? groups.find((g) => g.plan)?.plan ?? null;
-  const planReading = planned ? planStatus(planned, day) : null;
-  const lastPassages = myCheckIns.find((c) => c.day < day && c.passages.length)?.passages ?? [];
-  const suggestion: Passage[] =
-    planReading?.kind === 'active'
-      ? planReading.reading
-      : lastPassages.length
-        ? [nextPassage(lastPassages[lastPassages.length - 1])]
-        : [{ book: 'John', from: 1, to: 1 }];
+  const suggestion = suggestedReading(groups, myCheckIns, day, planGroup);
 
   const [passages, setPassages] = useState<Passage[]>(() => {
     if (!fromReader) return existing?.passages ?? suggestion;
@@ -45,7 +36,6 @@ export default function CheckInScreen() {
     const already = kept.some((p) => p.book === fromReader.book && p.from <= fromReader.from && fromReader.from <= p.to);
     return already ? kept : [...kept, fromReader].slice(0, LIMITS.passages);
   });
-  const [picking, setPicking] = useState(false);
   const [note, setNote] = useState(existing?.note ?? '');
   const [photos, setPhotos] = useState<string[]>(existing?.photos ?? []);
   const [share, setShare] = useState<string[]>(groups.map((g) => g.id));
@@ -57,14 +47,6 @@ export default function CheckInScreen() {
     setPassages(found?.passages ?? (next === today ? suggestion : []));
     setNote(found?.note ?? '');
     setPhotos(found?.photos ?? []);
-  };
-
-  // The picker outlines the chapter after your last one, or today's suggestion.
-  const last = passages[passages.length - 1];
-  const nextUp = last ? nextPassage(last) : (suggestion[0] ?? null);
-  const addPicked = (p: Passage) => {
-    setPassages((list) => addPassage(list, p, LIMITS.passages));
-    setPicking(false);
   };
 
   const save = () =>
@@ -101,30 +83,7 @@ export default function CheckInScreen() {
         <T variant="caption" color="inkSoft" style={{ marginTop: space.sm }}>Forgot to check in yesterday? Add it here and your streak counts it.</T>
       ) : null}
 
-      <Card>
-        <T variant="bodyStrong">What did you read?</T>
-        {passages.map((p, i) => (
-          <View key={`${p.book}${p.from}${i}`} style={[styles.row, { justifyContent: 'space-between', paddingVertical: space.sm }]}>
-            <T variant="heading" color="lampText">{formatPassage(p)}</T>
-            <Pressable accessibilityRole="button" accessibilityLabel={`Remove ${formatPassage(p)}`} hitSlop={10} onPress={() => setPassages((list) => list.filter((_, j) => j !== i))}>
-              <Icon name="xmark.circle.fill" size={22} color="inkFaint" />
-            </Pressable>
-          </View>
-        ))}
-        {passages.length === 0 ? (
-          <T color="inkSoft" style={{ marginTop: space.sm }}>Your check-in counts with or without a passage.</T>
-        ) : null}
-        {passages.length < LIMITS.passages ? (
-          <Button
-            label={passages.length ? 'Add another passage' : 'Add a passage'}
-            icon="plus"
-            kind="quiet"
-            onPress={() => setPicking(true)}
-            style={{ marginTop: space.sm, alignSelf: 'flex-start', paddingHorizontal: 0 }}
-          />
-        ) : null}
-      </Card>
-      <PassagePicker visible={picking} suggested={nextUp} onPick={addPicked} onClose={() => setPicking(false)} />
+      <PassageEditor passages={passages} onChange={setPassages} suggested={suggestion[0] ?? null} />
 
       <Field
         label="A thought to share (optional)"

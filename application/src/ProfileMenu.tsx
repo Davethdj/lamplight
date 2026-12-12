@@ -1,4 +1,4 @@
-// The card that opens from your avatar on Today: edit your profile, or open Settings.
+// The card that opens from your avatar on Main: edit your profile, or open Settings.
 import { useState } from 'react';
 import { Modal, Pressable, View } from 'react-native';
 import { router, type Href } from 'expo-router';

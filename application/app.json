@@ -83,6 +83,15 @@
         }
       ],
       [
+        "expo-camera",
+        {
+          "cameraPermission": "Lamplight uses the camera when you take a photo for a check-in.",
+          "microphonePermission": false,
+          "recordAudioAndroid": false,
+          "barcodeScannerEnabled": false
+        }
+      ],
+      [
         "expo-splash-screen",
         {
           "backgroundColor": "#FAF6EF",

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { TREE_STAGES, treeStage } from '../src/domain/encouragement.ts';
-import { monthInsights } from '../src/domain/insights.ts';
+import { monthInsights, weeklyReport } from '../src/domain/insights.ts';
 import { addDays, addMonths, dayKey, parseDayKey, daysBetween, isDayKey, monthGrid, monthOf, relativeDay, weekOf } from '../src/domain/dates.ts';
 import { extendStreak, liveStreak, milestoneAt, streakFromDays } from '../src/domain/streaks.ts';
 import { CODE_ALPHABET, generateCode, isValidCode, inviteLink, normalizeCode, parseInvite } from '../src/domain/codes.ts';
@@ -83,6 +83,16 @@ test('month insights count days and books from check-ins', () => {
   assert.equal(insights.days, 3);
   assert.deepEqual(insights.books, [{ book: 'Psalms', days: 1 }, { book: 'John', days: 2 }]);
   assert.deepEqual(monthInsights([], '2026-12'), { days: 0, books: [] });
+});
+
+test('weekly report counts days per week, oldest first, ending this week', () => {
+  // 2026-12-12 is a Saturday; its week starts Sunday 2026-12-06.
+  const report = weeklyReport(['2026-12-12', '2026-12-08', '2026-12-08', '2026-12-05', '2026-11-29', '2026-11-01'], '2026-12-12', 3);
+  assert.deepEqual(report, [
+    { start: '2026-11-22', days: 0 },
+    { start: '2026-11-29', days: 2 },
+    { start: '2026-12-06', days: 2 },
+  ]);
 });
 
 test('day keys hold across the spring daylight-saving change', () => {

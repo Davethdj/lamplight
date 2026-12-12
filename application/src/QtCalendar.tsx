@@ -1,6 +1,6 @@
-// Your QT days as a month calendar on your profile. A day's photo fills its circle; tap a day to see it.
+// Your QT days as a month calendar on Main. A day's photo fills its circle; tap a day to see it.
 import { useEffect, useState } from 'react';
-import { Image, Pressable, StyleSheet, View } from 'react-native';
+import { Image, Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { router } from 'expo-router';
 import { checkInsBetween } from './backend/checkins.ts';
 import type { CheckIn } from './backend/types.ts';
@@ -8,7 +8,7 @@ import { PassagePills } from './components.tsx';
 import { addDays, addMonths, monthGrid, monthOf, parseDayKey, type DayKey, type MonthKey } from './domain/dates.ts';
 import { MY_CHECKIN_DAYS, useReady } from './session.tsx';
 import { space } from './theme.ts';
-import { Button, Card, Icon, Photos, T, styles, useTheme } from './ui.tsx';
+import { Button, Card, CardTitle, Icon, Photos, T, styles, useTheme } from './ui.tsx';
 
 const WEEKDAYS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 
@@ -60,7 +60,7 @@ function DayCell({ day, checkIn, today, selected, onPress }: {
   );
 }
 
-export function QtCalendar() {
+export function QtCalendar({ heading, style }: { heading?: string; style?: StyleProp<ViewStyle> } = {}) {
   const { db, me, today, myCheckIns } = useReady();
   const { palette } = useTheme();
   const [month, setMonth] = useState<MonthKey>(() => monthOf(today));
@@ -100,7 +100,8 @@ export function QtCalendar() {
   };
 
   return (
-    <Card>
+    <Card style={style}>
+      {heading ? <CardTitle>{heading}</CardTitle> : null}
       <View style={[styles.row, { justifyContent: 'space-between' }]}>
         <Pressable accessibilityRole="button" accessibilityLabel="Previous month" onPress={() => go(-1)} hitSlop={12} style={{ padding: space.sm }}>
           <Icon name="chevron.left" size={18} color="lampText" />

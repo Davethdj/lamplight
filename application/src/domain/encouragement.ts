@@ -1,4 +1,4 @@
-// The streak tree on the Today page. Edit the stages here.
+// The streak tree on the Main page. Edit the stages here.
 
 export type TreeStage = {
   /** The stage shows from this many days in a row until the next stage starts. */

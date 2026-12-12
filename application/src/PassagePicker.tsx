@@ -1,10 +1,26 @@
 // The sheet for choosing what you read at check-in: a book tile, then chapters, then verses if you like.
+// Also the "What did you read?" card that opens it, used by Check in and Log QT.
 import { useState } from 'react';
 import { Modal, Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { BOOKS, formatPassage, makePassage, tapRange, verseCount, type Book, type NumberRange, type Passage } from './domain/passages.ts';
+import type { MyGroup } from './backend/groups.ts';
+import { LIMITS, type CheckIn } from './backend/types.ts';
+import type { DayKey } from './domain/dates.ts';
+import {
+  BOOKS,
+  addPassage,
+  formatPassage,
+  makePassage,
+  nextPassage,
+  tapRange,
+  verseCount,
+  type Book,
+  type NumberRange,
+  type Passage,
+} from './domain/passages.ts';
+import { planStatus } from './domain/plans.ts';
 import { margin, radius, space } from './theme.ts';
-import { Button, Icon, T, styles, useTheme } from './ui.tsx';
+import { Button, Card, Icon, T, styles, useTheme } from './ui.tsx';
 
 const GAP = space.sm;
 
@@ -231,5 +247,67 @@ export function PassagePicker({ visible, suggested, onPick, onClose }: {
         ) : null}
       </View>
     </Modal>
+  );
+}
+
+/**
+ * What to read on `day`: the reading of a group plan (`planGroup`'s, else the first group with
+ * one), else the chapter after your last check-in, else John 1.
+ */
+export function suggestedReading(groups: readonly MyGroup[], myCheckIns: readonly CheckIn[], day: DayKey, planGroup?: string): Passage[] {
+  const plan = groups.find((g) => g.id === planGroup)?.plan ?? groups.find((g) => g.plan)?.plan ?? null;
+  const status = plan ? planStatus(plan, day) : null;
+  if (status?.kind === 'active') return status.reading;
+  const last = myCheckIns.find((c) => c.day < day && c.passages.length)?.passages ?? [];
+  return last.length ? [nextPassage(last[last.length - 1])] : [{ book: 'John', from: 1, to: 1 }];
+}
+
+/**
+ * "What did you read?": the passages so far, each removable, and a button that opens the picker.
+ * The picker outlines the chapter after the last passage, or `suggested` when there is none.
+ */
+export function PassageEditor({ passages, onChange, suggested }: {
+  passages: readonly Passage[];
+  onChange: (passages: Passage[]) => void;
+  suggested: Passage | null;
+}) {
+  const [picking, setPicking] = useState(false);
+  const last = passages[passages.length - 1];
+  return (
+    <Card>
+      <T variant="bodyStrong">What did you read?</T>
+      {passages.map((p, i) => (
+        <View key={`${p.book}${p.from}${i}`} style={[styles.row, { justifyContent: 'space-between', paddingVertical: space.sm }]}>
+          <T variant="heading" color="lampText">{formatPassage(p)}</T>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Remove ${formatPassage(p)}`}
+            hitSlop={10}
+            onPress={() => onChange(passages.filter((_, j) => j !== i))}
+          >
+            <Icon name="xmark.circle.fill" size={22} color="inkFaint" />
+          </Pressable>
+        </View>
+      ))}
+      {passages.length === 0 ? <T color="inkSoft" style={{ marginTop: space.sm }}>Your check-in counts with or without a passage.</T> : null}
+      {passages.length < LIMITS.passages ? (
+        <Button
+          label={passages.length ? 'Add another passage' : 'Add a passage'}
+          icon="plus"
+          kind="quiet"
+          onPress={() => setPicking(true)}
+          style={{ marginTop: space.sm, alignSelf: 'flex-start', paddingHorizontal: 0 }}
+        />
+      ) : null}
+      <PassagePicker
+        visible={picking}
+        suggested={last ? nextPassage(last) : suggested}
+        onPick={(p) => {
+          onChange(addPassage(passages, p, LIMITS.passages));
+          setPicking(false);
+        }}
+        onClose={() => setPicking(false)}
+      />
+    </Card>
   );
 }

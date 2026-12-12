@@ -34,7 +34,7 @@ export function JoinForm({ initialCode = '' }: { initialCode?: string }) {
         <Card>
           <T variant="heading">Request sent to {requested.name}</T>
           <T color="inkSoft" style={{ marginTop: space.sm }}>
-            An admin lets you in. The group shows on Today once they do.
+            An admin lets you in. The group shows in People once they do.
           </T>
         </Card>
         <Button label="Done" onPress={() => router.dismiss()} style={{ marginTop: space.lg }} />

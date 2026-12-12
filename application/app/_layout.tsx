@@ -53,7 +53,7 @@ function RootStack() {
           <Stack.Screen name="welcome" options={{ headerShown: false }} />
         </Stack.Protected>
         <Stack.Protected guard={status === 'ready'}>
-          <Stack.Screen name="(tabs)" options={{ headerShown: false, title: 'Today' }} />
+          <Stack.Screen name="(tabs)" options={{ headerShown: false, title: 'Main' }} />
           <Stack.Screen name="group/[id]/index" options={{ title: '' }} />
           <Stack.Screen name="group/[id]/add" options={{ ...modal, title: 'Add members' }} />
           <Stack.Screen name="group/[id]/settings" options={{ title: 'Group settings' }} />
@@ -64,6 +64,8 @@ function RootStack() {
           <Stack.Screen name="group/[id]/checkin/[cid]" options={{ title: 'Check-in' }} />
           <Stack.Screen name="person/[uid]" options={{ title: '' }} />
           <Stack.Screen name="check-in" options={{ ...modal, title: 'Check in' }} />
+          <Stack.Screen name="log-qt" options={{ presentation: 'fullScreenModal', headerShown: true, title: 'Log QT' }} />
+          <Stack.Screen name="camera" options={{ presentation: 'fullScreenModal', headerShown: false, title: 'Camera' }} />
           <Stack.Screen name="new-group" options={{ ...modal, title: 'New group' }} />
           <Stack.Screen name="join/index" options={{ ...modal, title: 'Join a group' }} />
           <Stack.Screen name="join/[code]" options={{ ...modal, title: 'Join a group' }} />

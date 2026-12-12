@@ -4,16 +4,22 @@ Lamplight is a free iPhone app for reading the Bible together. Every app feature
 without a subscription. Friends check in each day with what they read, a thought and a photo
 if they like, and their groups see it right away.
 
-- **Today**: your check-in, your streak and this week, and each of your groups with who has
-  read today.
-- **Groups** of up to 12 people, with a week grid, reactions, threaded comments and a group
-  chat with reading reminders.
-  Every group page has an Add member area: add friends straight in, or share the invite code.
+- **Main**: your streak tree behind the page, this week, up to three of your groups (each with
+  its streak and a bar of how much of the group has read today, outlined in gold once you have),
+  your QT calendar, the Bible and insights.
+- **Log QT** in the tab bar opens the in-app camera, with a button for the photo library: take
+  up to three photos, then add the passage and a note.
+- **Groups** of any size, with the group's week and a monthly calendar (each day a pie of who
+  read), members outlined in gold once they've read today, reactions, threaded comments, a
+  group chat with reading reminders, and a Notes tab for a shared reading plan.
+  Every group page has an Add member button: add friends straight in, or share the invite code.
+- **Your profile**: days with a QT, your current streak, a weekly report and Share Lamplight.
 - **Goals, recaps and history** let groups set a weekly target and a friendly stake, share
   a recap, and look back through past check-ins.
 - **Offline Bible** includes four public-domain editions in English, Spanish and French,
   with verse sharing and notes and highlights saved on your device.
-- **People**: add friends by friend code, whether or not you share a group.
+- **People**: your groups, each with its streak and a bar of who has read today (outlined in
+  gold once you have), and friends you add by friend code, whether or not you share a group.
 - **Activity**: recent check-ins from your groups and friends.
 - **Daily reminder** at a time you pick, skipped on days you've already checked in.
 - **Widgets** for the Home Screen and Lock Screen with your streak and your groups' progress.

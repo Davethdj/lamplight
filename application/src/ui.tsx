@@ -287,13 +287,21 @@ export function Photos({ photos, height = 220 }: { photos: readonly string[]; he
   );
 }
 
-export function SectionTitle({ children, action }: { children: string; action?: React.ReactNode }) {
+export function SectionTitle({ children, action, badge }: { children: string; action?: React.ReactNode; badge?: React.ReactNode }) {
   return (
     <View style={[styles.row, { justifyContent: 'space-between', marginTop: space.xl, marginBottom: space.sm }]}>
-      <T variant="label" color="inkSoft">{children}</T>
+      <View style={[styles.row, { gap: space.sm }]}>
+        <T variant="label" color="inkSoft">{children}</T>
+        {badge}
+      </View>
       {action}
     </View>
   );
+}
+
+/** A card's title, at the top inside the card. */
+export function CardTitle({ children }: { children: string }) {
+  return <T variant="label" color="inkSoft" style={{ marginBottom: space.md }}>{children}</T>;
 }
 
 export function Pill({ label, tone = 'lamp' }: { label: string; tone?: 'lamp' | 'done' | 'soft' }) {
