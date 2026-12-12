@@ -1,18 +1,28 @@
-// Everything the screens share: who is signed in, their profile, groups, friends,
-// recent check-ins, today's check-ins in each group, and a cache of names.
+// Everything the screens share: who is signed in, their profile, groups (with today's readers
+// and recent days), friends, recent check-ins, nudges and a cache of names.
+// Groups have no size limit, so nothing here loads a whole member list: counts come from the
+// server, readers from each group's day documents, and names as screens need them.
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import { onAuthStateChanged, type User } from 'firebase/auth';
 import { doc, onSnapshot, type Firestore } from 'firebase/firestore';
-import { watchGroupCheckIns, watchMyCheckIns } from './backend/checkins.ts';
+import { watchGroupFeed, watchMyCheckIns } from './backend/checkins.ts';
+import { watchDays, type ReadersByDay } from './backend/days.ts';
 import { sortFriendships, watchFriendships } from './backend/friends.ts';
-import { watchMyGroups } from './backend/groups.ts';
+import { memberCount, watchMyGroups, type MyGroup } from './backend/groups.ts';
+import { watchMyNudges } from './backend/nudges.ts';
 import { getProfiles, toProfile } from './backend/profiles.ts';
-import type { CheckIn, Friendship, Group, Profile } from './backend/types.ts';
+import type { CheckIn, Friendship, Nudge, Profile } from './backend/types.ts';
 import { addDays, dayKey, type DayKey } from './domain/dates.ts';
 import { firebase, isConfigured } from './firebase.ts';
 
+/** How many days back your own check-ins stay loaded. Older months load on demand. */
+export const MY_CHECKIN_DAYS = 60;
+
 export type SessionStatus = 'unconfigured' | 'loading' | 'signedOut' | 'needsName' | 'ready';
+
+/** How far back each group's day marks are watched, for streaks and the week chart. */
+export const DAYS_WATCHED = 60;
 
 type SessionValue = {
   status: SessionStatus;
@@ -21,7 +31,14 @@ type SessionValue = {
   me: string;
   profile: Profile | null;
   today: DayKey;
-  groups: Group[];
+  groups: MyGroup[];
+  /** Who read on each recent day, by group id. */
+  groupDays: Record<string, ReadersByDay>;
+  /** The newest few check-ins in each group, by group id. */
+  groupRecent: Record<string, CheckIn[]>;
+  /** Member counts by group id, refreshed when groups change and when the app comes back. */
+  memberCounts: Record<string, number>;
+  refreshCounts: () => void;
   friendships: Friendship[];
   friends: string[];
   incoming: string[];
@@ -29,11 +46,14 @@ type SessionValue = {
   /** Your check-ins for the last 60 days, newest first. */
   myCheckIns: CheckIn[];
   todayCheckIn: CheckIn | null;
-  /** Today's check-ins in each of your groups, by group id. */
-  groupToday: Record<string, CheckIn[]>;
+  /** Nudges from the last week, newest first. */
+  nudges: Nudge[];
   profiles: Record<string, Profile>;
   nameOf: (uid: string) => string;
+  photoOf: (uid: string) => string | null;
   loadProfiles: (uids: readonly string[]) => void;
+  /** Adds names already known (from a member list), so they show before profiles load. */
+  rememberNames: (entries: readonly { uid: string; name: string }[]) => void;
   suggestedName: string | null;
   setSuggestedName: (name: string | null) => void;
 };
@@ -46,11 +66,15 @@ export function useSession(): SessionValue {
   return value;
 }
 
-/** The database and your uid, for screens that only show once you are signed in. */
+/**
+ * The database, your uid and your name, for screens that only show once you are signed in.
+ * `meNamed` is what group writes carry: the rules check the name against your profile.
+ */
 export function useReady() {
   const s = useSession();
   if (!s.db || !s.user) throw new Error('useReady before sign-in');
-  return { ...s, db: s.db, me: s.user.uid };
+  const me = s.user.uid;
+  return { ...s, db: s.db, me, meNamed: { uid: me, name: s.profile?.name ?? '' } };
 }
 
 function useToday(): DayKey {
@@ -72,11 +96,15 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
   const db = isConfigured ? firebase().db : null;
   const [user, setUser] = useState<User | null | undefined>(undefined);
   const [profile, setProfile] = useState<Profile | null | undefined>(undefined);
-  const [groups, setGroups] = useState<Group[]>([]);
+  const [groups, setGroups] = useState<MyGroup[]>([]);
+  const [groupDays, setGroupDays] = useState<Record<string, ReadersByDay>>({});
+  const [groupRecent, setGroupRecent] = useState<Record<string, CheckIn[]>>({});
+  const [memberCounts, setMemberCounts] = useState<Record<string, number>>({});
   const [friendships, setFriendships] = useState<Friendship[]>([]);
   const [myCheckIns, setMyCheckIns] = useState<CheckIn[]>([]);
-  const [groupToday, setGroupToday] = useState<Record<string, CheckIn[]>>({});
+  const [nudges, setNudges] = useState<Nudge[]>([]);
   const [profiles, setProfiles] = useState<Record<string, Profile>>({});
+  const [names, setNames] = useState<Record<string, string>>({});
   const [suggestedName, setSuggestedName] = useState<string | null>(null);
   const requested = useRef(new Set<string>());
 
@@ -87,10 +115,14 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       if (!u) {
         setProfile(undefined);
         setGroups([]);
+        setGroupDays({});
+        setGroupRecent({});
+        setMemberCounts({});
         setFriendships([]);
         setMyCheckIns([]);
-        setGroupToday({});
+        setNudges([]);
         setProfiles({});
+        setNames({});
         requested.current.clear();
       }
     });
@@ -113,7 +145,8 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     const subs = [
       watchMyGroups(db, me, setGroups),
       watchFriendships(db, me, setFriendships),
-      watchMyCheckIns(db, me, addDays(today, -60), setMyCheckIns),
+      watchMyCheckIns(db, me, addDays(today, -MY_CHECKIN_DAYS), setMyCheckIns),
+      watchMyNudges(db, me, addDays(today, -6), setNudges),
     ];
     return () => subs.forEach((u) => u());
   }, [db, me, hasProfile, today]);
@@ -122,13 +155,28 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (!db || !groupKey) return;
     const ids = groupKey.split(',');
-    const subs = ids.map((gid) =>
-      watchGroupCheckIns(db, gid, today, (items) =>
-        setGroupToday((prev) => ({ ...prev, [gid]: items.filter((c) => c.day === today) })),
-      ),
-    );
+    const from = addDays(today, -DAYS_WATCHED);
+    const subs = ids.flatMap((gid) => [
+      watchDays(db, gid, from, (days) => setGroupDays((prev) => ({ ...prev, [gid]: days }))),
+      watchGroupFeed(db, gid, (items) => setGroupRecent((prev) => ({ ...prev, [gid]: items })), undefined, 5),
+    ]);
     return () => subs.forEach((u) => u());
   }, [db, groupKey, today]);
+
+  const refreshCounts = useCallback(() => {
+    if (!db || !groupKey) return;
+    for (const gid of groupKey.split(',')) {
+      memberCount(db, gid)
+        .then((n) => setMemberCounts((prev) => ({ ...prev, [gid]: n })))
+        .catch(() => undefined);
+    }
+  }, [db, groupKey]);
+
+  useEffect(() => {
+    refreshCounts();
+    const sub = AppState.addEventListener('change', (s) => s === 'active' && refreshCounts());
+    return () => sub.remove();
+  }, [refreshCounts]);
 
   const loadProfiles = useCallback(
     (uids: readonly string[]) => {
@@ -143,21 +191,49 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     [db],
   );
 
+  const rememberNames = useCallback((entries: readonly { uid: string; name: string }[]) => {
+    setNames((prev) => {
+      let changed = false;
+      const next = { ...prev };
+      for (const e of entries) {
+        if (next[e.uid] !== e.name) {
+          next[e.uid] = e.name;
+          changed = true;
+        }
+      }
+      return changed ? next : prev;
+    });
+  }, []);
+
   const sorted = useMemo(() => sortFriendships(friendships, me), [friendships, me]);
 
+  // Friends, people who read recently in your groups, and nudgers get their profiles loaded.
+  const recentKey = JSON.stringify([
+    sorted,
+    Object.values(groupRecent).flatMap((items) => items.map((c) => c.uid)),
+    nudges.map((n) => n.from),
+  ]);
   useEffect(() => {
     const everyone = new Set<string>();
-    groups.forEach((g) => g.memberIds.forEach((u) => everyone.add(u)));
     [...sorted.friends, ...sorted.incoming, ...sorted.outgoing].forEach((u) => everyone.add(u));
+    Object.values(groupRecent).forEach((items) => items.forEach((c) => everyone.add(c.uid)));
+    nudges.forEach((n) => everyone.add(n.from));
     everyone.delete(me);
     loadProfiles([...everyone]);
-  }, [groups, sorted, me, loadProfiles]);
+    // recentKey stands for everything read above.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [recentKey, me, loadProfiles]);
 
   const nameOf = useCallback(
     (uid: string) => {
       if (uid === me && profile) return profile.name;
-      return profiles[uid]?.name ?? 'Someone';
+      return profiles[uid]?.name ?? names[uid] ?? 'Someone';
     },
+    [me, profile, profiles, names],
+  );
+
+  const photoOf = useCallback(
+    (uid: string) => (uid === me ? (profile?.photo ?? null) : (profiles[uid]?.photo ?? null)),
     [me, profile, profiles],
   );
 
@@ -177,18 +253,31 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     profile: profile ?? null,
     today,
     groups,
+    groupDays,
+    groupRecent,
+    memberCounts,
+    refreshCounts,
     friendships,
     friends: sorted.friends,
     incoming: sorted.incoming,
     outgoing: sorted.outgoing,
     myCheckIns,
     todayCheckIn: myCheckIns.find((c) => c.day === today) ?? null,
-    groupToday: Object.fromEntries(groups.map((g) => [g.id, (groupToday[g.id] ?? []).filter((c) => c.day === today)])),
+    nudges,
     profiles,
     nameOf,
+    photoOf,
     loadProfiles,
+    rememberNames,
     suggestedName,
     setSuggestedName,
   };
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+}
+
+/** Today's readers, group streak and member count for one group. */
+export function useGroupToday(groupId: string) {
+  const { groupDays, memberCounts, today } = useSession();
+  const days = groupDays[groupId] ?? {};
+  return { days, readers: days[today] ?? [], count: memberCounts[groupId] ?? null };
 }

@@ -47,14 +47,14 @@ struct GroupBar: View {
       HStack {
         Text(group.name).font(.caption.weight(.semibold)).foregroundStyle(Color("ink")).lineLimit(1)
         Spacer(minLength: 4)
-        Text("\(group.read)/\(group.total)").font(.caption2.monospacedDigit()).foregroundStyle(Color("inkSoft"))
+        Text(group.readOfTotal).font(.caption2.monospacedDigit()).foregroundStyle(Color("inkSoft"))
       }
       GeometryReader { geo in
         ZStack(alignment: .leading) {
           Capsule().fill(Color("track"))
           Capsule()
-            .fill(group.read == group.total && group.total > 0 ? Color("done") : Color("$accent"))
-            .frame(width: group.total == 0 ? 0 : geo.size.width * CGFloat(group.read) / CGFloat(group.total))
+            .fill(group.everyoneRead ? Color("done") : Color("$accent"))
+            .frame(width: geo.size.width * CGFloat(group.share))
         }
       }
       .frame(height: 6)
@@ -97,7 +97,7 @@ struct SmallView: View {
       Spacer(minLength: 0)
       if let g = s.groups.first {
         Text(g.name).font(.caption2).foregroundStyle(Color("inkSoft")).lineLimit(1)
-        Text("\(g.read) of \(g.total) read").font(.headline).foregroundStyle(Color("ink"))
+        Text("\(g.readOfTotal) read").font(.headline).foregroundStyle(Color("ink"))
       } else {
         Text("Day \(max(s.myStreak, s.checkedIn ? 1 : 0))").font(.headline).foregroundStyle(Color("ink"))
       }
@@ -155,7 +155,7 @@ struct RectangularView: View {
         Text("\(s.myStreak)-day streak").font(.headline)
       }
       if let g = s.groups.first {
-        Text("\(g.name): \(g.read)/\(g.total) read").font(.caption).lineLimit(1)
+        Text("\(g.name): \(g.readOfTotal) read").font(.caption).lineLimit(1)
       }
       Text(s.checkedIn ? "You read today" : "Tap to check in").font(.caption2)
     }

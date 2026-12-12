@@ -1,9 +1,9 @@
 // What the security rules refuse. The happy paths are in flows.test.ts.
 import { after, before, test } from 'node:test';
 import { assertFails, assertSucceeds, type RulesTestEnvironment } from '@firebase/rules-unit-testing';
-import { arrayUnion, collection, doc, getDoc, getDocs, query, serverTimestamp, setDoc, updateDoc, where } from 'firebase/firestore';
+import { collection, deleteDoc, deleteField, doc, getDoc, getDocs, query, serverTimestamp, setDoc, updateDoc, where, writeBatch } from 'firebase/firestore';
 import { createProfile } from '../../src/backend/profiles.ts';
-import { createGroup } from '../../src/backend/groups.ts';
+import { createGroup, joinGroupByCode } from '../../src/backend/groups.ts';
 import { checkIn, checkInHistory } from '../../src/backend/checkins.ts';
 import type { Group } from '../../src/backend/types.ts';
 import { dbFor, seeded, startEnv } from './env.ts';
@@ -11,15 +11,19 @@ import { dbFor, seeded, startEnv } from './env.ts';
 let env: RulesTestEnvironment;
 let group: Group;
 const [owner, member, outsider] = ['owner', 'member', 'outsider'];
-const day = '2026-12-06';
+const day = '2026-12-07';
+
+function memberFields(uid: string, role: string, via: string, extra: Record<string, unknown> = {}) {
+  return { uid, name: uid, sortName: uid, role, via, joinedAt: serverTimestamp(), ...extra };
+}
 
 before(async () => {
   env = await startEnv('demo-lamplight-rules');
   await env.clearFirestore();
   for (const [i, uid] of [owner, member, outsider].entries()) await createProfile(dbFor(env, uid), uid, uid, seeded(i + 40));
-  group = await createGroup(dbFor(env, owner), owner, 'Rules', seeded(50));
-  await updateDoc(doc(dbFor(env, member), 'groups', group.id), { memberIds: arrayUnion(member), [`joins.${member}`]: group.inviteCode });
-  await checkIn(dbFor(env, owner), owner, { day, passage: null, note: 'hi', photo: null }, [group.id]);
+  group = await createGroup(dbFor(env, owner), { uid: owner, name: owner }, { name: 'Rules' }, seeded(50));
+  await joinGroupByCode(dbFor(env, member), { uid: member, name: member }, group.inviteCode);
+  await checkIn(dbFor(env, owner), owner, { day, passages: [], note: 'hi', photos: [] }, [group.id]);
 });
 
 after(async () => {
@@ -30,23 +34,27 @@ test('signed-out visitors read nothing', async () => {
   const anon = env.unauthenticatedContext().firestore();
   await assertFails(getDoc(doc(anon, 'users', owner)));
   await assertFails(getDoc(doc(anon, 'groups', group.id)));
+  await assertFails(getDoc(doc(anon, 'groupCodes', group.inviteCode)));
 });
 
-test('outsiders cannot read a group, its check-ins or its thread', async () => {
+test('outsiders cannot read a group or anything in it', async () => {
   const db = dbFor(env, outsider);
   await assertFails(getDoc(doc(db, 'groups', group.id)));
-  await assertFails(getDocs(collection(db, 'groups', group.id, 'checkins')));
-  await assertFails(getDocs(collection(db, 'groups', group.id, 'messages')));
-  await assertSucceeds(getDocs(collection(dbFor(env, member), 'groups', group.id, 'checkins')));
+  for (const sub of ['members', 'checkins', 'messages', 'prayers', 'days']) {
+    await assertFails(getDocs(collection(db, 'groups', group.id, sub)));
+  }
+  await assertSucceeds(getDocs(collection(dbFor(env, member), 'groups', group.id, 'members')));
+  // Only your own memberships come back from a search across groups.
+  await assertFails(getDocs(query(collection(db, 'groups', group.id, 'members'), where('uid', '==', member))));
 });
 
-test('weekly goals are visible to members and only the owner can write a valid goal', async () => {
+test('weekly goals are visible to members and only admins can write a valid goal', async () => {
   const refFor = (uid: string) => doc(dbFor(env, uid), 'groups', group.id, 'readingWeeks', day);
-  const goal = { days: 4, stake: 'Coffee', memberIds: [owner, member] };
+  const goal = { days: 4, stake: 'Coffee' };
   await assertFails(setDoc(refFor(member), goal));
   await assertFails(setDoc(refFor(owner), { ...goal, days: 8 }));
   await assertFails(setDoc(refFor(owner), { ...goal, stake: 'x'.repeat(121) }));
-  await assertFails(setDoc(refFor(owner), { ...goal, memberIds: [owner, outsider] }));
+  await assertFails(setDoc(refFor(owner), { ...goal, memberIds: [owner, member] }));
   await assertSucceeds(setDoc(refFor(owner), goal));
   await assertSucceeds(getDoc(refFor(member)));
   await assertFails(getDoc(refFor(outsider)));
@@ -54,7 +62,7 @@ test('weekly goals are visible to members and only the owner can write a valid g
 });
 
 test('group history pages older check-ins without skipping rows on the same day', async () => {
-  const archive = await createGroup(dbFor(env, owner), owner, 'History', seeded(54));
+  const archive = await createGroup(dbFor(env, owner), { uid: owner, name: owner }, { name: 'History' }, seeded(54));
   await env.withSecurityRulesDisabled(async (context) => {
     const db = context.firestore();
     const days = ['2026-12-06', '2026-12-05'];
@@ -82,38 +90,78 @@ test('check-ins are private to you and your friends', async () => {
   await assertSucceeds(getDocs(collection(dbFor(env, owner), 'users', owner, 'checkins')));
 });
 
-test('nobody checks in for someone else', async () => {
+test('nobody checks in or marks a day for someone else', async () => {
   const db = dbFor(env, member);
-  await assertFails(setDoc(doc(db, 'users', owner, 'checkins', day), { uid: owner, day, passage: null, note: 'x', photo: null, createdAt: serverTimestamp() }));
+  await assertFails(setDoc(doc(db, 'users', owner, 'checkins', day), { uid: owner, day, passages: [], note: 'x', photo: null, createdAt: serverTimestamp() }));
   await assertFails(
     setDoc(doc(db, 'groups', group.id, 'checkins', `${owner}_${day}`), {
-      uid: owner, day, passage: null, note: 'x', photo: null, createdAt: serverTimestamp(), groupId: group.id, reactions: {}, commentCount: 0,
+      uid: owner, day, passages: [], note: 'x', photo: null, createdAt: serverTimestamp(), groupId: group.id, reactions: {}, commentCount: 0,
     }),
+  );
+  const dayRef = doc(db, 'groups', group.id, 'days', day);
+  // Marking yourself read needs your check-in in the same write.
+  await assertFails(setDoc(dayRef, { readers: { [member]: true } }, { merge: true }));
+  await assertFails(setDoc(dayRef, { readers: { [owner]: deleteField() } }, { merge: true }));
+  await assertFails(setDoc(dayRef, { readers: { [outsider]: true } }, { merge: true }));
+  const batch = writeBatch(db);
+  batch.set(doc(db, 'groups', group.id, 'checkins', `${member}_${day}`), {
+    uid: member, day, passages: [], note: 'x', photo: null, createdAt: serverTimestamp(), groupId: group.id, reactions: {}, commentCount: 0,
+  });
+  batch.set(dayRef, { readers: { [member]: true } }, { merge: true });
+  await assertSucceeds(batch.commit());
+});
+
+test('a check-in holds at most six passages', async () => {
+  const passages = Array.from({ length: 7 }, (_, i) => ({ book: 'Psalms', from: i + 1, to: i + 1 }));
+  await assertFails(
+    setDoc(doc(dbFor(env, member), 'users', member, 'checkins', '2026-12-08'), { uid: member, day: '2026-12-08', passages, note: null, photo: null, createdAt: serverTimestamp() }),
   );
 });
 
-test('a group cannot be created already full of other people', async () => {
+test('a check-in holds up to three photos of a bounded size', async () => {
+  const ref = doc(dbFor(env, member), 'users', member, 'checkins', '2026-12-09');
+  const base = { uid: member, day: '2026-12-09', passages: [], note: null, createdAt: serverTimestamp() };
+  await assertSucceeds(setDoc(ref, { ...base, photos: ['a', 'b', 'c'] }));
+  await assertFails(setDoc(ref, { ...base, photos: ['a', 'b', 'c', 'd'] }));
+  await assertFails(setDoc(ref, { ...base, photos: ['a', 'x'.repeat(300001)] }));
+  await assertFails(setDoc(ref, { ...base, photos: ['a', 7] }));
+  // Check-ins written before the list kept one photo.
+  await assertSucceeds(setDoc(ref, { ...base, photo: 'a' }));
+});
+
+test('joining takes the current code; nobody adds strangers or makes themselves admin', async () => {
+  const db = dbFor(env, outsider);
+  const mine = doc(db, 'groups', group.id, 'members', outsider);
+  await assertFails(setDoc(mine, memberFields(outsider, 'member', 'code', { code: 'ZZZZZZ' })));
+  await assertFails(setDoc(mine, memberFields(outsider, 'admin', 'code', { code: group.inviteCode })));
+  await assertFails(setDoc(mine, { ...memberFields(outsider, 'member', 'code', { code: group.inviteCode }), name: 'Pastor' }));
+  // A member can't add someone who isn't their friend.
+  await assertFails(setDoc(doc(dbFor(env, member), 'groups', group.id, 'members', outsider), memberFields(outsider, 'member', 'friend')));
+  // Members can't promote themselves, take ownership or rename the group.
+  await assertFails(updateDoc(doc(dbFor(env, member), 'groups', group.id, 'members', member), { role: 'admin' }));
+  await assertFails(updateDoc(doc(dbFor(env, member), 'groups', group.id), { ownerId: member }));
+  await assertFails(updateDoc(doc(dbFor(env, member), 'groups', group.id), { name: 'Mine now' }));
+  await assertFails(deleteDoc(doc(dbFor(env, member), 'groups', group.id, 'members', owner)));
+  // The owner can't leave without handing the group on.
+  await assertFails(deleteDoc(doc(dbFor(env, owner), 'groups', group.id, 'members', owner)));
+});
+
+test('a group starts with only its creator', async () => {
   const db = dbFor(env, outsider);
   const ref = doc(collection(db, 'groups'));
-  await assertFails(
-    setDoc(ref, {
-      name: 'Packed', ownerId: outsider, memberIds: [outsider, owner, member], inviteCode: 'ABCDEF',
-      streak: { count: 0, lastDay: null }, createdAt: serverTimestamp(),
-    }),
-  );
+  const batch = writeBatch(db);
+  batch.set(ref, {
+    name: 'Packed', description: '', photo: null, ownerId: outsider, inviteCode: 'ABCDEF', joinMode: 'open', plan: null, createdAt: serverTimestamp(),
+  });
+  batch.set(doc(db, 'groupCodes', 'ABCDEF'), { groupId: ref.id, name: 'Packed', joinMode: 'open' });
+  batch.set(doc(ref, 'members', outsider), memberFields(outsider, 'admin', 'created'));
+  batch.set(doc(ref, 'members', owner), memberFields(owner, 'member', 'created'));
+  await assertFails(batch.commit());
 });
 
-test('members cannot take over ownership, add strangers in bulk, or join twice over the cap', async () => {
-  const db = dbFor(env, member);
-  const ref = doc(db, 'groups', group.id);
-  await assertFails(updateDoc(ref, { ownerId: member }));
-  await assertFails(updateDoc(ref, { memberIds: arrayUnion('x1', 'x2') }));
-  await assertFails(updateDoc(ref, { name: 'Mine now' }));
-  await assertFails(updateDoc(doc(dbFor(env, outsider), 'groups', group.id), { memberIds: arrayUnion(outsider), [`joins.${outsider}`]: 'ZZZZZZ' }));
-  await assertFails(updateDoc(doc(dbFor(env, outsider), 'groups', group.id), { memberIds: arrayUnion(outsider) }));
-  // Another member's saved code does not let you in.
+test('requests go only to groups that approve members', async () => {
   await assertFails(
-    updateDoc(doc(dbFor(env, outsider), 'groups', group.id), { memberIds: arrayUnion(outsider), [`joins.${member}`]: group.inviteCode }),
+    setDoc(doc(dbFor(env, outsider), 'groups', group.id, 'requests', outsider), { uid: outsider, name: outsider, code: group.inviteCode, createdAt: serverTimestamp() }),
   );
 });
 
@@ -137,6 +185,28 @@ test('replies point to an existing root comment on the same check-in', async () 
   await assertFails(setDoc(doc(comments), { ...body, replyTo: doc(comments).id }));
 });
 
+test('prayers: only the person who asked closes them', async () => {
+  const db = dbFor(env, owner);
+  const ref = doc(collection(db, 'groups', group.id, 'prayers'));
+  await assertSucceeds(setDoc(ref, { uid: owner, text: 'Wisdom', status: 'open', praying: {}, createdAt: serverTimestamp(), updatedAt: serverTimestamp() }));
+  const theirs = doc(dbFor(env, member), 'groups', group.id, 'prayers', ref.id);
+  await assertSucceeds(updateDoc(theirs, { [`praying.${member}`]: true }));
+  await assertFails(updateDoc(theirs, { [`praying.${owner}`]: true }));
+  await assertFails(updateDoc(theirs, { status: 'answered', updatedAt: serverTimestamp() }));
+});
+
+test('nudges: create-only, between members, signed as yourself', async () => {
+  const db = dbFor(env, member);
+  const ref = doc(db, 'users', owner, 'nudges', `${member}_${day}`);
+  await assertSucceeds(setDoc(ref, { from: member, groupId: group.id, day, createdAt: serverTimestamp() }));
+  await assertFails(setDoc(ref, { from: member, groupId: group.id, day, createdAt: serverTimestamp() }));
+  await assertFails(setDoc(doc(db, 'users', owner, 'nudges', `${outsider}_${day}`), { from: outsider, groupId: group.id, day, createdAt: serverTimestamp() }));
+  await assertFails(
+    setDoc(doc(dbFor(env, outsider), 'users', owner, 'nudges', `${outsider}_${day}`), { from: outsider, groupId: group.id, day, createdAt: serverTimestamp() }),
+  );
+  await assertFails(getDocs(collection(db, 'users', owner, 'nudges')));
+});
+
 test('friend requests are between the two people only', async () => {
   const db = dbFor(env, outsider);
   await assertFails(setDoc(doc(db, 'friendships', 'member_owner'), { members: ['member', 'owner'], requester: owner, status: 'accepted', createdAt: serverTimestamp() }));
@@ -146,8 +216,9 @@ test('friend requests are between the two people only', async () => {
   await assertFails(getDocs(query(collection(dbFor(env, member), 'friendships'), where('members', 'array-contains', owner))));
 });
 
-test('profiles: one code each, and only your own', async () => {
+test('profiles: one code each, only your own, small pictures', async () => {
   await assertFails(updateDoc(doc(dbFor(env, member), 'users', owner), { name: 'Hacked' }));
   await assertFails(updateDoc(doc(dbFor(env, owner), 'users', owner), { friendCode: 'ABCDEF' }));
+  await assertFails(updateDoc(doc(dbFor(env, owner), 'users', owner), { photo: 'x'.repeat(40001) }));
   await assertFails(setDoc(doc(dbFor(env, outsider), 'friendCodes', 'QQQQQQ'), { uid: owner }));
 });

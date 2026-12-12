@@ -1,17 +1,20 @@
-// Pieces that more than one screen uses: a group's card, a check-in card, and the week strip.
-import { Pressable, View } from 'react-native';
+// Pieces that more than one screen uses: a group's card, a check-in card, the week strip,
+// reading links and the reaction bar.
+import { Image, Pressable, View } from 'react-native';
 import { router } from 'expo-router';
 import type { Firestore } from 'firebase/firestore';
 import * as Haptics from 'expo-haptics';
 import { react } from './backend/checkins.ts';
-import { REACTIONS, type CheckIn, type Group } from './backend/types.ts';
+import type { MyGroup } from './backend/groups.ts';
+import { REACTIONS, type CheckIn } from './backend/types.ts';
 import { relativeDay, shortWeekday, type DayKey } from './domain/dates.ts';
-import { MAX_GROUP_SIZE } from './domain/groups.ts';
-import { formatPassage } from './domain/passages.ts';
-import { liveStreak } from './domain/streaks.ts';
+import { groupStreak } from './domain/groups.ts';
+import { formatPassage, formatPassages, type Passage } from './domain/passages.ts';
+import { planStatus } from './domain/plans.ts';
+import { countsByDay, type ReadersByDay } from './backend/days.ts';
 import { act } from './act.ts';
 import { radius, space } from './theme.ts';
-import { Avatar, Card, Icon, Photo, Pill, T, styles, useTheme } from './ui.tsx';
+import { Avatar, Card, Icon, Photos, Pill, T, styles, useTheme } from './ui.tsx';
 
 export function StreakBadge({ count, label }: { count: number; label?: string }) {
   return (
@@ -22,66 +25,104 @@ export function StreakBadge({ count, label }: { count: number; label?: string })
   );
 }
 
-export function AvatarRow({ uids, done, nameOf, size = 30, max = 8 }: {
+/** Faces in a row with a "+N" for the rest. `total` counts people beyond the ones passed in. */
+export function AvatarRow({ uids, total, nameOf, photoOf, size = 30, max = 7, done }: {
   uids: readonly string[];
-  done: ReadonlySet<string>;
+  total?: number;
   nameOf: (uid: string) => string;
+  photoOf?: (uid: string) => string | null;
   size?: number;
   max?: number;
+  done?: boolean;
 }) {
   const shown = uids.slice(0, max);
+  const rest = (total ?? uids.length) - shown.length;
   return (
     <View style={[styles.row, { flexWrap: 'wrap', gap: 6 }]}>
       {shown.map((u) => (
-        <Avatar key={u} uid={u} name={nameOf(u)} size={size} done={done.has(u)} />
+        <Avatar key={u} uid={u} name={nameOf(u)} size={size} done={done} photo={photoOf?.(u)} />
       ))}
-      {uids.length > max ? <T variant="caption" color="inkSoft">+{uids.length - max}</T> : null}
+      {rest > 0 ? <T variant="caption" color="inkSoft">+{rest}</T> : null}
     </View>
   );
 }
 
-export function GroupCard({ group, todayReaders, today, nameOf }: {
-  group: Group;
-  todayReaders: readonly string[];
+/** "12 of 40 read today", or "Everyone read today". */
+export function readersLine(readers: number, count: number | null): string {
+  if (count === null) return readers === 1 ? '1 read today' : `${readers} read today`;
+  if (count > 0 && readers >= count) return 'Everyone read today';
+  return `${readers} of ${count} read today`;
+}
+
+export function GroupCard({ group, days, count, today, nameOf, photoOf }: {
+  group: MyGroup;
+  days: ReadersByDay;
+  count: number | null;
   today: DayKey;
   nameOf: (uid: string) => string;
+  photoOf: (uid: string) => string | null;
 }) {
-  const done = new Set(todayReaders.filter((u) => group.memberIds.includes(u)));
-  const all = done.size === group.memberIds.length;
+  const readers = days[today] ?? [];
+  const streak = groupStreak(countsByDay(days), count ?? Math.max(1, readers.length), today);
+  const plan = group.plan ? planStatus(group.plan, today) : null;
+  const all = count !== null && count > 0 && readers.length >= count;
   return (
     <Card onPress={() => router.push(`/group/${group.id}`)} accessibilityLabel={`Open ${group.name}`}>
-      <View style={[styles.row, { justifyContent: 'space-between' }]}>
+      <View style={[styles.row, { gap: space.md }]}>
+        {group.photo ? <Avatar uid={group.id} name={group.name} size={40} photo={group.photo} /> : null}
         <T variant="heading" style={{ flex: 1 }} numberOfLines={1}>{group.name}</T>
-        <StreakBadge count={liveStreak(group.streak, today)} label="for the group" />
+        <StreakBadge count={streak} label="for the group" />
       </View>
-      <View style={{ marginTop: space.md }}>
-        <AvatarRow uids={group.memberIds} done={done} nameOf={nameOf} />
-      </View>
-      <View style={[styles.row, { justifyContent: 'space-between', marginTop: space.md }]}>
-        <T variant="caption" color={all ? 'done' : 'inkSoft'}>
-          {all ? 'Everyone read today' : `${done.size} of ${group.memberIds.length} read today`}
+      {plan?.kind === 'active' ? (
+        <T variant="caption" color="inkSoft" style={{ marginTop: space.xs }} numberOfLines={1}>
+          Day {plan.dayNumber} of {group.plan!.days}: {formatPassages(plan.reading)}
         </T>
-        <T variant="caption" color="inkFaint">{group.memberIds.length} of {MAX_GROUP_SIZE}</T>
+      ) : null}
+      {readers.length > 0 ? (
+        <View style={{ marginTop: space.md }}>
+          <AvatarRow uids={readers} nameOf={nameOf} photoOf={photoOf} done />
+        </View>
+      ) : null}
+      <View style={[styles.row, { justifyContent: 'space-between', marginTop: space.md }]}>
+        <T variant="caption" color={all ? 'done' : 'inkSoft'}>{readersLine(readers.length, count)}</T>
+        {count !== null ? <T variant="caption" color="inkFaint">{count === 1 ? '1 member' : `${count} members`}</T> : null}
       </View>
     </Card>
   );
 }
 
-export function WeekStrip({ days, done, today }: { days: readonly DayKey[]; done: ReadonlySet<DayKey>; today: DayKey }) {
+/**
+ * One circle per day: a check mark on days you read, or that day's check-in photo when it has
+ * one. Days without a photo keep the check mark.
+ */
+export function WeekStrip({ days, done, today, photos }: {
+  days: readonly DayKey[];
+  done: ReadonlySet<DayKey>;
+  today: DayKey;
+  /** Check-in photos (base64 JPEG) by day. */
+  photos?: ReadonlyMap<DayKey, string>;
+}) {
   const { palette } = useTheme();
+  const size = photos ? 40 : 30;
   return (
     <View style={[styles.row, { justifyContent: 'space-between' }]}>
       {days.map((d) => {
         const isDone = done.has(d);
         const isToday = d === today;
+        const photo = isDone ? photos?.get(d) : undefined;
         return (
-          <View key={d} style={{ alignItems: 'center', gap: 6 }} accessibilityLabel={`${shortWeekday(d)}${isDone ? ', read' : ''}`}>
-            <T variant="caption" color={isToday ? 'ink' : 'inkFaint'}>{shortWeekday(d).slice(0, 1)}</T>
+          <View
+            key={d}
+            style={{ alignItems: 'center', gap: 6 }}
+            accessibilityLabel={`${shortWeekday(d)}${isDone ? (photo ? ', read, with a photo' : ', read') : ''}`}
+          >
+            <T variant="caption" color={isToday ? 'ink' : 'inkFaint'}>{shortWeekday(d)}</T>
             <View
               style={{
-                width: 30,
-                height: 30,
-                borderRadius: 15,
+                width: size,
+                height: size,
+                borderRadius: size / 2,
+                overflow: 'hidden',
                 backgroundColor: isDone ? palette.done : palette.cardAlt,
                 borderWidth: isToday ? 2 : 0,
                 borderColor: palette.lamp,
@@ -89,7 +130,11 @@ export function WeekStrip({ days, done, today }: { days: readonly DayKey[]; done
                 justifyContent: 'center',
               }}
             >
-              {isDone ? <Icon name="checkmark" size={14} color="card" /> : null}
+              {photo ? (
+                <Image source={{ uri: `data:image/jpeg;base64,${photo}` }} style={{ width: '100%', height: '100%' }} resizeMode="cover" />
+              ) : isDone ? (
+                <Icon name="checkmark" size={size * 0.46} color="card" />
+              ) : null}
             </View>
           </View>
         );
@@ -98,9 +143,42 @@ export function WeekStrip({ days, done, today }: { days: readonly DayKey[]; done
   );
 }
 
-export function ReactionBar({ db, checkIn, groupId, me }: { db: Firestore; checkIn: CheckIn; groupId: string; me: string }) {
+/** Opens the first chapter of a passage in the Bible reader. */
+export function useOpenReading() {
+  return (passage: Passage) => {
+    router.push({ pathname: '/scripture', params: { book: passage.book, chapter: String(passage.from) } });
+  };
+}
+
+/** Passages as tappable pills that open the reading. */
+export function PassagePills({ passages }: { passages: readonly Passage[] }) {
+  const open = useOpenReading();
   const { palette } = useTheme();
-  const reactions = checkIn.reactions ?? {};
+  if (passages.length === 0) return null;
+  return (
+    <View style={[styles.row, { flexWrap: 'wrap', gap: 6 }]}>
+      {passages.map((p) => (
+        <Pressable
+          key={`${p.book}${p.from}${p.to}`}
+          accessibilityRole="link"
+          accessibilityLabel={`Read ${formatPassage(p)}`}
+          onPress={() => open(p)}
+          style={[styles.row, { gap: 4, backgroundColor: palette.cardAlt, borderRadius: radius.pill, paddingHorizontal: 10, paddingVertical: 4 }]}
+        >
+          <Icon name="book" size={12} color="inkSoft" />
+          <T variant="caption" color="inkSoft" style={{ fontWeight: '700' }}>{formatPassage(p)}</T>
+        </Pressable>
+      ))}
+    </View>
+  );
+}
+
+export function ReactionPicker({ reactions, me, onPick }: {
+  reactions: Readonly<Record<string, string>>;
+  me: string;
+  onPick: (emoji: string | null) => void;
+}) {
+  const { palette } = useTheme();
   const mine = reactions[me] ?? null;
   return (
     <View style={[styles.row, { gap: 6, flexWrap: 'wrap' }]}>
@@ -115,7 +193,7 @@ export function ReactionBar({ db, checkIn, groupId, me }: { db: Firestore; check
             accessibilityState={{ selected }}
             onPress={() => {
               Haptics.selectionAsync().catch(() => undefined);
-              act(() => react(db, me, groupId, checkIn.id, selected ? null : emoji));
+              onPick(selected ? null : emoji);
             }}
             style={{
               flexDirection: 'row',
@@ -135,13 +213,24 @@ export function ReactionBar({ db, checkIn, groupId, me }: { db: Firestore; check
   );
 }
 
-export function CheckInCard({ db, checkIn, groupId, me, today, nameOf, showComments = true, groupName }: {
+export function ReactionBar({ db, checkIn, groupId, me }: { db: Firestore; checkIn: CheckIn; groupId: string; me: string }) {
+  return (
+    <ReactionPicker
+      reactions={checkIn.reactions ?? {}}
+      me={me}
+      onPick={(emoji) => act(() => react(db, me, groupId, checkIn.id, emoji))}
+    />
+  );
+}
+
+export function CheckInCard({ db, checkIn, groupId, me, today, nameOf, photoOf, showComments = true, groupName }: {
   db: Firestore;
   checkIn: CheckIn;
   groupId: string;
   me: string;
   today: DayKey;
   nameOf: (uid: string) => string;
+  photoOf?: (uid: string) => string | null;
   showComments?: boolean;
   groupName?: string;
 }) {
@@ -156,17 +245,19 @@ export function CheckInCard({ db, checkIn, groupId, me, today, nameOf, showComme
         disabled={!showComments}
       >
         <View style={[styles.row, { gap: space.md }]}>
-          <Avatar uid={checkIn.uid} name={nameOf(checkIn.uid)} size={40} />
+          <Pressable accessibilityRole="button" accessibilityLabel={`Open ${name}'s profile`} onPress={() => router.push(`/person/${checkIn.uid}`)}>
+            <Avatar uid={checkIn.uid} name={nameOf(checkIn.uid)} size={40} photo={photoOf?.(checkIn.uid)} />
+          </Pressable>
           <View style={{ flex: 1 }}>
             <T variant="bodyStrong">{name}</T>
             <T variant="caption" color="inkSoft">
               {relativeDay(checkIn.day, today)}{groupName ? ` · ${groupName}` : ''}
             </T>
           </View>
-          {checkIn.passage ? <Pill label={formatPassage(checkIn.passage)} tone="soft" /> : null}
         </View>
+        {checkIn.passages.length ? <View style={{ marginTop: space.md }}><PassagePills passages={checkIn.passages} /></View> : null}
         {checkIn.note ? <T style={{ marginTop: space.md }}>{checkIn.note}</T> : null}
-        {checkIn.photo ? <View style={{ marginTop: space.md }}><Photo base64={checkIn.photo} /></View> : null}
+        {checkIn.photos.length ? <View style={{ marginTop: space.md }}><Photos photos={checkIn.photos} /></View> : null}
       </Pressable>
       <View style={{ marginTop: space.md }}>
         <ReactionBar db={db} checkIn={checkIn} groupId={groupId} me={me} />
@@ -186,3 +277,5 @@ export function CheckInCard({ db, checkIn, groupId, me, today, nameOf, showComme
     </Card>
   );
 }
+
+export { Pill };

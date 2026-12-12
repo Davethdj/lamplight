@@ -59,6 +59,8 @@ function RootStack() {
           <Stack.Screen name="group/[id]/settings" options={{ title: 'Group settings' }} />
           <Stack.Screen name="group/[id]/chat" options={{ title: 'Chat' }} />
           <Stack.Screen name="group/[id]/week" options={{ title: 'Weekly recap' }} />
+          <Stack.Screen name="group/[id]/members" options={{ title: 'Members' }} />
+          <Stack.Screen name="group/[id]/prayers" options={{ title: 'Prayer requests' }} />
           <Stack.Screen name="group/[id]/checkin/[cid]" options={{ title: 'Check-in' }} />
           <Stack.Screen name="person/[uid]" options={{ title: '' }} />
           <Stack.Screen name="check-in" options={{ ...modal, title: 'Check in' }} />
@@ -69,6 +71,7 @@ function RootStack() {
           <Stack.Screen name="friend/[code]" options={{ ...modal, title: 'Add a friend' }} />
           <Stack.Screen name="settings" options={{ title: 'Settings' }} />
           <Stack.Screen name="history" options={{ title: 'Reading history' }} />
+          <Stack.Screen name="activity" options={{ title: 'Activity' }} />
         </Stack.Protected>
         <Stack.Screen name="scripture" options={{ title: 'Bible' }} />
       </Stack>

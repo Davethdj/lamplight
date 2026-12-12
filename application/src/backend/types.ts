@@ -1,6 +1,8 @@
 import type { Timestamp } from 'firebase/firestore';
 import type { DayKey } from '../domain/dates.ts';
+import type { Role } from '../domain/groups.ts';
 import type { Passage } from '../domain/passages.ts';
+import type { Plan } from '../domain/plans.ts';
 import type { Streak } from '../domain/streaks.ts';
 
 export type Profile = {
@@ -8,28 +10,46 @@ export type Profile = {
   name: string;
   friendCode: string;
   streak: Streak;
+  /** A small square JPEG as base64, or null for initials. */
+  photo: string | null;
   createdAt?: Timestamp | null;
 };
+
+export type JoinMode = 'open' | 'approval';
 
 export type Group = {
   id: string;
   name: string;
+  description: string;
+  photo: string | null;
   ownerId: string;
-  memberIds: string[];
   inviteCode: string;
-  streak: Streak;
+  /** open: the code lets anyone in. approval: the code sends a request an admin approves. */
+  joinMode: JoinMode;
+  plan: Plan | null;
   createdAt?: Timestamp | null;
 };
 
-/** One person's check-in for one day. A copy lives in each of their groups. */
+/** Your place in a group, as listed in groups/{gid}/members. Groups have no size limit. */
+export type Member = {
+  uid: string;
+  name: string;
+  role: Role;
+  via: 'created' | 'code' | 'friend' | 'request';
+  joinedAt: Timestamp | null;
+};
+
+export type JoinRequest = { uid: string; name: string; createdAt: Timestamp | null };
+
+/** One person's check-in for one day. A copy lives in each group they share it with. */
 export type CheckIn = {
   id: string;
   uid: string;
   day: DayKey;
-  passage: Passage | null;
+  passages: Passage[];
   note: string | null;
-  /** A small JPEG as base64, or null. */
-  photo: string | null;
+  /** Up to LIMITS.photos small JPEGs as base64, in the order they were added. */
+  photos: string[];
   createdAt: Timestamp | null;
   /** Present on group copies. */
   groupId?: string;
@@ -39,9 +59,9 @@ export type CheckIn = {
 
 export type CheckInInput = {
   day: DayKey;
-  passage: Passage | null;
+  passages: Passage[];
   note: string | null;
-  photo: string | null;
+  photos: string[];
 };
 
 export type Friendship = {
@@ -54,15 +74,47 @@ export type Friendship = {
 
 export type Comment = { id: string; uid: string; text: string; createdAt: Timestamp | null; replyTo?: string };
 
-export type Message = Omit<Comment, 'replyTo'>;
+export type Message = {
+  id: string;
+  uid: string;
+  text: string;
+  photo: string | null;
+  reactions: Record<string, string>;
+  createdAt: Timestamp | null;
+};
+
+export type PrayerStatus = 'open' | 'answered' | 'archived';
+
+export type Prayer = {
+  id: string;
+  uid: string;
+  text: string;
+  status: PrayerStatus;
+  /** Members praying for it. */
+  praying: Record<string, true>;
+  createdAt: Timestamp | null;
+  updatedAt: Timestamp | null;
+};
+
+/** A member's word of encouragement to read today. */
+export type Nudge = { id: string; from: string; groupId: string; day: DayKey; createdAt: Timestamp | null };
 
 export const LIMITS = {
   name: 40,
   note: 1000,
   comment: 500,
   message: 1000,
-  /** Base64 characters: a 600 px JPEG at medium quality is well under this. */
-  photo: 400_000,
+  prayer: 500,
+  passages: 6,
+  /**
+   * Base64 characters per photo: a 900 px JPEG at medium quality is well under this. Three of
+   * them still fit one Firestore document (1 MiB) with the passages and note.
+   */
+  photo: 300_000,
+  /** Photos on one day's check-in. */
+  photos: 3,
+  /** Base64 characters for a profile or group picture (about 160 px square). */
+  avatar: 40_000,
 } as const;
 
 export const REACTIONS = ['🙏', '🔥', '❤️', '🙌', '💡'] as const;
@@ -74,4 +126,8 @@ export class AppError extends Error {
     super(message);
     this.code = code;
   }
+}
+
+export function isPermissionError(e: unknown): boolean {
+  return typeof e === 'object' && e !== null && (e as { code?: string }).code === 'permission-denied';
 }

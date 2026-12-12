@@ -6,10 +6,10 @@ import { checkInHistory, type HistoryCursor } from '../src/backend/checkins.ts';
 import type { CheckIn } from '../src/backend/types.ts';
 import { CheckInCard } from '../src/components.tsx';
 import { isDayKey, parseDayKey } from '../src/domain/dates.ts';
-import { formatPassage } from '../src/domain/passages.ts';
+import { formatPassages } from '../src/domain/passages.ts';
 import { useReady } from '../src/session.tsx';
 import { space } from '../src/theme.ts';
-import { Button, Card, Photo, T } from '../src/ui.tsx';
+import { Button, Card, Photos, T } from '../src/ui.tsx';
 
 function HistoryList({ groupId }: { groupId?: string }) {
   const { db, me, today, nameOf, loadProfiles } = useReady();
@@ -75,9 +75,9 @@ function HistoryList({ groupId }: { groupId?: string }) {
             <CheckInCard db={db} checkIn={item} groupId={groupId} me={me} today={today} nameOf={nameOf} />
           ) : (
             <Card>
-              {item.passage ? <T variant="heading">{formatPassage(item.passage)}</T> : null}
+              {item.passages.length ? <T variant="heading">{formatPassages(item.passages)}</T> : null}
               {item.note ? <T>{item.note}</T> : null}
-              {item.photo ? <Photo base64={item.photo} /> : null}
+              <Photos photos={item.photos} />
             </Card>
           )}
         </View>

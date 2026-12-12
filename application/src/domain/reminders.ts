@@ -1,4 +1,4 @@
-import { addDays, type DayKey } from './dates.ts';
+import { addDays, weekOf, type DayKey } from './dates.ts';
 
 export type ReminderPrefs = { enabled: boolean; time: string };
 
@@ -44,4 +44,26 @@ export function reminderDays(input: {
     days.push(day);
   }
   return days;
+}
+
+/** The weekly recap goes out on Saturday, the last day of the week, at this time. */
+export const RECAP_TIME = '19:00';
+
+/**
+ * When the next weekly recap goes out and what it says. It counts the days you read in the
+ * week ending that Saturday, as known now; the app schedules it again after each check-in.
+ */
+export function weeklyRecap(today: DayKey, nowMinutes: number, readDays: Iterable<DayKey>): { day: DayKey; read: number; body: string } {
+  const { hour, minute } = parseTime(RECAP_TIME);
+  let week = weekOf(today);
+  if (today === week[6] && nowMinutes >= hour * 60 + minute) week = weekOf(addDays(today, 1));
+  const days = new Set(readDays);
+  const read = week.filter((d) => days.has(d)).length;
+  const body =
+    read === 7
+      ? 'You read every day this week. See how your groups did.'
+      : read === 0
+        ? 'A new week starts tomorrow. Your groups are reading together.'
+        : `You read ${read} of 7 days this week. See how your groups did.`;
+  return { day: week[6], read, body };
 }

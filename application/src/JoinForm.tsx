@@ -1,27 +1,55 @@
 import { useState } from 'react';
 import { router } from 'expo-router';
 import { act } from './act.ts';
-import { joinGroupByCode } from './backend/groups.ts';
+import { cancelRequest, joinGroupByCode, type JoinResult } from './backend/groups.ts';
 import { CODE_LENGTH, normalizeCode, parseInvite } from './domain/codes.ts';
 import { useReady } from './session.tsx';
 import { space } from './theme.ts';
-import { Button, Field, Screen, T } from './ui.tsx';
+import { Button, Card, Field, Screen, T } from './ui.tsx';
 
 export function JoinForm({ initialCode = '' }: { initialCode?: string }) {
-  const { db, me, groups } = useReady();
+  const { db, me, meNamed, groups } = useReady();
   const [code, setCode] = useState(normalizeCode(initialCode));
   const [busy, setBusy] = useState(false);
+  const [requested, setRequested] = useState<JoinResult | null>(null);
   const join = () =>
     act(async () => {
-      const groupId = await joinGroupByCode(db, me, code);
+      const result = await joinGroupByCode(db, meNamed, code);
+      if (result.outcome === 'requested') {
+        setRequested(result);
+        return;
+      }
       router.dismiss();
-      router.push(`/group/${groupId}`);
+      router.push(`/group/${result.groupId}`);
     }, setBusy);
   const onChange = (text: string) => {
     const link = parseInvite(text);
     setCode(link?.code ?? normalizeCode(text).slice(0, CODE_LENGTH));
   };
   const ready = code.length === CODE_LENGTH;
+
+  if (requested) {
+    return (
+      <Screen padTop={false}>
+        <Card>
+          <T variant="heading">Request sent to {requested.name}</T>
+          <T color="inkSoft" style={{ marginTop: space.sm }}>
+            An admin lets you in. The group shows on Today once they do.
+          </T>
+        </Card>
+        <Button label="Done" onPress={() => router.dismiss()} style={{ marginTop: space.lg }} />
+        <Button
+          label="Cancel request"
+          kind="quiet"
+          busy={busy}
+          onPress={() => act(async () => {
+            await cancelRequest(db, me, requested.groupId);
+            setRequested(null);
+          }, setBusy)}
+        />
+      </Screen>
+    );
+  }
 
   return (
     <Screen padTop={false}>

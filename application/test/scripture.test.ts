@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { BOOKS } from '../src/domain/passages.ts';
+import { VERSE_COUNTS } from '../src/domain/verseCounts.ts';
 import { SCRIPTURE_EDITIONS, WEBP_BOOK_IDS } from '../src/scripture.ts';
 
 for (const edition of Object.keys(SCRIPTURE_EDITIONS)) {
@@ -15,3 +16,13 @@ for (const edition of Object.keys(SCRIPTURE_EDITIONS)) {
     }
   });
 }
+
+test('the verse counts match the bundled World English Bible', () => {
+  const text = JSON.parse(readFileSync(new URL('../assets/scripture/webp.json', import.meta.url), 'utf8'));
+  assert.equal(VERSE_COUNTS.length, BOOKS.length);
+  for (const [index, book] of BOOKS.entries()) {
+    const chapters = text[WEBP_BOOK_IDS[index]];
+    const counts = Array.from({ length: book.chapters }, (_, c) => Math.max(...chapters[c + 1].map((v: [number, string]) => v[0])));
+    assert.deepEqual(VERSE_COUNTS[index], counts, book.name);
+  }
+});

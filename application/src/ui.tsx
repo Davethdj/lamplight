@@ -152,24 +152,87 @@ export function Field(props: TextInputProps & { label?: string }) {
   );
 }
 
-export function Avatar({ uid, name, size = 36, done }: { uid: string; name: string; size?: number; done?: boolean }) {
+export function Avatar({ uid, name, size = 36, done, photo }: { uid: string; name: string; size?: number; done?: boolean; photo?: string | null }) {
   const { palette, isDark } = useTheme();
   const hue = avatarHue(uid);
+  const label = done === undefined ? name : `${name}, ${done ? 'read today' : 'not yet today'}`;
+  const frame = {
+    width: size,
+    height: size,
+    borderRadius: size / 2,
+    borderWidth: done ? 2.5 : 0,
+    borderColor: palette.done,
+  };
+  if (photo) {
+    return (
+      <View accessibilityLabel={label} style={[frame, { overflow: 'hidden' }]}>
+        <Image source={{ uri: `data:image/jpeg;base64,${photo}` }} style={{ width: '100%', height: '100%' }} />
+      </View>
+    );
+  }
   return (
     <View
-      accessibilityLabel={done === undefined ? name : `${name}, ${done ? 'read today' : 'not yet today'}`}
-      style={{
-        width: size,
-        height: size,
-        borderRadius: size / 2,
-        backgroundColor: `hsl(${hue}, 45%, ${isDark ? 32 : 82}%)`,
-        alignItems: 'center',
-        justifyContent: 'center',
-        borderWidth: done ? 2.5 : 0,
-        borderColor: palette.done,
-      }}
+      accessibilityLabel={label}
+      style={[frame, { backgroundColor: `hsl(${hue}, 45%, ${isDark ? 32 : 82}%)`, alignItems: 'center', justifyContent: 'center' }]}
     >
       <Text style={{ fontSize: size * 0.38, fontWeight: '700', color: `hsl(${hue}, 40%, ${isDark ? 88 : 24}%)` }}>{initials(name)}</Text>
+    </View>
+  );
+}
+
+/** A list row: leading view, title and subtitle, trailing view. */
+export function Row({ leading, title, subtitle, trailing, onPress, accessibilityLabel }: {
+  leading?: React.ReactNode;
+  title: string;
+  subtitle?: string;
+  trailing?: React.ReactNode;
+  onPress?: () => void;
+  accessibilityLabel?: string;
+}) {
+  const body = (
+    <View style={[styles.row, { gap: space.md, paddingVertical: space.sm }]}>
+      {leading}
+      <View style={{ flex: 1 }}>
+        <T variant="bodyStrong" numberOfLines={1}>{title}</T>
+        {subtitle ? <T variant="caption" color="inkSoft" numberOfLines={2}>{subtitle}</T> : null}
+      </View>
+      {trailing}
+    </View>
+  );
+  if (!onPress) return body;
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={accessibilityLabel ?? title} onPress={onPress} style={({ pressed }) => pressed && { opacity: 0.7 }}>
+      {body}
+    </Pressable>
+  );
+}
+
+/** A row of choices, one selected. */
+export function Segmented<V extends string>({ value, options, onChange }: {
+  value: V;
+  options: readonly { value: V; label: string }[];
+  onChange: (v: V) => void;
+}) {
+  const { palette } = useTheme();
+  return (
+    <View style={[styles.row, { backgroundColor: palette.cardAlt, borderRadius: radius.pill, padding: 3, marginTop: space.md }]}>
+      {options.map((o) => {
+        const on = o.value === value;
+        return (
+          <Pressable
+            key={o.value}
+            accessibilityRole="button"
+            accessibilityState={{ selected: on }}
+            onPress={() => {
+              Haptics.selectionAsync().catch(() => undefined);
+              onChange(o.value);
+            }}
+            style={{ flex: 1, paddingVertical: 8, borderRadius: radius.pill, alignItems: 'center', backgroundColor: on ? palette.card : 'transparent' }}
+          >
+            <T variant="caption" color={on ? 'ink' : 'inkSoft'} style={{ fontWeight: '700' }}>{o.label}</T>
+          </Pressable>
+        );
+      })}
     </View>
   );
 }
@@ -182,6 +245,21 @@ export function Photo({ base64, height = 220 }: { base64: string; height?: numbe
       style={{ width: '100%', height, borderRadius: radius.md }}
       resizeMode="cover"
     />
+  );
+}
+
+/** A check-in's photos: one fills the width; two or three sit side by side. */
+export function Photos({ photos, height = 220 }: { photos: readonly string[]; height?: number }) {
+  if (photos.length === 0) return null;
+  if (photos.length === 1) return <Photo base64={photos[0]} height={height} />;
+  return (
+    <View style={{ flexDirection: 'row', gap: space.xs }}>
+      {photos.map((p, i) => (
+        <View key={i} style={{ flex: 1 }}>
+          <Photo base64={p} height={Math.round(height * 0.75)} />
+        </View>
+      ))}
+    </View>
   );
 }
 

@@ -5,9 +5,23 @@ struct Snapshot: Codable {
   struct Group: Codable, Hashable {
     let name: String
     let read: Int
-    let total: Int
+    /// Members, at least `read`; nil (JSON null) before the app has counted them.
+    let total: Int?
+    /// Days in a row at least half the group read, as of the snapshot's day.
     let streak: Int
+    /// First names of the newest readers today, newest first.
     let readers: [String]
+
+    /// Readers a day needs to count toward the group streak: half the group, rounded up
+    /// (groupDayTarget in src/domain/groups.ts). The app uses today's readers when the
+    /// member count hasn't loaded, and so does this.
+    var dayTarget: Int { max(1, ((total ?? read) + 1) / 2) }
+
+    /// "7 of 300" once the count is known, else just the readers.
+    var readOfTotal: String { total.map { "\(read) of \($0)" } ?? "\(read)" }
+    var everyoneRead: Bool { (total ?? 0) > 0 && read >= (total ?? 0) }
+    /// Share of the group that read today, 0 while the count is unknown.
+    var share: Double { guard let t = total, t > 0 else { return 0 }; return min(1, Double(read) / Double(t)) }
   }
 
   struct Latest: Codable, Hashable {
@@ -40,7 +54,8 @@ struct Snapshot: Codable {
   }
 
   /// The snapshot as it reads on `date`. A snapshot from yesterday keeps a streak that is
-  /// still alive and starts today's counts at zero.
+  /// still alive and starts today's counts at zero. A group streak is alive when yesterday
+  /// reached the day target.
   func asOf(_ date: Date) -> Snapshot {
     let today = Snapshot.dayKey(date)
     if day == today { return self }
@@ -52,7 +67,7 @@ struct Snapshot: Codable {
       checkedIn: false,
       myStreak: streakAlive ? myStreak : 0,
       groups: groups.map {
-        Group(name: $0.name, read: 0, total: $0.total, streak: day == yesterday && $0.read == $0.total ? $0.streak : 0, readers: [])
+        Group(name: $0.name, read: 0, total: $0.total, streak: day == yesterday && $0.read >= $0.dayTarget ? $0.streak : 0, readers: [])
       },
       latest: nil
     )

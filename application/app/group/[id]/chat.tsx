@@ -1,63 +1,165 @@
-import { useEffect, useRef, useState } from 'react';
-import { FlatList, KeyboardAvoidingView, Platform, Pressable, View } from 'react-native';
+// The group chat: text and photos, with one reaction per person on each message. Long-press a
+// message to react, or to delete it if it's yours or you're an admin. Only the newest messages
+// are watched; "Show earlier messages" widens the window a page at a time.
+import { useEffect, useState } from 'react';
+import { FlatList, Image, KeyboardAvoidingView, Platform, Pressable, View } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
+import * as Haptics from 'expo-haptics';
 import { act, confirm } from '../../../src/act.ts';
-import { deleteMessage, sendMessage, watchMessages } from '../../../src/backend/messages.ts';
-import { LIMITS, type Message } from '../../../src/backend/types.ts';
+import { MESSAGE_PAGE, deleteMessage, reactToMessage, sendMessage, watchMessages } from '../../../src/backend/messages.ts';
+import { LIMITS, REACTIONS, type Message } from '../../../src/backend/types.ts';
+import { ReactionPicker } from '../../../src/components.tsx';
+import { canManage } from '../../../src/domain/groups.ts';
 import { useReady } from '../../../src/session.tsx';
 import { margin, radius, space } from '../../../src/theme.ts';
 import { Composer } from '../../../src/Composer.tsx';
-import { Avatar, T, styles, useTheme } from '../../../src/ui.tsx';
+import { Avatar, Button, Loading, T, styles, useTheme } from '../../../src/ui.tsx';
+
+const AVATAR = 28;
 
 export default function Chat() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { db, me, groups, nameOf } = useReady();
+  const { db, me, groups, nameOf, photoOf, loadProfiles } = useReady();
   const { palette } = useTheme();
   const group = groups.find((g) => g.id === id);
-  const [messages, setMessages] = useState<Message[]>([]);
-  const list = useRef<FlatList<Message>>(null);
+  const [count, setCount] = useState(MESSAGE_PAGE);
+  const [messages, setMessages] = useState<Message[] | null>(null);
+  // The message whose reaction picker is showing.
+  const [picking, setPicking] = useState<string | null>(null);
 
   useEffect(() => {
     if (!id) return;
-    return watchMessages(db, id, setMessages);
-  }, [db, id]);
+    return watchMessages(db, id, setMessages, () => setMessages([]), count);
+  }, [db, id, count]);
+
+  // Groups have no size limit, so writers' names load as their messages show.
+  const authors = [...new Set((messages ?? []).map((m) => m.uid))].join(',');
+  useEffect(() => {
+    if (authors) loadProfiles(authors.split(','));
+  }, [authors, loadProfiles]);
 
   if (!group) return null;
+  if (messages === null) return <Loading />;
+
+  const admin = canManage({ me, ownerId: group.ownerId, role: group.myRole });
+  // Inverted, so the newest message sits at the bottom and earlier pages load above it.
+  const newestFirst = [...messages].reverse();
+
+  const react = (m: Message, emoji: string | null) => {
+    setPicking(null);
+    void act(() => reactToMessage(db, me, group.id, m.id, emoji));
+  };
+  const remove = (m: Message) =>
+    confirm('Delete message?', 'It disappears for everyone in the group.', 'Delete', () => {
+      setPicking(null);
+      void act(() => deleteMessage(db, group.id, m.id));
+    });
+
+  const renderMessage = (m: Message) => {
+    const mine = m.uid === me;
+    const name = nameOf(m.uid);
+    const canDelete = mine || admin;
+    const open = picking === m.id;
+    const myReaction = m.reactions[me] ?? null;
+    const tally = REACTIONS.map((emoji) => ({ emoji, count: Object.values(m.reactions).filter((r) => r === emoji).length })).filter(
+      (r) => r.count > 0,
+    );
+    const below = { alignSelf: mine ? 'flex-end' : 'flex-start', marginLeft: mine ? 0 : AVATAR + space.sm } as const;
+    return (
+      <View style={{ gap: space.xs }}>
+        <Pressable
+          onLongPress={() => {
+            Haptics.selectionAsync().catch(() => undefined);
+            setPicking(open ? null : m.id);
+          }}
+          onPress={open ? () => setPicking(null) : undefined}
+          accessibilityActions={[{ name: 'react', label: 'React' }, ...(canDelete ? [{ name: 'delete', label: 'Delete' }] : [])]}
+          onAccessibilityAction={(e) => (e.nativeEvent.actionName === 'delete' ? remove(m) : setPicking(m.id))}
+          style={[styles.row, { alignItems: 'flex-end', gap: space.sm, justifyContent: mine ? 'flex-end' : 'flex-start' }]}
+        >
+          {!mine ? <Avatar uid={m.uid} name={name} size={AVATAR} photo={photoOf(m.uid)} /> : null}
+          <View
+            style={{
+              // A photo needs a set width; text alone sizes the bubble.
+              ...(m.photo ? { width: '72%' } : { maxWidth: '78%' }),
+              gap: space.xs,
+              backgroundColor: mine ? palette.lamp : palette.card,
+              borderRadius: radius.md,
+              paddingHorizontal: m.photo ? space.xs : space.md,
+              paddingVertical: m.photo ? space.xs : space.sm,
+            }}
+          >
+            {!mine ? <T variant="caption" color="inkSoft" style={m.photo ? { paddingHorizontal: space.sm } : null}>{name}</T> : null}
+            {m.photo ? (
+              <Image
+                accessibilityLabel={mine ? 'Your photo' : `Photo from ${name}`}
+                source={{ uri: `data:image/jpeg;base64,${m.photo}` }}
+                style={{ width: '100%', aspectRatio: 1, borderRadius: radius.sm }}
+                resizeMode="cover"
+              />
+            ) : null}
+            {m.text ? (
+              <T color={mine ? 'onLamp' : 'ink'} style={m.photo ? { paddingHorizontal: space.sm, paddingBottom: space.xs } : null}>
+                {m.text}
+              </T>
+            ) : null}
+          </View>
+        </Pressable>
+        {open ? (
+          <View style={[below, { gap: space.xs, alignItems: mine ? 'flex-end' : 'flex-start' }]}>
+            <ReactionPicker reactions={m.reactions} me={me} onPick={(emoji) => react(m, emoji)} />
+            {canDelete ? <Button label="Delete message" kind="danger" onPress={() => remove(m)} /> : null}
+          </View>
+        ) : tally.length > 0 ? (
+          <View style={[below, styles.row, { gap: space.xs, flexWrap: 'wrap' }]}>
+            {tally.map(({ emoji, count: n }) => {
+              const selected = myReaction === emoji;
+              return (
+                <Pressable
+                  key={emoji}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${emoji} ${n}`}
+                  accessibilityState={{ selected }}
+                  hitSlop={4}
+                  onPress={() => {
+                    Haptics.selectionAsync().catch(() => undefined);
+                    react(m, selected ? null : emoji);
+                  }}
+                  style={[
+                    styles.row,
+                    { gap: 3, paddingHorizontal: 8, paddingVertical: 2, borderRadius: radius.pill, backgroundColor: selected ? palette.lamp : palette.cardAlt },
+                  ]}
+                >
+                  <T variant="caption">{emoji}</T>
+                  <T variant="caption" color={selected ? 'onLamp' : 'inkSoft'}>{n}</T>
+                </Pressable>
+              );
+            })}
+          </View>
+        ) : null}
+      </View>
+    );
+  };
 
   return (
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: palette.paper }} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={100}>
       <FlatList
-        ref={list}
-        data={messages}
+        inverted
+        data={newestFirst}
         keyExtractor={(m) => m.id}
         contentContainerStyle={{ padding: margin, gap: space.md }}
-        onContentSizeChange={() => list.current?.scrollToEnd({ animated: false })}
+        keyboardDismissMode="interactive"
+        keyboardShouldPersistTaps="handled"
         ListEmptyComponent={<T color="inkSoft" align="center" style={{ marginTop: space.xxl }}>Say hello to {group.name}.</T>}
-        renderItem={({ item }) => {
-          const mine = item.uid === me;
-          return (
-            <Pressable
-              onLongPress={() => mine && confirm('Delete message?', 'It disappears for everyone in the group.', 'Delete', () => act(() => deleteMessage(db, group.id, item.id)))}
-              style={[styles.row, { alignItems: 'flex-end', gap: space.sm, justifyContent: mine ? 'flex-end' : 'flex-start' }]}
-            >
-              {!mine ? <Avatar uid={item.uid} name={nameOf(item.uid)} size={28} /> : null}
-              <View
-                style={{
-                  maxWidth: '78%',
-                  backgroundColor: mine ? palette.lamp : palette.card,
-                  borderRadius: radius.md,
-                  paddingHorizontal: space.md,
-                  paddingVertical: space.sm,
-                }}
-              >
-                {!mine ? <T variant="caption" color="inkSoft">{nameOf(item.uid)}</T> : null}
-                <T color={mine ? 'onLamp' : 'ink'}>{item.text}</T>
-              </View>
-            </Pressable>
-          );
-        }}
+        // Inverted, so the footer shows above the oldest message.
+        ListFooterComponent={
+          messages.length >= count ? (
+            <Button label="Show earlier messages" kind="quiet" onPress={() => setCount((c) => c + MESSAGE_PAGE)} />
+          ) : undefined
+        }
+        renderItem={({ item }) => renderMessage(item)}
       />
-      <Composer placeholder="Message" maxLength={LIMITS.message} onSend={(t) => sendMessage(db, me, group.id, t)} />
+      <Composer photos placeholder="Message" maxLength={LIMITS.message} onSend={(text, photo) => sendMessage(db, me, group.id, text, photo)} />
     </KeyboardAvoidingView>
   );
 }

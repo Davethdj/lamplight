@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
 import { FlatList, Pressable, Share, Switch, View } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { act, messageFor } from '../src/act.ts';
-import { BOOKS, nextPassage, type Book } from '../src/domain/passages.ts';
+import { BOOKS, makePassage, nextPassage, type Book } from '../src/domain/passages.ts';
 import { readChapter, SCRIPTURE_EDITIONS, type ScriptureEdition } from '../src/scripture.ts';
 import { useSession } from '../src/session.tsx';
 import { space } from '../src/theme.ts';
@@ -147,10 +147,15 @@ function Chapter({ book, chapter, edition, previous, next, choose, chooseEdition
 }
 
 export default function ScriptureScreen() {
-  const [location, setLocation] = useState({ book: 'John', from: 1, to: 1 });
+  // `choose=1` opens on the book list, for Today's "Choose book and chapter".
+  const params = useLocalSearchParams<{ book?: string; chapter?: string; choose?: string }>();
+  const [location, setLocation] = useState(() => {
+    const opened = params.book && params.chapter ? makePassage(params.book, Number(params.chapter)) : null;
+    return opened ?? { book: 'John', from: 1, to: 1 };
+  });
   const [edition, setEdition] = useState<ScriptureEdition>('webp');
   const [choosingEdition, setChoosingEdition] = useState(false);
-  const [choosing, setChoosing] = useState(false);
+  const [choosing, setChoosing] = useState(params.choose === '1');
   const [selectedBook, setSelectedBook] = useState<string>();
   const [search, setSearch] = useState('');
   const bookIndex = BOOKS.findIndex((book) => book.name === location.book);

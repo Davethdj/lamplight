@@ -1,29 +1,46 @@
 rules_version = '2';
 
 // Lamplight data rules. Every rule here is exercised by test/emulator/rules.test.ts.
+// Groups have no size limit: membership is one document per person, never a list on the group.
 //
-//   users/{uid}                     profile: name, friend code, personal streak
-//   users/{uid}/checkins/{day}      your check-in for a day; you and your friends read it
-//   friendCodes/{code}              code -> uid, for adding a friend
-//   friendships/{a_b}               a friend request or friendship between two people
-//   groups/{gid}                    up to 12 members, invite code, group streak
-//   groupCodes/{code}               code -> group id, for joining a group
-//   groups/{gid}/checkins/{uid_day} a member's check-in shared with the group
-//   groups/{gid}/checkins/../comments, groups/{gid}/messages
+//   users/{uid}                          profile: name, friend code, personal streak, picture
+//   users/{uid}/checkins/{day}           your check-in for a day; you and your friends read it
+//   users/{uid}/nudges/{from_day}        a group member's reminder to read today
+//   friendCodes/{code}                   code -> uid, for adding a friend
+//   friendships/{a_b}                    a friend request or friendship between two people
+//   groupCodes/{code}                    code -> group id, name and join mode, for joining
+//   groups/{gid}                         name, description, picture, owner, code, join mode, plan
+//   groups/{gid}/members/{uid}           one per member, with a role (admin or member)
+//   groups/{gid}/requests/{uid}          a request to join a group that approves new members
+//   groups/{gid}/days/{day}              readers: who checked in that day
+//   groups/{gid}/checkins/{uid_day}      a member's check-in shared with the group, and its comments
+//   groups/{gid}/messages/{mid}          the group chat
+//   groups/{gid}/prayers/{pid}           the group prayer list
 
 service cloud.firestore {
   match /databases/{database}/documents {
 
     function signedIn() { return request.auth != null; }
     function me() { return request.auth.uid; }
+    function db() { return /databases/$(database)/documents; }
     function changed() { return request.resource.data.diff(resource.data).affectedKeys(); }
     function isDay(v) { return v is string && v.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$'); }
     function isCode(v) { return v is string && v.matches('^[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{6}$'); }
     function shortText(v, max) { return v is string && v.size() > 0 && v.size() <= max; }
+    function optionalText(v, max) { return v is string && v.size() <= max; }
+    function optionalImage(v, max) { return v == null || (v is string && v.size() <= max); }
+    // A check-in's photos: up to three, each a base64 JPEG of at most 300,000 characters.
+    function validPhotos(p) {
+      return p is list && p.size() <= 3
+        && (p.size() < 1 || (p[0] is string && p[0].size() <= 300000))
+        && (p.size() < 2 || (p[1] is string && p[1].size() <= 300000))
+        && (p.size() < 3 || (p[2] is string && p[2].size() <= 300000));
+    }
     function validStreak(s) {
       return s is map && s.keys().hasOnly(['count', 'lastDay']) && s.count is int && s.count >= 0
         && (s.lastDay == null || isDay(s.lastDay));
     }
+    function profileName(uid) { return get(/databases/$(database)/documents/users/$(uid)).data.name; }
 
     function pair(a, b) { return a < b ? a + '_' + b : b + '_' + a; }
     function areFriends(a, b) {
@@ -31,40 +48,75 @@ service cloud.firestore {
       return a != b && exists(path) && get(path).data.status == 'accepted';
     }
 
-    function groupDoc(gid) { return get(/databases/$(database)/documents/groups/$(gid)).data; }
-    function isMember(gid) { return signedIn() && me() in groupDoc(gid).memberIds; }
+    function groupPath(gid) { return /databases/$(database)/documents/groups/$(gid); }
+    function memberPath(gid, uid) { return /databases/$(database)/documents/groups/$(gid)/members/$(uid); }
+    function groupDoc(gid) { return get(groupPath(gid)).data; }
+    function isMember(gid) { return signedIn() && exists(memberPath(gid, me())); }
+    function isAdmin(gid) {
+      return isMember(gid) && (groupDoc(gid).ownerId == me() || get(memberPath(gid, me())).data.role == 'admin');
+    }
+    function isAdminAfter(gid) {
+      return signedIn() && existsAfter(groupPath(gid)) && (getAfter(groupPath(gid)).data.ownerId == me()
+        || (existsAfter(memberPath(gid, me())) && getAfter(memberPath(gid, me())).data.role == 'admin'));
+    }
 
     function validCheckInFields(d) {
       return isDay(d.day)
-        && (d.passage == null || (d.passage is map && d.passage.keys().hasOnly(['book', 'from', 'to'])
-            && shortText(d.passage.book, 40) && d.passage.from is int && d.passage.to is int))
+        && d.passages is list && d.passages.size() <= 6
         && (d.note == null || shortText(d.note, 1000))
-        && (d.photo == null || (d.photo is string && d.photo.size() <= 400000));
+        // `photo` is the single photo check-ins held before `photos`.
+        && optionalImage(d.get('photo', null), 400000)
+        && validPhotos(d.get('photos', []));
+    }
+    function validPlan(p) {
+      return p == null || (p is map && p.keys().hasOnly(['title', 'start', 'end', 'days', 'startDay'])
+        && shortText(p.title, 60) && p.days is int && p.days >= 1 && p.days <= 730 && isDay(p.startDay)
+        && p.start is map && p.end is map && p.start.chapter is int && p.end.chapter is int
+        && shortText(p.start.book, 40) && shortText(p.end.book, 40));
+    }
+    function ownKeyOnly(after, before) {
+      return after.diff(before).affectedKeys().hasOnly([me()]);
     }
 
     // Profiles ---------------------------------------------------------------------------
     match /users/{uid} {
       allow read: if signedIn();
       allow create: if signedIn() && me() == uid
-        && request.resource.data.keys().hasOnly(['name', 'friendCode', 'streak', 'createdAt'])
+        && request.resource.data.keys().hasOnly(['name', 'friendCode', 'streak', 'photo', 'createdAt'])
         && shortText(request.resource.data.name, 40)
         && isCode(request.resource.data.friendCode)
         && getAfter(/databases/$(database)/documents/friendCodes/$(request.resource.data.friendCode)).data.uid == uid
         && validStreak(request.resource.data.streak)
+        && request.resource.data.get('photo', null) == null
         && request.resource.data.createdAt == request.time;
       allow update: if signedIn() && me() == uid
-        && changed().hasOnly(['name', 'streak'])
+        && changed().hasOnly(['name', 'streak', 'photo'])
         && shortText(request.resource.data.name, 40)
-        && validStreak(request.resource.data.streak);
+        && validStreak(request.resource.data.streak)
+        && optionalImage(request.resource.data.get('photo', null), 40000);
       allow delete: if signedIn() && me() == uid;
 
       match /checkins/{day} {
         allow read: if signedIn() && (me() == uid || areFriends(me(), uid));
         allow create, update: if signedIn() && me() == uid
-          && request.resource.data.keys().hasOnly(['uid', 'day', 'passage', 'note', 'photo', 'createdAt'])
+          && request.resource.data.keys().hasOnly(['uid', 'day', 'passages', 'note', 'photo', 'photos', 'createdAt'])
           && request.resource.data.uid == uid && request.resource.data.day == day
           && validCheckInFields(request.resource.data);
         allow delete: if signedIn() && me() == uid;
+      }
+
+      // Create-only, so one nudge per sender per day. Both people must share the group.
+      match /nudges/{nid} {
+        allow read, delete: if signedIn() && me() == uid;
+        allow create: if signedIn() && me() != uid
+          && request.resource.data.keys().hasOnly(['from', 'groupId', 'day', 'createdAt'])
+          && request.resource.data.from == me()
+          && isDay(request.resource.data.day)
+          && nid == me() + '_' + request.resource.data.day
+          && request.resource.data.groupId is string
+          && exists(memberPath(request.resource.data.groupId, me()))
+          && exists(memberPath(request.resource.data.groupId, uid))
+          && request.resource.data.createdAt == request.time;
       }
     }
 
@@ -94,92 +146,167 @@ service cloud.firestore {
       allow delete: if signedIn() && me() in resource.data.members;
     }
 
+    // Your memberships, found with a collection-group query on uid. Comments likewise, for
+    // deleting your account.
+    match /{path=**}/members/{uid} {
+      allow read: if signedIn() && resource.data.uid == me();
+    }
+    match /{path=**}/comments/{commentId} {
+      allow read: if signedIn() && resource.data.uid == me();
+    }
+
     // Groups -----------------------------------------------------------------------------
+    // The code's name and join mode let someone with the code see which group they're joining.
     match /groupCodes/{code} {
       allow get: if signedIn();
-      // Written together with the group (create, or a new code from its owner).
       allow create: if signedIn() && isCode(code)
-        && request.resource.data.keys().hasOnly(['groupId'])
-        && getAfter(/databases/$(database)/documents/groups/$(request.resource.data.groupId)).data.inviteCode == code
-        && getAfter(/databases/$(database)/documents/groups/$(request.resource.data.groupId)).data.ownerId == me();
+        && request.resource.data.keys().hasOnly(['groupId', 'name', 'joinMode'])
+        && getAfter(groupPath(request.resource.data.groupId)).data.inviteCode == code
+        && request.resource.data.name == getAfter(groupPath(request.resource.data.groupId)).data.name
+        && request.resource.data.joinMode == getAfter(groupPath(request.resource.data.groupId)).data.joinMode
+        && isAdminAfter(request.resource.data.groupId);
+      allow update: if signedIn()
+        && changed().hasOnly(['name', 'joinMode'])
+        && isAdmin(resource.data.groupId)
+        && request.resource.data.name == getAfter(groupPath(resource.data.groupId)).data.name
+        && request.resource.data.joinMode == getAfter(groupPath(resource.data.groupId)).data.joinMode;
       allow delete: if signedIn() && (
-        !exists(/databases/$(database)/documents/groups/$(resource.data.groupId))
-        || groupDoc(resource.data.groupId).ownerId == me());
+        !existsAfter(groupPath(resource.data.groupId))
+        || (isAdmin(resource.data.groupId) && getAfter(groupPath(resource.data.groupId)).data.inviteCode != code));
     }
 
     match /groups/{gid} {
-      function members() { return resource.data.memberIds; }
-      function newMembers() { return request.resource.data.memberIds; }
-      function added() { return newMembers().removeAll(members()); }
-      function removed() { return members().removeAll(newMembers()); }
-      function sizeOk() { return newMembers().size() <= 12; }
-
-      allow read: if signedIn() && me() in resource.data.memberIds;
+      allow read: if isMember(gid);
 
       allow create: if signedIn()
-        && request.resource.data.keys().hasOnly(['name', 'ownerId', 'memberIds', 'inviteCode', 'streak', 'createdAt'])
+        && request.resource.data.keys().hasOnly(['name', 'description', 'photo', 'ownerId', 'inviteCode', 'joinMode', 'plan', 'createdAt'])
         && request.resource.data.ownerId == me()
-        && request.resource.data.memberIds == [me()]
         && shortText(request.resource.data.name, 40)
+        && optionalText(request.resource.data.description, 300)
+        && request.resource.data.photo == null
+        && request.resource.data.joinMode in ['open', 'approval']
+        && request.resource.data.plan == null
         && isCode(request.resource.data.inviteCode)
         && getAfter(/databases/$(database)/documents/groupCodes/$(request.resource.data.inviteCode)).data.groupId == gid
-        && validStreak(request.resource.data.streak)
+        && existsAfter(memberPath(gid, me()))
         && request.resource.data.createdAt == request.time;
 
       allow update: if signedIn() && (
-        // Join with the invite code: adds only yourself, up to twelve.
-        // The code goes in joins.{uid}, so each joiner has to supply the current code.
-        (!(me() in members())
-          && changed().hasOnly(['memberIds', 'joins'])
-          && request.resource.data.joins[me()] == resource.data.inviteCode
-          && request.resource.data.joins.diff(resource.data.get('joins', {})).affectedKeys().hasOnly([me()])
-          && added() == [me()] && removed().size() == 0 && sizeOk())
-        // A member adds one friend at a time, up to twelve.
-        || (me() in members()
-          && changed().hasOnly(['memberIds'])
-          && added().size() == 1 && removed().size() == 0 && sizeOk()
-          && areFriends(me(), added()[0]))
-        // A member leaves; an owner who leaves hands the group to a remaining member.
-        || (me() in members()
-          && changed().hasOnly(['memberIds', 'ownerId'])
-          && removed() == [me()] && added().size() == 0
-          && (resource.data.ownerId == me()
-              ? request.resource.data.ownerId in newMembers()
-              : request.resource.data.ownerId == resource.data.ownerId))
-        // The owner removes one member.
-        || (resource.data.ownerId == me()
-          && changed().hasOnly(['memberIds'])
-          && removed().size() == 1 && added().size() == 0 && !(me() in removed()))
-        // The owner renames the group or swaps its invite code.
-        || (resource.data.ownerId == me()
-          && changed().hasOnly(['name', 'inviteCode'])
+        // Admins change the group's details or swap its invite code.
+        (isAdmin(gid)
+          && changed().hasOnly(['name', 'description', 'photo', 'joinMode', 'plan', 'inviteCode'])
           && shortText(request.resource.data.name, 40)
-          && isCode(request.resource.data.inviteCode)
+          && optionalText(request.resource.data.description, 300)
+          && optionalImage(request.resource.data.photo, 40000)
+          && request.resource.data.joinMode in ['open', 'approval']
+          && validPlan(request.resource.data.plan)
           && (request.resource.data.inviteCode == resource.data.inviteCode
               || getAfter(/databases/$(database)/documents/groupCodes/$(request.resource.data.inviteCode)).data.groupId == gid))
-        // Any member records the group streak.
-        || (me() in members()
-          && changed().hasOnly(['streak'])
-          && validStreak(request.resource.data.streak))
+        // The owner hands the group to another member (when transferring or leaving).
+        || (resource.data.ownerId == me()
+          && changed().hasOnly(['ownerId'])
+          && request.resource.data.ownerId != me()
+          && existsAfter(memberPath(gid, request.resource.data.ownerId)))
       );
 
       allow delete: if signedIn() && resource.data.ownerId == me();
 
+      // The week's reading goal. Admins set it.
       match /readingWeeks/{weekStart} {
         allow read: if isMember(gid);
-        allow create, update: if isMember(gid) && groupDoc(gid).ownerId == me()
+        allow create, update: if isAdmin(gid)
           && isDay(weekStart)
-          && request.resource.data.keys().hasOnly(['days', 'stake', 'memberIds'])
+          && request.resource.data.keys().hasOnly(['days', 'stake'])
           && request.resource.data.days is int
           && request.resource.data.days >= 1 && request.resource.data.days <= 7
-          && request.resource.data.stake is string && request.resource.data.stake.size() <= 120
-          && request.resource.data.memberIds == groupDoc(gid).memberIds;
+          && request.resource.data.stake is string && request.resource.data.stake.size() <= 120;
+      }
+
+      match /members/{uid} {
+        function validMember(d, role, via) {
+          return d.keys().hasOnly(['uid', 'name', 'sortName', 'role', 'via', 'joinedAt', 'code'])
+            && d.uid == uid && d.role == role && d.via == via
+            && d.name == profileName(uid) && d.sortName == d.name.lower()
+            && d.joinedAt == request.time;
+        }
+
+        allow get: if signedIn() && uid == me();
+        allow read: if isMember(gid);
+
+        allow create: if signedIn() && (
+          // The creator, in the same write as the group.
+          (uid == me() && !exists(groupPath(gid))
+            && getAfter(groupPath(gid)).data.ownerId == me()
+            && validMember(request.resource.data, 'admin', 'created'))
+          // Anyone with the current code joins an open group.
+          || (uid == me() && groupDoc(gid).joinMode == 'open'
+            && request.resource.data.code == groupDoc(gid).inviteCode
+            && validMember(request.resource.data, 'member', 'code'))
+          // A member adds a friend. In a group that approves new members, only admins add.
+          || (uid != me() && isMember(gid) && areFriends(me(), uid)
+            && (groupDoc(gid).joinMode == 'open' || isAdmin(gid))
+            && validMember(request.resource.data, 'member', 'friend'))
+          // An admin approves a request, deleting it in the same write.
+          || (uid != me() && isAdmin(gid)
+            && exists(/databases/$(database)/documents/groups/$(gid)/requests/$(uid))
+            && !existsAfter(/databases/$(database)/documents/groups/$(gid)/requests/$(uid))
+            && validMember(request.resource.data, 'member', 'request'))
+        );
+
+        allow update: if signedIn() && (
+          // Your own name follows your profile.
+          (uid == me() && changed().hasOnly(['name', 'sortName'])
+            && request.resource.data.name == profileName(uid)
+            && request.resource.data.sortName == request.resource.data.name.lower())
+          // Admins make or unmake admins. The owner stays an admin.
+          || (isAdmin(gid) && changed().hasOnly(['role'])
+            && request.resource.data.role in ['admin', 'member']
+            && (uid != groupDoc(gid).ownerId || request.resource.data.role == 'admin'))
+        );
+
+        allow delete: if signedIn() && (
+          // You leave. The owner hands the group on first, unless the group goes with them.
+          (uid == me() && (groupDoc(gid).ownerId != me()
+            || !existsAfter(groupPath(gid)) || getAfter(groupPath(gid)).data.ownerId != me()))
+          // Admins remove members; only the owner removes an admin.
+          || (uid != me() && isAdmin(gid) && uid != groupDoc(gid).ownerId
+            && (resource.data.role != 'admin' || groupDoc(gid).ownerId == me()))
+        );
+      }
+
+      match /requests/{uid} {
+        allow get: if signedIn() && (uid == me() || isAdmin(gid));
+        allow list: if isAdmin(gid);
+        allow create: if signedIn() && uid == me()
+          && request.resource.data.keys().hasOnly(['uid', 'name', 'code', 'createdAt'])
+          && request.resource.data.uid == me()
+          && request.resource.data.name == profileName(me())
+          && groupDoc(gid).joinMode == 'approval'
+          && request.resource.data.code == groupDoc(gid).inviteCode
+          && !exists(memberPath(gid, me()))
+          && request.resource.data.createdAt == request.time;
+        allow delete: if signedIn() && (uid == me() || isAdmin(gid));
+      }
+
+      // Each member adds or removes only their own mark, in the same write as their check-in.
+      match /days/{day} {
+        allow read: if isMember(gid);
+        allow create, update: if isMember(gid) && isDay(day)
+          && request.resource.data.keys().hasOnly(['readers'])
+          && request.resource.data.readers is map
+          && ownKeyOnly(request.resource.data.readers, resource == null ? {} : resource.data.readers)
+          && (me() in request.resource.data.readers
+              ? (request.resource.data.readers[me()] == true
+                 && existsAfter(/databases/$(database)/documents/groups/$(gid)/checkins/$(me() + '_' + day)))
+              : !existsAfter(/databases/$(database)/documents/groups/$(gid)/checkins/$(me() + '_' + day)));
+        allow delete: if isAdmin(gid);
+
       }
 
       match /checkins/{cid} {
         allow read: if isMember(gid);
         allow create: if isMember(gid)
-          && request.resource.data.keys().hasOnly(['uid', 'day', 'passage', 'note', 'photo', 'createdAt', 'groupId', 'reactions', 'commentCount'])
+          && request.resource.data.keys().hasOnly(['uid', 'day', 'passages', 'note', 'photo', 'photos', 'createdAt', 'groupId', 'reactions', 'commentCount'])
           && request.resource.data.uid == me()
           && cid == me() + '_' + request.resource.data.day
           && request.resource.data.groupId == gid
@@ -189,18 +316,18 @@ service cloud.firestore {
         allow update: if isMember(gid) && (
           // Edit your own check-in.
           (resource.data.uid == me()
-            && changed().hasOnly(['passage', 'note', 'photo'])
+            && changed().hasOnly(['passages', 'note', 'photo', 'photos'])
             && validCheckInFields(request.resource.data))
           // React: only your own key in the reactions map.
           || (changed().hasOnly(['reactions'])
-            && request.resource.data.reactions.diff(resource.data.reactions).affectedKeys().hasOnly([me()])
+            && ownKeyOnly(request.resource.data.reactions, resource.data.reactions)
             && (!(me() in request.resource.data.reactions) || shortText(request.resource.data.reactions[me()], 8)))
           // Comment count moves by one with each comment.
           || (changed().hasOnly(['commentCount'])
             && (request.resource.data.commentCount == resource.data.commentCount + 1
                 || request.resource.data.commentCount == resource.data.commentCount - 1))
         );
-        allow delete: if isMember(gid) && resource.data.uid == me();
+        allow delete: if isMember(gid) && (resource.data.uid == me() || isAdmin(gid));
 
         match /comments/{commentId} {
           function isThread(parentId) {
@@ -215,18 +342,52 @@ service cloud.firestore {
             && shortText(request.resource.data.text, 500)
             && (!('replyTo' in request.resource.data) || isThread(request.resource.data.replyTo))
             && request.resource.data.createdAt == request.time;
-          allow delete: if isMember(gid) && resource.data.uid == me();
+          // The writer, the check-in's owner, or an admin.
+          allow delete: if isMember(gid) && (resource.data.uid == me()
+            || get(/databases/$(database)/documents/groups/$(gid)/checkins/$(cid)).data.uid == me()
+            || isAdmin(gid));
         }
       }
 
       match /messages/{mid} {
         allow read: if isMember(gid);
         allow create: if isMember(gid)
-          && request.resource.data.keys().hasOnly(['uid', 'text', 'createdAt'])
+          && request.resource.data.keys().hasOnly(['uid', 'text', 'photo', 'reactions', 'createdAt'])
           && request.resource.data.uid == me()
-          && shortText(request.resource.data.text, 1000)
+          && optionalText(request.resource.data.text, 1000)
+          && optionalImage(request.resource.data.photo, 400000)
+          && (request.resource.data.text.size() > 0 || request.resource.data.photo != null)
+          && request.resource.data.reactions == {}
           && request.resource.data.createdAt == request.time;
-        allow delete: if isMember(gid) && resource.data.uid == me();
+        allow update: if isMember(gid)
+          && changed().hasOnly(['reactions'])
+          && ownKeyOnly(request.resource.data.reactions, resource.data.reactions)
+          && (!(me() in request.resource.data.reactions) || shortText(request.resource.data.reactions[me()], 8));
+        allow delete: if isMember(gid) && (resource.data.uid == me() || isAdmin(gid));
+      }
+
+      match /prayers/{pid} {
+        allow read: if isMember(gid);
+        allow create: if isMember(gid)
+          && request.resource.data.keys().hasOnly(['uid', 'text', 'status', 'praying', 'createdAt', 'updatedAt'])
+          && request.resource.data.uid == me()
+          && shortText(request.resource.data.text, 500)
+          && request.resource.data.status == 'open'
+          && request.resource.data.praying == {}
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.updatedAt == request.time;
+        allow update: if isMember(gid) && (
+          // Mark that you're praying, or stop.
+          (changed().hasOnly(['praying'])
+            && ownKeyOnly(request.resource.data.praying, resource.data.praying)
+            && (!(me() in request.resource.data.praying) || request.resource.data.praying[me()] == true))
+          // Whoever asked marks it answered, archived or open again.
+          || (resource.data.uid == me()
+            && changed().hasOnly(['status', 'updatedAt'])
+            && request.resource.data.status in ['open', 'answered', 'archived']
+            && request.resource.data.updatedAt == request.time)
+        );
+        allow delete: if isMember(gid) && (resource.data.uid == me() || isAdmin(gid));
       }
     }
   }

@@ -3,7 +3,8 @@ import { View } from 'react-native';
 import { router } from 'expo-router';
 import * as AppleAuthentication from 'expo-apple-authentication';
 import { act } from '../src/act.ts';
-import { signInWithApple } from '../src/auth.ts';
+import { signInForTesting, signInWithApple } from '../src/auth.ts';
+import { isLocalSandbox } from '../src/firebase.ts';
 import { useSession } from '../src/session.tsx';
 import { space } from '../src/theme.ts';
 import { Button, Icon, Loading, Screen, T, useTheme } from '../src/ui.tsx';
@@ -37,6 +38,14 @@ export default function SignIn() {
           style={{ height: 50 }}
           onPress={go}
         />
+        {isLocalSandbox ? (
+          <Button
+            label="Sign in as a test person"
+            kind="secondary"
+            onPress={() => act(() => signInForTesting(), setBusy)}
+            style={{ marginTop: space.sm }}
+          />
+        ) : null}
         <Button label="Read the Bible offline" kind="quiet" onPress={() => router.push('/scripture')} />
         <T variant="caption" color="inkFaint" align="center" style={{ marginTop: space.md }}>
           Your name and reading show only to your friends and groups.

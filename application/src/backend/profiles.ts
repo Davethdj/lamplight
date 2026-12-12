@@ -13,6 +13,7 @@ import {
 } from 'firebase/firestore';
 import { generateCode, isValidCode, normalizeCode } from '../domain/codes.ts';
 import { EMPTY_STREAK } from '../domain/streaks.ts';
+import { syncMyName } from './groups.ts';
 import { AppError, LIMITS, type Profile } from './types.ts';
 
 export function cleanName(input: string): string {
@@ -26,6 +27,7 @@ export function toProfile(uid: string, data: Record<string, unknown> | undefined
     name: data.name,
     friendCode: typeof data.friendCode === 'string' ? data.friendCode : '',
     streak: (data.streak as Profile['streak']) ?? EMPTY_STREAK,
+    photo: typeof data.photo === 'string' ? data.photo : null,
     createdAt: (data.createdAt as Profile['createdAt']) ?? null,
   };
 }
@@ -50,18 +52,26 @@ export async function createProfile(db: Firestore, uid: string, rawName: string,
       const codeRef = doc(db, 'friendCodes', code);
       if ((await tx.get(codeRef)).exists()) return null;
       tx.set(codeRef, { uid });
-      tx.set(doc(db, 'users', uid), { name, friendCode: code, streak: EMPTY_STREAK, createdAt: serverTimestamp() });
-      return { uid, name, friendCode: code, streak: EMPTY_STREAK } satisfies Profile;
+      tx.set(doc(db, 'users', uid), { name, friendCode: code, streak: EMPTY_STREAK, photo: null, createdAt: serverTimestamp() });
+      return { uid, name, friendCode: code, streak: EMPTY_STREAK, photo: null } satisfies Profile;
     });
     if (made) return made;
   }
   throw new AppError('Could not set up your friend code. Try again.');
 }
 
-export async function renameProfile(db: Firestore, uid: string, rawName: string): Promise<void> {
+/** Renames you, here and on your place in each group's member list. */
+export async function renameProfile(db: Firestore, uid: string, rawName: string, groupIds: readonly string[] = []): Promise<void> {
   const name = cleanName(rawName);
   if (!name) throw new AppError('Your name can’t be empty.');
   await updateDoc(doc(db, 'users', uid), { name });
+  await syncMyName(db, uid, name, groupIds);
+}
+
+/** Sets or clears your profile picture (a small square JPEG as base64). */
+export async function setProfilePhoto(db: Firestore, uid: string, photo: string | null): Promise<void> {
+  if (photo && photo.length > LIMITS.avatar) throw new AppError('That picture is too large. Try another.');
+  await updateDoc(doc(db, 'users', uid), { photo });
 }
 
 /** The uid behind a friend code, or null. */

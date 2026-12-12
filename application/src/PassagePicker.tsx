@@ -1,0 +1,235 @@
+// The sheet for choosing what you read at check-in: a book tile, then chapters, then verses if you like.
+import { useState } from 'react';
+import { Modal, Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { BOOKS, formatPassage, makePassage, tapRange, verseCount, type Book, type NumberRange, type Passage } from './domain/passages.ts';
+import { margin, radius, space } from './theme.ts';
+import { Button, Icon, T, styles, useTheme } from './ui.tsx';
+
+const GAP = space.sm;
+
+function Tile({ label, accessibilityLabel, width, selected, marked, onPress }: {
+  label: string;
+  accessibilityLabel: string;
+  width: number;
+  selected?: boolean;
+  /** The suggested next book, outlined. */
+  marked?: boolean;
+  onPress: () => void;
+}) {
+  const { palette } = useTheme();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+      accessibilityState={{ selected: !!selected }}
+      onPress={onPress}
+      style={({ pressed }) => ({
+        width,
+        height: 46,
+        borderRadius: radius.sm,
+        alignItems: 'center',
+        justifyContent: 'center',
+        backgroundColor: selected ? palette.lamp : palette.card,
+        borderWidth: 2,
+        borderColor: marked && !selected ? palette.lamp : 'transparent',
+        opacity: pressed ? 0.7 : 1,
+      })}
+    >
+      <T variant="bodyStrong" color={selected ? 'onLamp' : 'ink'} numberOfLines={1} adjustsFontSizeToFit>
+        {label}
+      </T>
+    </Pressable>
+  );
+}
+
+function Grid({ children }: { children: React.ReactNode }) {
+  return <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: GAP }}>{children}</View>;
+}
+
+function NumberGrid({ count, label, width, range, onTap }: {
+  count: number;
+  label: (n: number) => string;
+  width: number;
+  range: NumberRange | null;
+  onTap: (n: number) => void;
+}) {
+  return (
+    <Grid>
+      {Array.from({ length: count }, (_, i) => i + 1).map((n) => (
+        <Tile
+          key={n}
+          label={String(n)}
+          accessibilityLabel={label(n)}
+          width={width}
+          selected={!!range && range.from <= n && n <= range.to}
+          onPress={() => onTap(n)}
+        />
+      ))}
+    </Grid>
+  );
+}
+
+/**
+ * Opens on the book tiles. One-chapter books go straight to their verses; other books show
+ * their chapters, and a single chapter can be narrowed to verses. In both grids one tap picks
+ * one number and a second tap picks the numbers between.
+ */
+export function PassagePicker({ visible, suggested, onPick, onClose }: {
+  visible: boolean;
+  /** Outlined on the book tiles and picked when you open its book. */
+  suggested: Passage | null;
+  onPick: (passage: Passage) => void;
+  onClose: () => void;
+}) {
+  const { palette } = useTheme();
+  const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
+  const [book, setBook] = useState<Book | null>(null);
+  const [chapters, setChapters] = useState<NumberRange | null>(null);
+  /** Set while the verse grid shows; null there means no verse picked yet. */
+  const [verses, setVerses] = useState<NumberRange | null | undefined>(undefined);
+  const inner = width - margin * 2;
+  const tile = (across: number) => (inner - GAP * (across - 1)) / across;
+  const choosingVerses = verses !== undefined;
+  const chapter = chapters?.from ?? 1;
+
+  const reset = () => {
+    setBook(null);
+    setChapters(null);
+    setVerses(undefined);
+  };
+  const close = () => {
+    reset();
+    onClose();
+  };
+  const add = (p: Passage | null) => {
+    if (!p) return;
+    reset();
+    onPick(p);
+  };
+  const suggestedVerses = (b: string, c: number) =>
+    suggested?.book === b && suggested.from === c && suggested.verses ? suggested.verses : null;
+
+  const openBook = (b: Book) => {
+    setBook(b);
+    if (b.chapters === 1) {
+      setChapters({ from: 1, to: 1 });
+      setVerses(suggestedVerses(b.name, 1));
+      return;
+    }
+    setChapters(suggested?.book === b.name ? { from: suggested.from, to: suggested.to } : null);
+    setVerses(undefined);
+  };
+  const back = () => {
+    if (choosingVerses && book && book.chapters > 1) setVerses(undefined);
+    else reset();
+  };
+
+  const testament = (t: Book['testament'], title: string) => (
+    <>
+      <T variant="label" color="inkSoft" style={{ marginTop: space.lg, marginBottom: space.sm }}>{title}</T>
+      <Grid>
+        {BOOKS.filter((b) => b.testament === t).map((b) => (
+          <Tile key={b.name} label={b.short} accessibilityLabel={b.name} width={tile(5)} marked={suggested?.book === b.name} onPress={() => openBook(b)} />
+        ))}
+      </Grid>
+    </>
+  );
+
+  const title = !book ? 'Choose a book' : choosingVerses && book.chapters > 1 ? `${book.name} ${chapter}` : book.name;
+  const backLabel = !book ? 'Cancel' : choosingVerses && book.chapters > 1 ? 'Chapters' : 'Books';
+  const wholeChapters = book && chapters ? makePassage(book.name, chapters.from, chapters.to) : null;
+  const someVerses = book && verses ? makePassage(book.name, chapter, chapter, verses) : null;
+
+  let body: React.ReactNode;
+  let footer: React.ReactNode = null;
+  if (!book) {
+    body = (
+      <>
+        {testament('OT', 'Old Testament')}
+        {testament('NT', 'New Testament')}
+      </>
+    );
+  } else if (choosingVerses) {
+    body = (
+      <>
+        <T variant="caption" color="inkSoft" style={{ marginBottom: space.md }}>
+          Tap a verse. Tap a second one to add the verses between.
+        </T>
+        <NumberGrid
+          count={verseCount(book.name, chapter)}
+          label={(n) => `${book.name} ${chapter}:${n}`}
+          width={tile(7)}
+          range={verses}
+          onTap={(n) => setVerses((r) => tapRange(r ?? null, n))}
+        />
+      </>
+    );
+    footer = (
+      <>
+        <Button
+          label={someVerses ? `Add ${formatPassage(someVerses)}` : 'Choose a verse'}
+          icon={someVerses ? 'plus' : undefined}
+          disabled={!someVerses}
+          onPress={() => add(someVerses)}
+        />
+        <Button label={`Add all of ${formatPassage({ book: book.name, from: chapter, to: chapter })}`} kind="quiet" onPress={() => add(makePassage(book.name, chapter))} />
+      </>
+    );
+  } else {
+    const single = chapters && chapters.from === chapters.to;
+    body = (
+      <>
+        <T variant="caption" color="inkSoft" style={{ marginBottom: space.md }}>
+          Tap a chapter. Tap a second one to add the chapters between.
+        </T>
+        <NumberGrid
+          count={book.chapters}
+          label={(n) => `${book.name} ${n}`}
+          width={tile(6)}
+          range={chapters}
+          onTap={(n) => setChapters((r) => tapRange(r, n))}
+        />
+      </>
+    );
+    footer = (
+      <>
+        <Button
+          label={wholeChapters ? `Add ${formatPassage(wholeChapters)}` : 'Choose a chapter'}
+          icon={wholeChapters ? 'plus' : undefined}
+          disabled={!wholeChapters}
+          onPress={() => add(wholeChapters)}
+        />
+        {single ? (
+          <Button label="Choose verses" kind="secondary" onPress={() => setVerses(suggestedVerses(book.name, chapter))} style={{ marginTop: space.sm }} />
+        ) : null}
+      </>
+    );
+  }
+
+  return (
+    <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={close}>
+      <View style={{ flex: 1, backgroundColor: palette.paper }}>
+        <View style={[styles.row, { paddingHorizontal: margin, paddingVertical: space.lg }]}>
+          <View style={{ flex: 1, alignItems: 'flex-start' }}>
+            <Pressable accessibilityRole="button" hitSlop={10} onPress={book ? back : close} style={[styles.row, { gap: 2 }]}>
+              {book ? <Icon name="chevron.left" size={16} color="lampText" /> : null}
+              <T variant="bodyStrong" color="lampText">{backLabel}</T>
+            </Pressable>
+          </View>
+          <T variant="bodyStrong">{title}</T>
+          <View style={{ flex: 1 }} />
+        </View>
+
+        <ScrollView contentContainerStyle={{ paddingHorizontal: margin, paddingBottom: space.xl }}>{body}</ScrollView>
+
+        {footer ? (
+          <View style={{ paddingHorizontal: margin, paddingTop: space.md, paddingBottom: insets.bottom + space.sm, borderTopWidth: 1, borderTopColor: palette.divider }}>
+            {footer}
+          </View>
+        ) : null}
+      </View>
+    </Modal>
+  );
+}

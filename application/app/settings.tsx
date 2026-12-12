@@ -8,6 +8,7 @@ import { renameProfile } from '../src/backend/profiles.ts';
 import { LIMITS } from '../src/backend/types.ts';
 import { DEFAULT_REMINDER, formatTime, parseTime, timeFromDate, type ReminderPrefs } from '../src/domain/reminders.ts';
 import { loadReminderPrefs, requestPermission, saveReminderPrefs, scheduleReminders } from '../src/notifications.ts';
+import { savePrefs, usePrefs } from '../src/prefs.ts';
 import { useReady } from '../src/session.tsx';
 import { space } from '../src/theme.ts';
 import { Button, Card, Field, Screen, SectionTitle, T, styles, useTheme } from '../src/ui.tsx';
@@ -18,6 +19,7 @@ export default function Settings() {
   const [name, setName] = useState(profile?.name ?? '');
   const [prefs, setPrefs] = useState<ReminderPrefs | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  const appPrefs = usePrefs();
 
   useEffect(() => {
     loadReminderPrefs().then(setPrefs).catch(() => setPrefs(DEFAULT_REMINDER));
@@ -87,6 +89,24 @@ export default function Settings() {
         ) : null}
       </Card>
 
+      <Card>
+        <View style={[styles.row, { justifyContent: 'space-between' }]}>
+          <View style={{ flex: 1, paddingRight: space.md }}>
+            <T variant="bodyStrong">Weekly recap</T>
+            <T variant="caption" color="inkSoft">Saturday at 7 PM: how many days you read that week.</T>
+          </View>
+          <Switch
+            value={appPrefs.weeklyRecap}
+            onValueChange={(on) => act(async () => {
+              if (on) await requestPermission();
+              await savePrefs({ weeklyRecap: on });
+            })}
+            trackColor={{ true: palette.lamp }}
+            accessibilityLabel="Weekly recap"
+          />
+        </View>
+      </Card>
+
       <SectionTitle>Your name</SectionTitle>
       <Field value={name} onChangeText={setName} maxLength={LIMITS.name} returnKeyType="done" />
       <Button
@@ -94,7 +114,7 @@ export default function Settings() {
         kind="secondary"
         disabled={!name.trim() || name.trim() === profile?.name}
         busy={busy === 'name'}
-        onPress={() => act(() => renameProfile(db, me, name), (b) => setBusy(b ? 'name' : null))}
+        onPress={() => act(() => renameProfile(db, me, name, groups.map((g) => g.id)), (b) => setBusy(b ? 'name' : null))}
         style={{ marginTop: space.md }}
       />
 

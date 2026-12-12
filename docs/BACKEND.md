@@ -47,14 +47,17 @@ decide who can read and write.
 
 The Spark plan allows 50,000 document reads and 20,000 writes a day and 1 GiB of storage.
 A check-in costs a few writes per group it is shared with, and opening a group reads at most
-two weeks of its check-ins (12 people x 14 days). Photos are stored as small JPEGs
-(under 300 KB) inside the check-in, because Firebase Storage needs the paid Blaze plan.
+two weeks of its check-ins (12 people x 14 days). Photos are stored as small JPEGs inside the
+check-in, because Firebase Storage needs the paid Blaze plan: up to three per check-in, each at
+most 300,000 base64 characters, so a check-in stays under Firestore's 1 MiB document limit.
+Check-ins saved before the photo list hold a single `photo`; the app reads it as a list of one.
 
 ## Data layout
 
 ```
 users/{uid}                        name, friend code, personal streak
-users/{uid}/checkins/{day}         your check-in for a day; you and your friends read it
+users/{uid}/checkins/{day}         your check-in for a day: passages, note, up to 3 photos;
+                                   you and your friends read it
 friendCodes/{code}                 friend code -> uid
 friendships/{a_b}                  pending request or friendship between two people
 groups/{gid}                       name, owner, up to 12 member ids, invite code, group streak
@@ -82,3 +85,10 @@ npm run test:emulator          # needs Java 21
 
 To point a development build at a local emulator, set `EXPO_PUBLIC_FIREBASE_EMULATOR_HOST`
 in `application/.env` to the computer's LAN address and run `npx firebase emulators:start`.
+For the iOS Simulator, `127.0.0.1` works, and the `.env` can use a `demo-` project id with
+placeholder values, so nothing reaches a real project.
+
+A development build pointed at the emulator also shows "Sign in as a test person" on the
+sign-in screen. Each tap makes a new anonymous account on the emulator, so you can try the
+app without an Apple ID and sign out to come back as someone else. Release builds and builds
+against the real project never show it.

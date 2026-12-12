@@ -1,14 +1,14 @@
 import { useCallback, useState } from 'react';
 import { RefreshControl, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
-import { recentFriendCheckIns, recentGroupCheckIns } from '../../src/backend/checkins.ts';
-import type { CheckIn } from '../../src/backend/types.ts';
-import { CheckInCard } from '../../src/components.tsx';
-import { relativeDay } from '../../src/domain/dates.ts';
-import { formatPassage } from '../../src/domain/passages.ts';
-import { useReady } from '../../src/session.tsx';
-import { space } from '../../src/theme.ts';
-import { Avatar, Button, Card, Empty, Pill, Screen, T, styles, useTheme } from '../../src/ui.tsx';
+import { recentFriendCheckIns, recentGroupCheckIns } from '../src/backend/checkins.ts';
+import type { CheckIn } from '../src/backend/types.ts';
+import { CheckInCard } from '../src/components.tsx';
+import { relativeDay } from '../src/domain/dates.ts';
+import { formatPassages } from '../src/domain/passages.ts';
+import { useReady } from '../src/session.tsx';
+import { space } from '../src/theme.ts';
+import { Avatar, Button, Card, Empty, Pill, Screen, T, styles, useTheme } from '../src/ui.tsx';
 
 type Item =
   | { kind: 'group'; key: string; checkIn: CheckIn; groupId: string; groupName: string; sortAt: number }
@@ -37,10 +37,10 @@ export default function Activity() {
         out.push({ kind: 'group', key: `${g.id}/${c.id}`, checkIn: c, groupId: g.id, groupName: g.name, sortAt: at(c) });
       }
     });
-    const inGroups = new Set(groups.flatMap((g) => g.memberIds));
-    const outside = friends.filter((f) => !inGroups.has(f));
-    const friendLists = await Promise.all(outside.map((f) => recentFriendCheckIns(db, f, 5).catch(() => [] as CheckIn[])));
+    // A friend's check-in already shown from a shared group is left out.
+    const friendLists = await Promise.all(friends.map((f) => recentFriendCheckIns(db, f, 5).catch(() => [] as CheckIn[])));
     friendLists.flat().forEach((c) => {
+      if (seen.has(`${c.uid}_${c.day}`)) return;
       out.push({ kind: 'friend', key: `f/${c.uid}/${c.id}`, checkIn: c, sortAt: at(c) });
     });
     out.sort((a, b) => b.sortAt - a.sortAt);
@@ -62,8 +62,7 @@ export default function Activity() {
   };
 
   return (
-    <Screen refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={palette.lamp} />}>
-      <T variant="title">Activity</T>
+    <Screen padTop={false} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={palette.lamp} />}>
       <T color="inkSoft" style={{ marginTop: space.xs }}>Check-ins from your groups and friends.</T>
 
       {incoming.length > 0 ? (
@@ -101,7 +100,7 @@ export default function Activity() {
                 <T variant="bodyStrong">{nameOf(item.checkIn.uid)}</T>
                 <T variant="caption" color="inkSoft">{relativeDay(item.checkIn.day, today)} · Friend</T>
               </View>
-              {item.checkIn.passage ? <Pill label={formatPassage(item.checkIn.passage)} tone="soft" /> : null}
+              {item.checkIn.passages.length ? <Pill label={formatPassages(item.checkIn.passages)} tone="soft" /> : null}
             </View>
             {item.checkIn.note ? <T style={{ marginTop: space.md }}>{item.checkIn.note}</T> : null}
           </Card>

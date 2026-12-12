@@ -60,8 +60,19 @@ export async function requestFriendByCode(db: Firestore, me: string, code: strin
   return requestFriend(db, me, other);
 }
 
+/**
+ * Accepts `other`'s request. If they took it back meanwhile this fails, rather than sending
+ * them a request of your own.
+ */
 export async function acceptFriend(db: Firestore, me: string, other: string): Promise<void> {
-  await requestFriend(db, me, other);
+  const ref = doc(db, 'friendships', pairId(me, other));
+  await runTransaction(db, async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists()) throw new AppError('They took back their friend request.', 'not-found');
+    const f = toFriendship(snap.id, snap.data());
+    if (f.status === 'accepted' || f.requester === me) return;
+    tx.update(ref, { status: 'accepted', acceptedAt: serverTimestamp() });
+  });
 }
 
 /** Removes a friend, cancels your request, or declines theirs. */
