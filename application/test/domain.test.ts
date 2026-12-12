@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { TREE_STAGES, WEEK_MESSAGES, treeStage, weekMessage } from '../src/domain/encouragement.ts';
+import { TREE_STAGES, treeStage } from '../src/domain/encouragement.ts';
 import { monthInsights } from '../src/domain/insights.ts';
 import { addDays, addMonths, dayKey, parseDayKey, daysBetween, isDayKey, monthGrid, monthOf, relativeDay, weekOf } from '../src/domain/dates.ts';
 import { extendStreak, liveStreak, milestoneAt, streakFromDays } from '../src/domain/streaks.ts';
@@ -71,13 +71,6 @@ test('the streak tree grows through its stages and resets to a seed', () => {
   // Stages are in order, starting from a broken streak.
   assert.equal(TREE_STAGES[0].minDays, 0);
   assert.ok(TREE_STAGES.every((s, i) => i === 0 || s.minDays > TREE_STAGES[i - 1].minDays));
-});
-
-test('the weekly message follows the days read this week', () => {
-  assert.equal(weekMessage(0), WEEK_MESSAGES[0].text);
-  assert.equal(weekMessage(4), '4 days this week, keep going!');
-  assert.equal(weekMessage(7), 'Every day this week. Well done.');
-  assert.ok(WEEK_MESSAGES.every((m, i) => i === 0 || m.minDays > WEEK_MESSAGES[i - 1].minDays));
 });
 
 test('month insights count days and books from check-ins', () => {

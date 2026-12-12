@@ -5,21 +5,19 @@ import { act, confirm } from './act.ts';
 import { recentFriendCheckIns } from './backend/checkins.ts';
 import { acceptFriend, removeFriend, requestFriend } from './backend/friends.ts';
 import { addMembers, getMember } from './backend/groups.ts';
-import { setProfilePhoto } from './backend/profiles.ts';
 import { AppError, type CheckIn } from './backend/types.ts';
 import { StreakBadge } from './components.tsx';
 import { relativeDay } from './domain/dates.ts';
 import { canManage } from './domain/groups.ts';
 import { formatPassages } from './domain/passages.ts';
 import { liveStreak } from './domain/streaks.ts';
-import { pickAvatar } from './photo.ts';
 import { useReady } from './session.tsx';
 import { space } from './theme.ts';
 import { Avatar, Button, Card, Screen, SectionTitle, T, styles } from './ui.tsx';
 
 /**
  * A person's page: picture, name, streak, shared groups and recent reading. Your own page adds
- * photo and name controls.
+ * a link to Edit profile.
  */
 export function PersonProfile({ uid }: { uid: string }) {
   const { db, me, profile, friends, incoming, outgoing, groups, profiles, memberCounts, today, nameOf, photoOf, loadProfiles } = useReady();
@@ -57,11 +55,6 @@ export function PersonProfile({ uid }: { uid: string }) {
   const busyFor = (key: string) => (b: boolean) => setBusy(b ? key : null);
   const shared = isMe ? groups : memberOf ? groups.filter((g) => memberOf.has(g.id)) : [];
   // Friends load your last 7 check-ins on this page; yours are already on the phone.
-  const changePhoto = () =>
-    act(async () => {
-      const picked = await pickAvatar();
-      if (picked) await setProfilePhoto(db, me, picked);
-    }, busyFor('photo'));
   // In a group that approves new members, only admins add people.
   const addable = memberOf
     ? groups.filter((g) => !memberOf.has(g.id) && (g.joinMode === 'open' || canManage({ me, ownerId: g.ownerId, role: g.myRole })))
@@ -87,17 +80,7 @@ export function PersonProfile({ uid }: { uid: string }) {
       {isMe ? (
         <Card>
           <T color="inkSoft">Friends see your name, picture, streak and last 7 check-ins on this page.</T>
-          <View style={[styles.row, { gap: space.sm, marginTop: space.md }]}>
-            <Button label={photo ? 'Change photo' : 'Add a photo'} icon="photo" kind="secondary" busy={busy === 'photo'} onPress={changePhoto} style={{ flex: 1 }} />
-            <Button label="Change name" kind="secondary" onPress={() => router.push('/settings')} style={{ flex: 1 }} />
-          </View>
-          {photo ? (
-            <Button
-              label="Remove photo"
-              kind="quiet"
-              onPress={() => act(() => setProfilePhoto(db, me, null), busyFor('photo'))}
-            />
-          ) : null}
+          <Button label="Edit profile" icon="pencil" kind="secondary" onPress={() => router.push('/edit-profile')} style={{ marginTop: space.md }} />
         </Card>
       ) : !isFriend ? (
         <Card>

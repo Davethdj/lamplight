@@ -1,6 +1,7 @@
 import React from 'react';
 import {
   ActivityIndicator,
+  Animated,
   Image,
   Pressable,
   ScrollView,
@@ -39,12 +40,35 @@ export function Screen({
   scroll = true,
   padTop = true,
   contentStyle,
+  scrollY,
   ...rest
-}: { children: React.ReactNode; scroll?: boolean; padTop?: boolean; contentStyle?: StyleProp<ViewStyle> } & ScrollViewProps) {
+}: {
+  children: React.ReactNode;
+  scroll?: boolean;
+  padTop?: boolean;
+  contentStyle?: StyleProp<ViewStyle>;
+  /** Follows how far the page is scrolled, for content that fades or moves as you scroll. */
+  scrollY?: Animated.Value;
+} & ScrollViewProps) {
   const { palette } = useTheme();
   const insets = useSafeAreaInsets();
   const pad = { paddingTop: padTop ? insets.top + space.md : space.md, paddingBottom: insets.bottom + 96, paddingHorizontal: margin };
   if (!scroll) return <View style={[{ flex: 1, backgroundColor: palette.paper }, pad, contentStyle]}>{children}</View>;
+  if (scrollY) {
+    return (
+      <Animated.ScrollView
+        contentInsetAdjustmentBehavior={padTop ? 'never' : 'automatic'}
+        style={{ flex: 1, backgroundColor: palette.paper }}
+        contentContainerStyle={[pad, contentStyle]}
+        keyboardShouldPersistTaps="handled"
+        scrollEventThrottle={16}
+        onScroll={Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], { useNativeDriver: true })}
+        {...rest}
+      >
+        {children}
+      </Animated.ScrollView>
+    );
+  }
   return (
     <ScrollView
       contentInsetAdjustmentBehavior={padTop ? 'never' : 'automatic'}

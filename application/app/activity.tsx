@@ -5,6 +5,7 @@ import { recentFriendCheckIns, recentGroupCheckIns } from '../src/backend/checki
 import type { CheckIn } from '../src/backend/types.ts';
 import { CheckInCard } from '../src/components.tsx';
 import { relativeDay } from '../src/domain/dates.ts';
+import { namesSentence } from '../src/domain/groups.ts';
 import { formatPassages } from '../src/domain/passages.ts';
 import { useReady } from '../src/session.tsx';
 import { space } from '../src/theme.ts';
@@ -17,12 +18,13 @@ type Item =
 const at = (c: CheckIn) => c.createdAt?.toMillis() ?? Date.parse(`${c.day}T12:00:00`);
 
 export default function Activity() {
-  const { db, me, groups, friends, today, nameOf, incoming } = useReady();
+  const { db, me, groups, friends, today, todayCheckIn, nudges, nameOf, incoming } = useReady();
   const { palette } = useTheme();
   const [items, setItems] = useState<Item[] | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const groupKey = groups.map((g) => g.id).join(',');
   const friendKey = friends.join(',');
+  const nudgedBy = [...new Set(nudges.filter((n) => n.day === today).map((n) => n.from))];
 
   const load = useCallback(async () => {
     const seen = new Set<string>();
@@ -65,12 +67,19 @@ export default function Activity() {
     <Screen padTop={false} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={palette.lamp} />}>
       <T color="inkSoft" style={{ marginTop: space.xs }}>Check-ins from your groups and friends.</T>
 
+      {nudgedBy.length > 0 && !todayCheckIn ? (
+        <Card onPress={() => router.push('/check-in')}>
+          <T variant="bodyStrong">{namesSentence(nudgedBy.map(nameOf))} nudged you to read today</T>
+          <T variant="caption" color="lampText" style={{ marginTop: space.xs }}>Open today’s check-in</T>
+        </Card>
+      ) : null}
+
       {incoming.length > 0 ? (
-        <Card onPress={() => router.navigate('/people')}>
+        <Card onPress={() => router.push('/friends')}>
           <T variant="bodyStrong">
             {incoming.length === 1 ? `${nameOf(incoming[0])} wants to be friends` : `${incoming.length} friend requests`}
           </T>
-          <T variant="caption" color="lampText" style={{ marginTop: space.xs }}>Open People to answer</T>
+          <T variant="caption" color="lampText" style={{ marginTop: space.xs }}>Open Friends to answer</T>
         </Card>
       ) : null}
 

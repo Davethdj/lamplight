@@ -1,10 +1,8 @@
 import { useRef, useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { Animated, Pressable, View } from 'react-native';
 import { router } from 'expo-router';
 import { WeekStrip, useOpenReading } from '../../src/components.tsx';
 import { monthOf, parseDayKey, weekOf } from '../../src/domain/dates.ts';
-import { weekMessage } from '../../src/domain/encouragement.ts';
-import { namesSentence } from '../../src/domain/groups.ts';
 import { monthInsights } from '../../src/domain/insights.ts';
 import { formatPassage, formatPassages, nextPassage, type Passage } from '../../src/domain/passages.ts';
 import { planStatus } from '../../src/domain/plans.ts';
@@ -24,8 +22,10 @@ function milestoneLine(days: number): string {
 }
 
 export default function Today() {
-  const { me, profile, today, todayCheckIn, myCheckIns, groups, nudges, nameOf, photoOf } = useReady();
+  const { me, profile, today, todayCheckIn, myCheckIns, groups, photoOf } = useReady();
   const openReading = useOpenReading();
+  // The tree fades out as the page scrolls.
+  const [scrollY] = useState(() => new Animated.Value(0));
   // Where the profile menu opens: under the avatar, measured when it is tapped.
   const [menuTop, setMenuTop] = useState<number | null>(null);
   const avatar = useRef<React.ComponentRef<typeof View>>(null);
@@ -37,7 +37,6 @@ export default function Today() {
   const myDays = new Set(myCheckIns.map((c) => c.day));
   const myPhotos = new Map(myCheckIns.flatMap((c) => (c.photos[0] ? [[c.day, c.photos[0]] as const] : [])));
   const daysThisWeek = week.filter((d) => myDays.has(d)).length;
-  const nudgedBy = [...new Set(nudges.filter((n) => n.day === today).map((n) => n.from))];
 
   // The Bible card offers a group's plan reading first, else the chapter after your last check-in.
   const planned = groups
@@ -51,7 +50,7 @@ export default function Today() {
   const monthName = parseDayKey(today).toLocaleDateString(undefined, { month: 'long' });
 
   return (
-    <Screen>
+    <Screen scrollY={scrollY}>
       <View style={[styles.row, { justifyContent: 'space-between' }]}>
         <T variant="title">Lamplight</T>
         <View style={[styles.row, { gap: space.md }]}>
@@ -65,19 +64,16 @@ export default function Today() {
       </View>
       <ProfileMenu visible={menuTop !== null} top={menuTop ?? 0} onClose={() => setMenuTop(null)} />
 
-      <StreakTree streak={streak} milestone={milestone ? milestoneLine(milestone) : null} />
+      <StreakTree streak={streak} milestone={milestone ? milestoneLine(milestone) : null} scrollY={scrollY} />
 
-      <Card onPress={() => router.push('/check-in')} accessibilityLabel={`${daysThisWeek} of 7 days this week. Open today’s check-in`}>
-        <View style={[styles.row, { justifyContent: 'space-between', marginBottom: space.md }]}>
-          <T variant="label" color="inkSoft">This week</T>
-          <T variant="caption" color="lampText">{todayCheckIn ? 'Edit today’s QT' : 'Check in'}</T>
-        </View>
+      <SectionTitle>This week</SectionTitle>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`${daysThisWeek} of 7 days this week. Open today’s check-in`}
+        onPress={() => router.push('/check-in')}
+      >
         <WeekStrip days={week} done={myDays} today={today} photos={myPhotos} />
-        <T variant="bodyStrong" style={{ marginTop: space.md }}>{weekMessage(daysThisWeek)}</T>
-        {nudgedBy.length > 0 && !todayCheckIn ? (
-          <T variant="caption" color="inkSoft" style={{ marginTop: space.xs }}>{namesSentence(nudgedBy.map(nameOf))} nudged you to read today.</T>
-        ) : null}
-      </Card>
+      </Pressable>
 
       <SectionTitle>Bible</SectionTitle>
       <Card>

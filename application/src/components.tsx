@@ -9,8 +9,7 @@ import type { MyGroup } from './backend/groups.ts';
 import { REACTIONS, type CheckIn } from './backend/types.ts';
 import { relativeDay, shortWeekday, type DayKey } from './domain/dates.ts';
 import { groupStreak } from './domain/groups.ts';
-import { formatPassage, formatPassages, type Passage } from './domain/passages.ts';
-import { planStatus } from './domain/plans.ts';
+import { formatPassage, type Passage } from './domain/passages.ts';
 import { countsByDay, type ReadersByDay } from './backend/days.ts';
 import { act } from './act.ts';
 import { radius, space } from './theme.ts';
@@ -54,6 +53,10 @@ export function readersLine(readers: number, count: number | null): string {
   return `${readers} of ${count} read today`;
 }
 
+/**
+ * A group in a list: its picture and name, who read today, how many of the group that is, and
+ * the group streak. Opens the group.
+ */
 export function GroupCard({ group, days, count, today, nameOf, photoOf }: {
   group: MyGroup;
   days: ReadersByDay;
@@ -62,30 +65,36 @@ export function GroupCard({ group, days, count, today, nameOf, photoOf }: {
   nameOf: (uid: string) => string;
   photoOf: (uid: string) => string | null;
 }) {
+  const { palette } = useTheme();
   const readers = days[today] ?? [];
   const streak = groupStreak(countsByDay(days), count ?? Math.max(1, readers.length), today);
-  const plan = group.plan ? planStatus(group.plan, today) : null;
   const all = count !== null && count > 0 && readers.length >= count;
   return (
-    <Card onPress={() => router.push(`/group/${group.id}`)} accessibilityLabel={`Open ${group.name}`}>
+    <Card onPress={() => router.push(`/group/${group.id}`)} accessibilityLabel={`Open ${group.name}. ${readersLine(readers.length, count)}`}>
       <View style={[styles.row, { gap: space.md }]}>
-        {group.photo ? <Avatar uid={group.id} name={group.name} size={40} photo={group.photo} /> : null}
-        <T variant="heading" style={{ flex: 1 }} numberOfLines={1}>{group.name}</T>
-        <StreakBadge count={streak} label="for the group" />
-      </View>
-      {plan?.kind === 'active' ? (
-        <T variant="caption" color="inkSoft" style={{ marginTop: space.xs }} numberOfLines={1}>
-          Day {plan.dayNumber} of {group.plan!.days}: {formatPassages(plan.reading)}
-        </T>
-      ) : null}
-      {readers.length > 0 ? (
-        <View style={{ marginTop: space.md }}>
-          <AvatarRow uids={readers} nameOf={nameOf} photoOf={photoOf} done />
+        <Avatar uid={group.id} name={group.name} size={48} photo={group.photo} />
+        <View style={{ flex: 1, gap: 6 }}>
+          <T variant="bodyStrong" numberOfLines={1}>{group.name}</T>
+          {readers.length > 0 ? <AvatarRow uids={readers} nameOf={nameOf} photoOf={photoOf} size={22} max={6} done /> : null}
         </View>
-      ) : null}
-      <View style={[styles.row, { justifyContent: 'space-between', marginTop: space.md }]}>
-        <T variant="caption" color={all ? 'done' : 'inkSoft'}>{readersLine(readers.length, count)}</T>
-        {count !== null ? <T variant="caption" color="inkFaint">{count === 1 ? '1 member' : `${count} members`}</T> : null}
+        <View
+          style={{
+            minWidth: 44,
+            height: 28,
+            paddingHorizontal: space.sm,
+            borderRadius: 14,
+            alignItems: 'center',
+            justifyContent: 'center',
+            backgroundColor: all ? palette.done : palette.cardAlt,
+          }}
+        >
+          {all ? (
+            <Icon name="checkmark" size={14} color="card" />
+          ) : (
+            <T variant="caption" color="inkSoft">{count !== null ? `${readers.length}/${count}` : readers.length}</T>
+          )}
+        </View>
+        <StreakBadge count={streak} label="for the group" />
       </View>
     </Card>
   );
