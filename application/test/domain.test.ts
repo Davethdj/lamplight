@@ -5,6 +5,7 @@ import { monthInsights, weeklyReport } from '../src/domain/insights.ts';
 import { addDays, addMonths, dayKey, parseDayKey, daysBetween, isDayKey, monthGrid, monthOf, relativeDay, weekOf } from '../src/domain/dates.ts';
 import { extendStreak, liveStreak, milestoneAt, streakFromDays } from '../src/domain/streaks.ts';
 import { CODE_ALPHABET, generateCode, isValidCode, inviteLink, normalizeCode, parseInvite } from '../src/domain/codes.ts';
+import { isValidUsername, normalizeUsername, suggestUsername, usernameProblem } from '../src/domain/usernames.ts';
 import {
   canManage,
   cleanDescription,
@@ -349,4 +350,23 @@ test('a fourth pin is refused until one is unpinned', () => {
   assert.equal(togglePin(['a', 'b', 'c'], 'd'), 'full');
   assert.deepEqual(togglePin(['a', 'b', 'c'], 'b'), ['a', 'c']);
   assert.deepEqual(togglePin(['a', 'c'], 'd'), ['a', 'c', 'd']);
+});
+
+test('usernames are 3 to 20 lowercase letters, numbers, underscores and single inner periods', () => {
+  assert.equal(normalizeUsername('  @Priya.R '), 'priya.r');
+  for (const ok of ['abc', 'priya_r', 'p.r.2026', 'a'.repeat(20), '_x_']) assert.ok(isValidUsername(ok), ok);
+  for (const bad of ['ab', 'a'.repeat(21), 'has space', 'émile', 'dash-name', '.lead', 'trail.', 'two..dots', 'Upper']) {
+    assert.ok(!isValidUsername(bad), bad);
+  }
+  assert.equal(usernameProblem('ab'), 'Use at least 3 characters.');
+  assert.equal(usernameProblem('two..dots'), 'A period goes between other characters, one at a time.');
+});
+
+test('a username is suggested from a name', () => {
+  assert.equal(suggestUsername('Mary Ann'), 'mary.ann');
+  assert.equal(suggestUsername('  Émile  '), 'emile');
+  assert.equal(suggestUsername("O'Neil - Jr"), 'oneil.jr');
+  assert.equal(suggestUsername('Christopher Alexander Smith'), 'christopher.alexande');
+  assert.equal(suggestUsername('Jo'), 'jo');
+  assert.ok(isValidUsername(suggestUsername('Priya')));
 });

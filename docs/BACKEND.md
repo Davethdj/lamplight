@@ -55,11 +55,13 @@ Check-ins saved before the photo list hold a single `photo`; the app reads it as
 ## Data layout
 
 ```
-users/{uid}                        name, friend code, personal streak
+users/{uid}                        name, friend code, username, personal streak
 users/{uid}/checkins/{day}         your check-in for a day: passages, note, up to 3 photos;
                                    you and your friends read it
 users/{uid}/settings/main          the up to 3 groups you pinned to Main; only you read it
 friendCodes/{code}                 friend code -> uid
+usernames/{name}                   username -> uid; claimed with the profile change, so each is
+                                   taken once, and freed when you change it or delete your account
 friendships/{a_b}                  pending request or friendship between two people
 groups/{gid}                       name, owner, invite code, join mode, reading plan
 groups/{gid}/members/{uid}         one per member, any number: name, role, how they joined

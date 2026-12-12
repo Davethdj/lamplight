@@ -6,13 +6,13 @@ import { doc, getDoc, serverTimestamp, setDoc } from 'firebase/firestore';
 import { addDays } from '../../src/domain/dates.ts';
 import { groupStreak, weekInsights } from '../../src/domain/groups.ts';
 import { PLAN_PRESETS, planFromPreset } from '../../src/domain/plans.ts';
-import { createProfile, getProfile, getProfiles, renameProfile, setProfilePhoto } from '../../src/backend/profiles.ts';
+import { createProfile, getProfile, getProfiles, lookupUsername, renameProfile, setProfilePhoto, setUsername } from '../../src/backend/profiles.ts';
 import {
   acceptFriend,
   areFriends,
   removeFriend,
   requestFriend,
-  requestFriendByCode,
+  requestFriendByCodeOrUsername,
   sortFriendships,
   watchFriendships,
 } from '../../src/backend/friends.ts';
@@ -116,14 +116,44 @@ test('profiles get unique friend codes and can carry a picture', async () => {
 test('friends can be added by code without sharing a group', async () => {
   const [a, b] = people;
   const bProfile = await getProfile(dbFor(env, b), b);
-  assert.equal(await requestFriendByCode(dbFor(env, a), a, bProfile!.friendCode), 'sent');
-  assert.equal(await requestFriendByCode(dbFor(env, a), a, bProfile!.friendCode), 'already-sent');
+  assert.equal(await requestFriendByCodeOrUsername(dbFor(env, a), a, bProfile!.friendCode), 'sent');
+  assert.equal(await requestFriendByCodeOrUsername(dbFor(env, a), a, bProfile!.friendCode), 'already-sent');
   const bView = await once<Friendship[]>((cb) => watchFriendships(dbFor(env, b), b, cb));
   assert.deepEqual(sortFriendships(bView, b), { friends: [], incoming: [a], outgoing: [] });
   await acceptFriend(dbFor(env, b), b, a);
   assert.ok(await areFriends(dbFor(env, a), a, b));
   assert.equal((await getMyGroups(dbFor(env, a), a)).length, 0, 'no group needed');
-  await assert.rejects(requestFriendByCode(dbFor(env, a), a, 'ZZZZZZ'), /No one has that friend code/);
+  await assert.rejects(requestFriendByCodeOrUsername(dbFor(env, a), a, 'ZZZZZZ'), /No one has that username or friend code/);
+});
+
+test('a username is taken once, finds you for a friend request and is freed when changed', async () => {
+  const [a, b] = ['handleA', 'handleB'];
+  await createProfile(dbFor(env, a), a, 'Ada', seeded(90));
+  await createProfile(dbFor(env, b), b, 'Bea', seeded(91));
+  assert.equal(await setUsername(dbFor(env, a), a, ' @Ada.Reads '), 'ada.reads');
+  assert.equal((await getProfile(dbFor(env, b), a))!.username, 'ada.reads');
+  await assert.rejects(setUsername(dbFor(env, b), b, 'ADA.READS'), /taken/);
+  await assert.rejects(setUsername(dbFor(env, b), b, 'no'), /at least 3/);
+  assert.equal(await requestFriendByCodeOrUsername(dbFor(env, b), b, '@ada.reads'), 'sent');
+  assert.equal(await requestFriendByCodeOrUsername(dbFor(env, b), b, 'ada.reads'), 'already-sent');
+  await removeFriend(dbFor(env, b), b, a);
+  // Changing it frees the old one for someone else.
+  await setUsername(dbFor(env, a), a, 'ada');
+  assert.equal(await lookupUsername(dbFor(env, b), 'ada.reads'), null);
+  assert.equal(await lookupUsername(dbFor(env, b), '@ada'), a);
+  assert.equal(await setUsername(dbFor(env, b), b, 'ada.reads'), 'ada.reads');
+  // So does deleting your account.
+  await deleteMyData(dbFor(env, a), a);
+  assert.equal(await lookupUsername(dbFor(env, b), 'ada'), null);
+});
+
+test('a username can be chosen with a new profile, if no one has it', async () => {
+  const made = await createProfile(dbFor(env, 'signupA'), 'signupA', 'Sam', seeded(92), '@Sam.Reads');
+  assert.equal(made.username, 'sam.reads');
+  assert.equal((await getProfile(dbFor(env, 'signupB'), 'signupA'))!.username, 'sam.reads');
+  assert.equal(await lookupUsername(dbFor(env, 'signupB'), 'sam.reads'), 'signupA');
+  await assert.rejects(createProfile(dbFor(env, 'signupB'), 'signupB', 'Sam', seeded(93), 'sam.reads'), /taken/);
+  assert.equal(await getProfile(dbFor(env, 'signupB'), 'signupB'), null, 'nothing made when the username is taken');
 });
 
 test('two people who add each other become friends', async () => {

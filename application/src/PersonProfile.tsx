@@ -26,7 +26,7 @@ const CONTROL = 36;
 
 /**
  * The top of your own page: your picture outlined in gold once you've read today, your streak
- * on a pill across its lower edge, your name, then Share Lamplight and Edit profile.
+ * on a pill across its lower edge, your name and @username, then Share Lamplight and Edit profile.
  */
 function MyHeader() {
   const { me, profile, myCheckIns, today, photoOf } = useReady();
@@ -48,6 +48,7 @@ function MyHeader() {
         </View>
       </View>
       <T variant="title" align="center" style={{ marginTop: space.md }}>{name}</T>
+      {profile?.username ? <T color="inkSoft" align="center" selectable>@{profile.username}</T> : null}
       <View style={[styles.row, { gap: space.sm, marginTop: space.md }]}>
         <Pressable
           accessibilityRole="button"
@@ -136,6 +137,7 @@ export function PersonProfile({ uid }: { uid: string }) {
         <View style={{ alignItems: 'center' }}>
           <Avatar uid={uid} name={name} size={84} photo={photo} />
           <T variant="title" align="center" style={{ marginTop: space.md }}>{name}</T>
+          {profiles[uid]?.username ? <T color="inkSoft" align="center" selectable>@{profiles[uid].username}</T> : null}
           <View style={{ marginTop: space.sm }}>
             <StreakBadge count={liveStreak(profiles[uid]?.streak, today)} />
           </View>

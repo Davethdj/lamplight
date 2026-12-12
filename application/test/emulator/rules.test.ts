@@ -233,3 +233,43 @@ test('pinned groups are yours alone and hold at most three', async () => {
   await assertFails(getDoc(doc(dbFor(env, owner), 'users', member, 'settings', 'main')));
   await assertFails(setDoc(doc(dbFor(env, owner), 'users', member, 'settings', 'main'), { pinnedGroups: [] }));
 });
+
+test('a username is claimed together with your profile, taken once, and the old one freed', async () => {
+  const db = dbFor(env, outsider);
+  const claim = (name: string, old?: string) => {
+    const batch = writeBatch(db);
+    batch.set(doc(db, 'usernames', name), { uid: outsider });
+    batch.update(doc(db, 'users', outsider), { username: name });
+    if (old) batch.delete(doc(db, 'usernames', old));
+    return batch.commit();
+  };
+  // A claim without the profile, or the profile without its claim, is refused.
+  await assertFails(setDoc(doc(db, 'usernames', 'outsider'), { uid: outsider }));
+  await assertFails(updateDoc(doc(db, 'users', outsider), { username: 'outsider' }));
+  await assertFails(claim('Bad Name'));
+  await assertFails(claim('two..dots'));
+  await assertSucceeds(claim('outsider'));
+  // Nobody else can take it or free it.
+  const other = dbFor(env, member);
+  const takeover = writeBatch(other);
+  takeover.set(doc(other, 'usernames', 'outsider'), { uid: member });
+  takeover.update(doc(other, 'users', member), { username: 'outsider' });
+  await assertFails(takeover.commit());
+  await assertFails(deleteDoc(doc(other, 'usernames', 'outsider')));
+  // A new username must free the old one.
+  await assertFails(claim('outsider2'));
+  await assertSucceeds(claim('outsider2', 'outsider'));
+});
+
+test('a new profile carries a username only when it claims it in the same write', async () => {
+  const profile = (uid: string, code: string, extra: Record<string, unknown>) => {
+    const db = dbFor(env, uid);
+    const batch = writeBatch(db);
+    batch.set(doc(db, 'friendCodes', code), { uid });
+    batch.set(doc(db, 'users', uid), { name: uid, friendCode: code, streak: { count: 0, lastDay: null }, photo: null, createdAt: serverTimestamp(), ...extra });
+    return batch.commit();
+  };
+  await assertFails(profile('newcomer1', 'NEWC22', { username: 'newcomer1' }));
+  await assertSucceeds(profile('newcomer2', 'NEWD22', {}));
+  await assertSucceeds(createProfile(dbFor(env, 'newcomer3'), 'newcomer3', 'New', seeded(60), 'newcomer3'));
+});

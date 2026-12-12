@@ -9,6 +9,8 @@ export type Profile = {
   uid: string;
   name: string;
   friendCode: string;
+  /** Your unique @handle, apart from your name; null until you choose one. */
+  username: string | null;
   streak: Streak;
   /** A small square JPEG as base64, or null for initials. */
   photo: string | null;

@@ -15,14 +15,17 @@ if they like, and their groups see it right away.
   today, reactions, threaded comments, a group chat with reading reminders, and a Notes tab for a
   shared reading plan.
   Every group page has an Add member button: add friends straight in, or share the invite code.
-- **Your profile**: your picture (outlined in gold once you've read today) with your streak, Share
-  and Edit profile buttons, then days with a QT, your current streak and a weekly report.
+- **Your profile**: your picture (outlined in gold once you've read today) with your streak, your
+  name and @username, Share and Edit profile buttons, then days with a QT, your current streak and
+  a weekly report. Your username is unique and separate from your name; you choose it when you
+  sign up and can change it in Edit profile.
 - **Goals, recaps and history** let groups set a weekly target and a friendly stake, share
   a recap, and look back through past check-ins.
 - **Offline Bible** includes four public-domain editions in English, Spanish and French,
   with verse sharing and notes and highlights saved on your device.
 - **People**: your groups, each with its streak and a bar of who has read today (outlined in
-  gold once you have), and friends you add by friend code, whether or not you share a group.
+  gold once you have), and friends you add by username or friend code, whether or not you share
+  a group.
 - **Activity**: recent check-ins from your groups and friends.
 - **Daily reminder** at a time you pick, skipped on days you've already checked in.
 - **Widgets** for the Home Screen and Lock Screen with your streak and your groups' progress.

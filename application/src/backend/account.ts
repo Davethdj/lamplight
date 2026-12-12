@@ -10,7 +10,7 @@ import { deleteSettings } from './settings.ts';
 /**
  * Deletes everything of yours: your check-ins (yours and the group copies, with your reader
  * marks), your comments, chat messages and prayer requests, your place in each group, your
- * nudges, friendships, settings, friend code and profile. The sign-in account itself is deleted by the
+ * nudges, friendships, settings, friend code, username and profile. The sign-in account itself is deleted by the
  * caller afterwards.
  */
 export async function deleteMyData(db: Firestore, me: string): Promise<void> {
@@ -37,5 +37,6 @@ export async function deleteMyData(db: Firestore, me: string): Promise<void> {
   for (const d of friendships.docs) await deleteDoc(d.ref);
   const profile = await getProfile(db, me);
   if (profile?.friendCode) await deleteDoc(doc(db, 'friendCodes', profile.friendCode));
+  if (profile?.username) await deleteDoc(doc(db, 'usernames', profile.username));
   await deleteDoc(doc(db, 'users', me));
 }

@@ -82,8 +82,9 @@ export default function Friends() {
 
       {profile ? (
         <>
-          <SectionTitle>Your friend code</SectionTitle>
+          <SectionTitle>{profile.username ? 'Your username and friend code' : 'Your friend code'}</SectionTitle>
           <Card style={{ alignItems: 'center' }}>
+            {profile.username ? <T variant="heading" selectable>@{profile.username}</T> : null}
             <T variant="code" selectable>{profile.friendCode}</T>
             <Button label="Share your code" kind="secondary" icon="square.and.arrow.up" onPress={shareCode} style={{ marginTop: space.md, alignSelf: 'stretch' }} />
           </Card>
