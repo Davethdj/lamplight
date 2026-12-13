@@ -38,7 +38,9 @@ Signing in to Firebase and accepting its terms are yours to do.
 5. **Project settings (gear) > General > Your apps > Add app > Web (`</>`).** Name it
    `Wellspring`; hosting stays off. Firebase shows a `firebaseConfig` block. Copy
    `application/.env.example` to `application/.env` and fill in the six values from it.
-   (The iPhone app uses the JavaScript SDK, which reads the web app's settings.)
+   (The iPhone app uses the JavaScript SDK, which reads the web app's settings.) Add
+   `EXPO_PUBLIC_SUPPORT_EMAIL` too, so Settings shows Contact us; App Review looks for a way to
+   reach you from the app.
 
 `application/.env` is ignored by git. The values in it identify the project; the data rules
 decide who can read and write.
@@ -59,7 +61,8 @@ users/{uid}                        name, friend code, username, personal streak,
                                    (0-4, or null for one picked from the uid), favorite verse
 users/{uid}/checkins/{day}         your check-in for a day: passages, note, up to 3 photos;
                                    you and your friends read it
-users/{uid}/settings/main          the up to 3 groups you pinned to Main; only you read it
+users/{uid}/settings/main          the up to 3 groups you pinned to Main, and the people you
+                                   blocked (up to 500); only you read it
 users/{uid}/settings/stats         your lifetime reading: every chapter you've logged (a hex
                                    bitmap, one bit per chapter of the Bible) and your longest
                                    streak; updated each time you log; only you read it
@@ -76,6 +79,10 @@ groups/{gid}/checkins/{uid_day}    a member's check-in as shared with the group
 groups/{gid}/readingWeeks/{day}    member-visible weekly goal and optional stake, set by the owner
 groups/{gid}/checkins/{id}/comments
 groups/{gid}/messages
+groups/{gid}/prayers
+reports/{rid}                      a report of a post or profile: who sent it, whose it is, the
+                                   document's path, the reason and the post's words; the app can
+                                   send one but never read it
 ```
 
 A day is the reader's own calendar date on their phone, and weeks run Monday to Sunday. A
@@ -84,6 +91,21 @@ group's streak grows on each day every member checks in.
 Lifetime reading in `settings/stats` is counted from the check-ins the app reads to recount
 your streak, the last 400 days. Chapters counted once stay counted, so reading older than
 that is missing only for accounts that logged it before the stats document existed.
+
+## Reports and blocking
+
+Anyone can report someone else's chat message, prayer request, shared quiet time, comment or
+profile, and block a person from their profile or from anything they posted. Blocking is
+private: it ends any friendship or request between you and hides their posts, comments, friend
+requests and nudges on your phone. They aren't told, and they can still see what you post in
+groups you share.
+
+Reports are only readable in the Firebase console: **Firestore Database > Data > reports**.
+Each one has `path`, the document reported. To act on it, delete that document in the console,
+remove the person from the group (an admin can, from Members), or delete their account in
+**Authentication > Users**. App Review expects reports to be looked at promptly, so check the
+collection often once the app is public. The words of a reported post are kept in `text`, so a
+report still makes sense after the post is gone.
 
 When an owner deletes a group, the group and its code are removed, and its check-ins,
 comments and messages can no longer be read by anyone, because the rules only let members

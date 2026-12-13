@@ -80,6 +80,7 @@ function RootStack() {
           <Stack.Screen name="add-friend" options={{ ...modal, title: 'Add a friend' }} />
           <Stack.Screen name="friend/[code]" options={{ ...modal, title: 'Add a friend' }} />
           <Stack.Screen name="settings" options={{ title: 'Settings' }} />
+          <Stack.Screen name="blocked" options={{ title: 'Blocked people' }} />
           <Stack.Screen name="edit-profile" options={{ title: 'Edit profile' }} />
           <Stack.Screen name="history" options={{ title: 'Reading history' }} />
           <Stack.Screen name="activity" options={{ title: 'Activity' }} />

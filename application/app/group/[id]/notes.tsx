@@ -35,7 +35,7 @@ function NoteCard({ note }: { note: CheckIn }) {
 
 export default function GroupNotes() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { db, me, groups, today } = useReady();
+  const { db, me, groups, today, blocked } = useReady();
   const openReading = useOpenReading();
   const group = groups.find((g) => g.id === id);
   const [feed, setFeed] = useState<CheckIn[]>([]);
@@ -50,7 +50,7 @@ export default function GroupNotes() {
   if (!group) return <Screen padTop={false}><T color="textSecondary">You’re no longer in this group.</T></Screen>;
   const admin = canManage({ me, ownerId: group.ownerId, role: group.myRole });
   const passage = group.weekPassage?.week === weekStart ? group.weekPassage.passage : null;
-  const notes = feed.filter((c) => c.note);
+  const notes = feed.filter((c) => c.note && !blocked.has(c.uid));
 
   return (
     <Screen padTop={false}>

@@ -4,23 +4,25 @@ import { useEffect, useState } from 'react';
 import { Alert, Linking, View } from 'react-native';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import Constants from 'expo-constants';
+import { router } from 'expo-router';
 import { act, confirm } from '../src/act.ts';
 import { deleteAccount, signOut } from '../src/auth.ts';
 import { DEFAULT_REMINDER, formatTime, parseTime, timeFromDate, type ReminderPrefs } from '../src/domain/reminders.ts';
-import { PRIVACY_URL } from '../src/links.ts';
+import { PRIVACY_URL, SUPPORT_EMAIL } from '../src/links.ts';
 import { loadReminderPrefs, requestPermission, saveReminderPrefs, scheduleReminders } from '../src/notifications.ts';
 import { savePrefs, usePrefs } from '../src/prefs.ts';
 import { SCRIPTURE_EDITIONS, type ScriptureEdition } from '../src/scripture.ts';
 import { useReady } from '../src/session.tsx';
 import { palette, sizes, space } from '../src/theme.ts';
-import { Button, Card, Icon, Row, Screen, SectionTitle, T, ToggleRow, styles } from '../src/ui.tsx';
+import { Button, Card, Divider, Icon, Row, Screen, SectionTitle, T, ToggleRow, styles } from '../src/ui.tsx';
 
 export default function Settings() {
-  const { profile, today, myCheckIns, groups } = useReady();
+  const { profile, today, myCheckIns, groups, blocked } = useReady();
   const [prefs, setPrefs] = useState<ReminderPrefs | null>(null);
   const [busy, setBusy] = useState(false);
   const appPrefs = usePrefs();
   const privacy = PRIVACY_URL;
+  const support = SUPPORT_EMAIL;
 
   useEffect(() => {
     loadReminderPrefs().then(setPrefs).catch(() => setPrefs(DEFAULT_REMINDER));
@@ -136,6 +138,24 @@ export default function Settings() {
             <Divider />
           </>
         ) : null}
+        <Row
+          title="Blocked people"
+          subtitle={blocked.size === 0 ? 'No one' : blocked.size === 1 ? '1 person' : `${blocked.size} people`}
+          onPress={() => router.push('/blocked')}
+          trailing={<Icon name="chevron.right" size={14} color="iconInactive" />}
+        />
+        <Divider />
+        {support ? (
+          <>
+            <Row
+              title="Contact us"
+              subtitle="Report a problem or ask a question"
+              onPress={() => void Linking.openURL(`mailto:${support}`)}
+              trailing={<Icon name="arrow.up.right" size={16} color="iconInactive" />}
+            />
+            <Divider />
+          </>
+        ) : null}
         {privacy ? (
           <>
             <Row title="Privacy" onPress={() => void Linking.openURL(privacy)} trailing={<Icon name="arrow.up.right" size={16} color="iconInactive" />} />
@@ -163,8 +183,4 @@ export default function Settings() {
       </T>
     </Screen>
   );
-}
-
-function Divider() {
-  return <View style={{ height: 1, backgroundColor: palette.border, marginVertical: space.xs }} />;
 }

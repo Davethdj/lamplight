@@ -1,6 +1,6 @@
 // A person's page. Yours: your face with your leaf streak, your name, Share and Edit profile,
 // then your lifetime numbers, reading and weekly report. A friend's: their streak, shared groups
-// and recent reading.
+// and recent reading. Anyone else's can be reported or blocked from the header.
 import { useEffect, useState } from 'react';
 import { Share, View } from 'react-native';
 import { Stack, router } from 'expo-router';
@@ -16,6 +16,7 @@ import { liveStreak } from './domain/streaks.ts';
 import { appInviteMessage } from './links.ts';
 import { ProfileStats } from './ProfileStats.tsx';
 import { StatusAvatar, Streak } from './progress.tsx';
+import { firstName, useSafety } from './safety.tsx';
 import { useReady } from './session.tsx';
 import { palette, radius, space } from './theme.ts';
 import { Button, Card, IconButton, Screen, SectionTitle, T, styles } from './ui.tsx';
@@ -68,12 +69,14 @@ function MyHeader() {
 }
 
 export function PersonProfile({ uid }: { uid: string }) {
-  const { db, me, friends, incoming, outgoing, groups, profiles, memberCounts, today, nameOf, photoOf, loadProfiles, doneToday } = useReady();
+  const { db, me, friends, incoming, outgoing, groups, profiles, memberCounts, blocked, today, nameOf, photoOf, loadProfiles, doneToday } = useReady();
+  const safety = useSafety();
   const [recent, setRecent] = useState<CheckIn[]>([]);
   const [memberOf, setMemberOf] = useState<Set<string> | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const isMe = uid === me;
   const isFriend = friends.includes(uid);
+  const isBlocked = blocked.has(uid);
   const name = nameOf(uid);
   const photo = photoOf(uid);
 
@@ -119,9 +122,25 @@ export function PersonProfile({ uid }: { uid: string }) {
       <Stack.Screen
         options={{
           title: '',
-          headerRight: isMe ? () => <IconButton icon="gearshape" label="Settings" onPress={() => router.push('/settings')} /> : undefined,
+          headerRight: isMe
+            ? () => <IconButton icon="gearshape" label="Settings" onPress={() => router.push('/settings')} />
+            : () => (
+                <IconButton
+                  icon="ellipsis"
+                  label="Report or block"
+                  onPress={() =>
+                    safety.menu({
+                      kind: 'profile',
+                      about: uid,
+                      path: `users/${uid}`,
+                      text: [name, profiles[uid]?.username ? `@${profiles[uid]?.username}` : null, profiles[uid]?.verse].filter(Boolean).join(' · '),
+                    })
+                  }
+                />
+              ),
         }}
       />
+      {safety.sheet}
       {isMe ? (
         <MyHeader />
       ) : (
@@ -131,7 +150,14 @@ export function PersonProfile({ uid }: { uid: string }) {
         </View>
       )}
 
-      {!isMe && !isFriend ? (
+      {isBlocked ? (
+        <Card>
+          <T color="textSecondary" align="center">You blocked {firstName(name)}. Their posts are hidden, and you can’t be friends until you unblock them.</T>
+          <Button label={`Unblock ${firstName(name)}`} kind="secondary" onPress={() => void safety.unblock(uid)} style={{ marginTop: space.md }} />
+        </Card>
+      ) : null}
+
+      {!isMe && !isFriend && !isBlocked ? (
         <Card>
           {incoming.includes(uid) ? (
             <Button label={`Accept ${name.split(/\s+/)[0]}’s request`} busy={busy === 'f'} onPress={() => act(() => acceptFriend(db, me, uid), busyFor('f'))} />

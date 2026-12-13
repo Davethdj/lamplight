@@ -1,6 +1,7 @@
 // The group chat: text and photos, with one reaction per person on each message. Long-press a
-// message to react, or to delete it if it's yours or you're an admin. Only the newest messages
-// are watched; "Show earlier messages" widens the window a page at a time.
+// message to react, to report someone else's, or to delete it if it's yours or you're an admin.
+// Messages from people you blocked are left out. Only the newest messages are watched; "Show
+// earlier messages" widens the window a page at a time.
 import { useEffect, useState } from 'react';
 import { FlatList, Image, KeyboardAvoidingView, Platform, Pressable, View } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
@@ -10,6 +11,7 @@ import { MESSAGE_PAGE, deleteMessage, reactToMessage, sendMessage, watchMessages
 import { LIMITS, REACTIONS, type Message } from '../../../src/backend/types.ts';
 import { ReactionPicker } from '../../../src/components.tsx';
 import { canManage } from '../../../src/domain/groups.ts';
+import { useSafety } from '../../../src/safety.tsx';
 import { useReady } from '../../../src/session.tsx';
 import { margin, palette, radius, space } from '../../../src/theme.ts';
 import { Composer } from '../../../src/Composer.tsx';
@@ -19,8 +21,9 @@ const AVATAR = 28;
 
 export default function Chat() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { db, me, groups, nameOf, photoOf, loadProfiles } = useReady();
+  const { db, me, groups, blocked, nameOf, photoOf, loadProfiles } = useReady();
   const group = groups.find((g) => g.id === id);
+  const safety = useSafety();
   const [count, setCount] = useState(MESSAGE_PAGE);
   const [messages, setMessages] = useState<Message[] | null>(null);
   // The message whose reaction picker is showing.
@@ -42,11 +45,15 @@ export default function Chat() {
 
   const admin = canManage({ me, ownerId: group.ownerId, role: group.myRole });
   // Inverted, so the newest message sits at the bottom and earlier pages load above it.
-  const newestFirst = [...messages].reverse();
+  const newestFirst = messages.filter((m) => !blocked.has(m.uid)).reverse();
 
   const react = (m: Message, emoji: string | null) => {
     setPicking(null);
     void act(() => reactToMessage(db, me, group.id, m.id, emoji));
+  };
+  const report = (m: Message) => {
+    setPicking(null);
+    safety.report({ kind: 'message', about: m.uid, path: `groups/${group.id}/messages/${m.id}`, text: m.text });
   };
   const remove = (m: Message) =>
     confirm('Delete message?', 'It disappears for everyone in the group.', 'Delete', () => {
@@ -72,8 +79,17 @@ export default function Chat() {
             setPicking(open ? null : m.id);
           }}
           onPress={open ? () => setPicking(null) : undefined}
-          accessibilityActions={[{ name: 'react', label: 'React' }, ...(canDelete ? [{ name: 'delete', label: 'Delete' }] : [])]}
-          onAccessibilityAction={(e) => (e.nativeEvent.actionName === 'delete' ? remove(m) : setPicking(m.id))}
+          accessibilityActions={[
+            { name: 'react', label: 'React' },
+            ...(mine ? [] : [{ name: 'report', label: 'Report' }]),
+            ...(canDelete ? [{ name: 'delete', label: 'Delete' }] : []),
+          ]}
+          onAccessibilityAction={(e) => {
+            const action = e.nativeEvent.actionName;
+            if (action === 'delete') remove(m);
+            else if (action === 'report') report(m);
+            else setPicking(m.id);
+          }}
           style={[styles.row, { alignItems: 'flex-end', gap: space.sm, justifyContent: mine ? 'flex-end' : 'flex-start' }]}
         >
           {!mine ? <Avatar uid={m.uid} name={name} size={AVATAR} photo={photoOf(m.uid)} /> : null}
@@ -107,6 +123,7 @@ export default function Chat() {
         {open ? (
           <View style={[below, { gap: space.xs, alignItems: mine ? 'flex-end' : 'flex-start' }]}>
             <ReactionPicker reactions={m.reactions} me={me} onPick={(emoji) => react(m, emoji)} />
+            {!mine ? <Button label="Report message" kind="quiet" onPress={() => report(m)} /> : null}
             {canDelete ? <Button label="Delete message" kind="danger" onPress={() => remove(m)} /> : null}
           </View>
         ) : tally.length > 0 ? (
@@ -159,6 +176,7 @@ export default function Chat() {
         renderItem={({ item }) => renderMessage(item)}
       />
       <Composer photos placeholder="Message" maxLength={LIMITS.message} onSend={(text, photo) => sendMessage(db, me, group.id, text, photo)} />
+      {safety.sheet}
     </KeyboardAvoidingView>
   );
 }

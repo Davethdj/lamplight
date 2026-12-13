@@ -374,6 +374,11 @@ export function Avatar({ uid, name, size = 36, photo, color: preview }: { uid: s
   );
 }
 
+/** A thin line between rows in a card. */
+export function Divider() {
+  return <View style={{ height: 1, backgroundColor: palette.border, marginVertical: space.xs }} />;
+}
+
 /** A list row: leading view, title and subtitle, trailing view. */
 export function Row({ leading, title, subtitle, trailing, onPress, accessibilityLabel }: {
   leading?: React.ReactNode;

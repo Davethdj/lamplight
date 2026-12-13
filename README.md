@@ -30,8 +30,12 @@ what they read and what stood out to them, and their groups see it right away.
 - **People**: your profile, your groups, and friends you add by username or friend code,
   whether or not you share a group.
 - **Activity**: recent check-ins from your groups and friends.
+- **Reporting and blocking**: report someone else's message, prayer request, quiet time,
+  comment or profile, and block a person from their profile or anything they posted. Blocked
+  people's posts and requests are hidden, and they aren't told.
 - **Settings**: a daily reminder at a time you pick (skipped on days you've already logged), a
-  Sunday recap of your week, the selfie toggle, the Bible translation, and your account.
+  Sunday recap of your week, the selfie toggle, the Bible translation, and your account,
+  with the people you blocked and a way to contact us.
 - **Widgets** for the Home Screen and Lock Screen with your streak and your groups' progress.
 
 ## Layout
@@ -43,6 +47,7 @@ application/            Expo app (React Native, expo-router)
   src/ui.tsx, src/progress.tsx, src/sheets.tsx
                         shared components (cards, buttons, avatars, day circles, sheets)
   src/tree/             the growth tree's stages
+  src/safety.tsx        the report sheet and block actions every screen with others' posts uses
   src/domain/           dates, streaks, codes, group rules, passages, reminders (pure, tested)
   src/backend/          Firestore reads and writes
   firebase/             data rules

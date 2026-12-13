@@ -12,7 +12,7 @@ import { sortFriendships, watchFriendships } from './backend/friends.ts';
 import { memberCount, watchMyGroups, type MyGroup } from './backend/groups.ts';
 import { watchMyNudges } from './backend/nudges.ts';
 import { getProfiles, toProfile } from './backend/profiles.ts';
-import { watchMyStats, watchPinnedGroups, type MyStats } from './backend/settings.ts';
+import { watchBlocked, watchMyStats, watchPinnedGroups, type MyStats } from './backend/settings.ts';
 import type { CheckIn, Friendship, Nudge, Profile } from './backend/types.ts';
 import { addDays, dayKey, type DayKey } from './domain/dates.ts';
 import { firebase, isConfigured } from './firebase.ts';
@@ -53,6 +53,11 @@ type SessionValue = {
   pinnedGroups: string[] | null;
   /** Your lifetime reading and longest streak; null until first counted. */
   myStats: MyStats | null;
+  /**
+   * People you blocked. Their posts, friend requests and nudges are left out everywhere; the
+   * lists in here already leave them out.
+   */
+  blocked: ReadonlySet<string>;
   profiles: Record<string, Profile>;
   /** Whether someone has done their QT today, as far as their profile says. */
   doneToday: (uid: string) => boolean;
@@ -112,6 +117,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
   const [nudges, setNudges] = useState<Nudge[]>([]);
   const [pinnedGroups, setPinnedGroups] = useState<string[] | null>(null);
   const [myStats, setMyStats] = useState<MyStats | null>(null);
+  const [blockedList, setBlockedList] = useState<string[]>([]);
   const [profiles, setProfiles] = useState<Record<string, Profile>>({});
   const [names, setNames] = useState<Record<string, string>>({});
   const [suggestedName, setSuggestedName] = useState<string | null>(null);
@@ -132,6 +138,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
         setNudges([]);
         setPinnedGroups(null);
         setMyStats(null);
+        setBlockedList([]);
         setProfiles({});
         setNames({});
         requested.current.clear();
@@ -160,6 +167,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       watchMyNudges(db, me, addDays(today, -6), setNudges),
       watchPinnedGroups(db, me, setPinnedGroups),
       watchMyStats(db, me, setMyStats),
+      watchBlocked(db, me, setBlockedList),
     ];
     return () => subs.forEach((u) => u());
   }, [db, me, hasProfile, today]);
@@ -218,7 +226,16 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     });
   }, []);
 
+  const blocked = useMemo(() => new Set(blockedList), [blockedList]);
   const sorted = useMemo(() => sortFriendships(friendships, me), [friendships, me]);
+  const incoming = useMemo(() => sorted.incoming.filter((u) => !blocked.has(u)), [sorted, blocked]);
+  const shownNudges = useMemo(() => nudges.filter((n) => !blocked.has(n.from)), [nudges, blocked]);
+  const shownRecent = useMemo(() => {
+    if (blocked.size === 0) return groupRecent;
+    const out: Record<string, CheckIn[]> = {};
+    for (const [gid, items] of Object.entries(groupRecent)) out[gid] = items.filter((c) => !blocked.has(c.uid));
+    return out;
+  }, [groupRecent, blocked]);
 
   // Friends, people who read recently in your groups, and nudgers get their profiles loaded.
   const recentKey = JSON.stringify([
@@ -273,18 +290,19 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     today,
     groups,
     groupDays,
-    groupRecent,
+    groupRecent: shownRecent,
     memberCounts,
     refreshCounts,
     friendships,
     friends: sorted.friends,
-    incoming: sorted.incoming,
+    incoming,
     outgoing: sorted.outgoing,
     myCheckIns,
     todayCheckIn,
-    nudges,
+    nudges: shownNudges,
     pinnedGroups,
     myStats,
+    blocked,
     profiles,
     doneToday,
     nameOf,

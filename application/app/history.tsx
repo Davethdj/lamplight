@@ -12,7 +12,7 @@ import { space } from '../src/theme.ts';
 import { Button, Card, Photos, T } from '../src/ui.tsx';
 
 function HistoryList({ groupId }: { groupId?: string }) {
-  const { db, me, today, nameOf, loadProfiles } = useReady();
+  const { db, me, today, blocked, nameOf, loadProfiles } = useReady();
   const [items, setItems] = useState<CheckIn[]>([]);
   const [next, setNext] = useState<HistoryCursor | null>(null);
   const [loaded, setLoaded] = useState(false);
@@ -60,7 +60,7 @@ function HistoryList({ groupId }: { groupId?: string }) {
 
   return (
     <FlatList
-      data={items}
+      data={items.filter((item) => !blocked.has(item.uid))}
       keyExtractor={(item) => item.id}
       contentContainerStyle={{ paddingHorizontal: space.lg, paddingBottom: space.xl }}
       onRefresh={loaded ? () => void load(null) : undefined}

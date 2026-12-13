@@ -127,7 +127,19 @@ export const LIMITS = {
   photos: 3,
   /** Base64 characters for a profile or group picture (about 160 px square). */
   avatar: 40_000,
+  /** People you can block. */
+  blocked: 500,
+  /** Characters of a reported post kept with the report. */
+  reportText: 1000,
 } as const;
+
+/** Why someone reports a post or a profile. */
+export const REPORT_REASONS = ['offensive', 'harassment', 'spam', 'other'] as const;
+export type ReportReason = (typeof REPORT_REASONS)[number];
+
+/** What a report is about. */
+export const REPORT_KINDS = ['message', 'prayer', 'checkin', 'comment', 'profile'] as const;
+export type ReportKind = (typeof REPORT_KINDS)[number];
 
 export const REACTIONS = ['🙏', '🔥', '❤️', '🙌', '💡'] as const;
 

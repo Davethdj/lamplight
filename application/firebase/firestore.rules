@@ -6,7 +6,8 @@ rules_version = '2';
 //   users/{uid}                          profile: name, friend code, username, streak, picture,
 //                                        profile color, favorite verse
 //   users/{uid}/checkins/{day}           your check-in for a day; you and your friends read it
-//   users/{uid}/settings/{main|stats}    your pinned groups, and your lifetime reading; only you
+//   users/{uid}/settings/{main|stats}    your pinned groups and the people you blocked, and your
+//                                        lifetime reading; only you
 //   users/{uid}/nudges/{from_day}        a group member's reminder to read today
 //   friendCodes/{code}                   code -> uid, for adding a friend
 //   usernames/{name}                     username -> uid, so each is taken once
@@ -20,6 +21,8 @@ rules_version = '2';
 //   groups/{gid}/checkins/{uid_day}      a member's check-in shared with the group, and its comments
 //   groups/{gid}/messages/{mid}          the group chat
 //   groups/{gid}/prayers/{pid}           the group prayer list
+//   reports/{rid}                        a report of a post or profile; written from the app,
+//                                        read only in the Firebase console
 
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -122,15 +125,18 @@ service cloud.firestore {
         && (request.resource.data.get('verse', null) == null || shortText(request.resource.data.verse, 120));
       allow delete: if signedIn() && me() == uid;
 
-      // Your own settings and totals: main holds the groups you pinned to Main; stats your
-      // lifetime reading (chapters as a hex bitmap, one bit per chapter) and longest streak.
-      // Only you read or write them.
+      // Your own settings and totals: main holds the groups you pinned to Main and the people
+      // you blocked (up to 500, never yourself); stats your lifetime reading (chapters as a hex
+      // bitmap, one bit per chapter) and longest streak. Only you read or write them.
       match /settings/{name} {
         allow read, delete: if signedIn() && me() == uid;
         allow create, update: if signedIn() && me() == uid && ((name == 'main'
-          && request.resource.data.keys().hasOnly(['pinnedGroups'])
-          && request.resource.data.pinnedGroups is list
-          && request.resource.data.pinnedGroups.size() <= 3) || (name == 'stats'
+          && request.resource.data.keys().hasOnly(['pinnedGroups', 'blocked'])
+          && request.resource.data.get('pinnedGroups', []) is list
+          && request.resource.data.get('pinnedGroups', []).size() <= 3
+          && request.resource.data.get('blocked', []) is list
+          && request.resource.data.get('blocked', []).size() <= 500
+          && !(uid in request.resource.data.get('blocked', []))) || (name == 'stats'
           && request.resource.data.keys().hasOnly(['chapters', 'longestStreak'])
           && request.resource.data.chapters is string && request.resource.data.chapters.size() <= 300
           && request.resource.data.longestStreak is int && request.resource.data.longestStreak >= 0));
@@ -438,6 +444,22 @@ service cloud.firestore {
         );
         allow delete: if isMember(gid) && (resource.data.uid == me() || isAdmin(gid));
       }
+    }
+
+    // Reports -----------------------------------------------------------------------------
+    // Anyone signed in reports a post or profile that isn't their own. Reports can't be read,
+    // changed or deleted from the app; they're reviewed in the Firebase console.
+    match /reports/{rid} {
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['reporter', 'kind', 'about', 'path', 'reason', 'text', 'createdAt'])
+        && request.resource.data.reporter == me()
+        && request.resource.data.kind in ['message', 'prayer', 'checkin', 'comment', 'profile']
+        && shortText(request.resource.data.about, 128)
+        && request.resource.data.about != me()
+        && shortText(request.resource.data.path, 300)
+        && request.resource.data.reason in ['offensive', 'harassment', 'spam', 'other']
+        && optionalText(request.resource.data.text, 1000)
+        && request.resource.data.createdAt == request.time;
     }
   }
 }

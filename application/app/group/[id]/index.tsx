@@ -54,7 +54,7 @@ function AddMemberTile({ groupId }: { groupId: string }) {
 
 export default function GroupScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { db, me, groups, today, nameOf, photoOf, myCheckIns, rememberNames, refreshCounts } = useReady();
+  const { db, me, groups, today, blocked, nameOf, photoOf, myCheckIns, rememberNames, refreshCounts } = useReady();
   const { days, readers, count } = useGroupToday(id ?? '');
   const group = groups.find((g) => g.id === id);
   const [feed, setFeed] = useState<CheckIn[]>([]);
@@ -119,7 +119,7 @@ export default function GroupScreen() {
   const week = weekOf(today);
   const myToday = myCheckIns.find((c) => c.day === today);
   const sharedHere = readers.includes(me);
-  const items = [...feed, ...older.filter((o) => !feed.some((f) => f.id === o.id))];
+  const items = [...feed, ...older.filter((o) => !feed.some((f) => f.id === o.id))].filter((c) => !blocked.has(c.uid));
   const pick = (day: string, who: string[]) => setPicked({ day, readers: who });
 
   return (

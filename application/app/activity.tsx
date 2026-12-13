@@ -18,8 +18,10 @@ type Item =
 const at = (c: CheckIn) => c.createdAt?.toMillis() ?? Date.parse(`${c.day}T12:00:00`);
 
 export default function Activity() {
-  const { db, me, groups, friends, today, todayCheckIn, nudges, nameOf, incoming } = useReady();
-  const [items, setItems] = useState<Item[] | null>(null);
+  const { db, me, groups, friends, today, todayCheckIn, nudges, blocked, nameOf, incoming } = useReady();
+  const [loaded, setItems] = useState<Item[] | null>(null);
+  // People you blocked are left out as you block them, without reloading.
+  const items = loaded?.filter((item) => !blocked.has(item.checkIn.uid)) ?? null;
   const [refreshing, setRefreshing] = useState(false);
   const groupKey = groups.map((g) => g.id).join(',');
   const friendKey = friends.join(',');

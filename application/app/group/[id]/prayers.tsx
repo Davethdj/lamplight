@@ -1,5 +1,6 @@
 // A group's prayer requests. Anyone in the group adds one or marks that they're praying; the
-// person who asked marks it answered or archives it, and admins can delete any request.
+// person who asked marks it answered or archives it, and admins can delete any request. Anyone
+// can report someone else's request; requests from people you blocked are left out.
 import { useEffect, useState } from 'react';
 import { Alert, View } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
@@ -7,14 +8,16 @@ import { act } from '../../../src/act.ts';
 import { addPrayer, deletePrayer, setPrayerStatus, setPraying, watchPrayers } from '../../../src/backend/prayers.ts';
 import { LIMITS, type Prayer } from '../../../src/backend/types.ts';
 import { canManage } from '../../../src/domain/groups.ts';
+import { useSafety } from '../../../src/safety.tsx';
 import { useReady } from '../../../src/session.tsx';
 import { space } from '../../../src/theme.ts';
 import { Avatar, Button, Card, Chip, Field, Screen, SectionTitle, T, styles } from '../../../src/ui.tsx';
 
 export default function Prayers() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { db, me, groups, nameOf, photoOf, loadProfiles } = useReady();
+  const { db, me, groups, blocked, nameOf, photoOf, loadProfiles } = useReady();
   const group = groups.find((g) => g.id === id);
+  const safety = useSafety();
   const [items, setItems] = useState<Prayer[] | null>(null);
   const [text, setText] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
@@ -56,16 +59,24 @@ export default function Prayers() {
         { text: 'Archive', onPress: () => void act(() => setPrayerStatus(db, group.id, p.id, 'archived')) },
       );
     }
+    if (!mine) {
+      options.push({
+        text: 'Report',
+        onPress: () => safety.report({ kind: 'prayer', about: p.uid, path: `groups/${group.id}/prayers/${p.id}`, text: p.text }),
+      });
+    }
     if (mine || admin) {
       options.push({ text: 'Delete', style: 'destructive', onPress: () => void act(() => deletePrayer(db, group.id, p.id)) });
     }
-    if (options.length === 0) return;
     options.push({ text: 'Cancel', style: 'cancel' });
     Alert.alert('Prayer request', undefined, options);
   };
 
+  const shown = items?.filter((p) => !blocked.has(p.uid)) ?? null;
+
   return (
     <Screen padTop={false}>
+      {safety.sheet}
       <Field
         label="Ask the group to pray"
         value={text}
@@ -77,14 +88,14 @@ export default function Prayers() {
       <Button label="Share with the group" busy={busy === 'add'} disabled={!text.trim()} onPress={add} style={{ marginTop: space.md }} />
 
       <SectionTitle>Requests</SectionTitle>
-      {items === null ? (
+      {shown === null ? (
         <T color="textSecondary">Loading…</T>
-      ) : items.length === 0 ? (
+      ) : shown.length === 0 ? (
         <Card>
           <T color="textSecondary">Requests show here. Tap “Praying” to let someone know you are.</T>
         </Card>
       ) : (
-        items.map((p) => {
+        shown.map((p) => {
           const praying = Object.keys(p.praying).length;
           const mePraying = Boolean(p.praying[me]);
           return (

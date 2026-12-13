@@ -234,6 +234,39 @@ test('pinned groups are yours alone and hold at most three', async () => {
   await assertFails(setDoc(doc(dbFor(env, owner), 'users', member, 'settings', 'main'), { pinnedGroups: [] }));
 });
 
+test('your blocked list is yours alone, never holds you and has room for 500', async () => {
+  const mine = doc(dbFor(env, member), 'users', member, 'settings', 'main');
+  await assertSucceeds(setDoc(mine, { blocked: [outsider] }, { merge: true }));
+  await assertSucceeds(setDoc(mine, { pinnedGroups: [group.id], blocked: [outsider] }));
+  await assertSucceeds(setDoc(mine, { blocked: Array.from({ length: 500 }, (_, i) => `person${i}`) }));
+  await assertFails(setDoc(mine, { blocked: Array.from({ length: 501 }, (_, i) => `person${i}`) }));
+  await assertFails(setDoc(mine, { blocked: [outsider, member] }));
+  await assertFails(setDoc(mine, { blocked: outsider }));
+  await assertFails(getDoc(doc(dbFor(env, outsider), 'users', member, 'settings', 'main')));
+  await assertFails(setDoc(doc(dbFor(env, outsider), 'users', member, 'settings', 'main'), { blocked: [] }));
+  await assertSucceeds(setDoc(mine, { pinnedGroups: [], blocked: [] }));
+});
+
+test('reports: sent as yourself about someone else; the app never reads or changes them', async () => {
+  const db = dbFor(env, member);
+  const report = { reporter: member, kind: 'message', about: owner, path: `groups/${group.id}/messages/m1`, reason: 'offensive', text: 'Words', createdAt: serverTimestamp() };
+  const ref = doc(collection(db, 'reports'));
+  await assertSucceeds(setDoc(ref, report));
+  await assertFails(getDoc(ref));
+  await assertFails(getDocs(collection(db, 'reports')));
+  await assertFails(updateDoc(ref, { reason: 'spam' }));
+  await assertFails(deleteDoc(ref));
+  const fresh = () => doc(collection(db, 'reports'));
+  await assertFails(setDoc(fresh(), { ...report, reporter: outsider }));
+  await assertFails(setDoc(fresh(), { ...report, about: member }));
+  await assertFails(setDoc(fresh(), { ...report, reason: 'boring' }));
+  await assertFails(setDoc(fresh(), { ...report, kind: 'group' }));
+  await assertFails(setDoc(fresh(), { ...report, text: 'x'.repeat(1001) }));
+  await assertFails(setDoc(fresh(), { ...report, path: '' }));
+  await assertFails(setDoc(fresh(), { ...report, seen: true }));
+  await assertFails(setDoc(doc(collection(env.unauthenticatedContext().firestore(), 'reports')), report));
+});
+
 test('profile color and favorite verse: only your own, in range, short', async () => {
   const mine = doc(dbFor(env, member), 'users', member);
   await assertSucceeds(updateDoc(mine, { color: 4, verse: 'John 15:5' }));

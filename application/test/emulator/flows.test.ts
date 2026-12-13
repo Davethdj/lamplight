@@ -2,7 +2,7 @@
 // real security rules. Run with `npm run test:emulator`.
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { doc, getDoc, serverTimestamp, setDoc } from 'firebase/firestore';
+import { collection, doc, getDoc, getDocs, query, serverTimestamp, setDoc, where } from 'firebase/firestore';
 import { addDays } from '../../src/domain/dates.ts';
 import { groupStreak, weekInsights } from '../../src/domain/groups.ts';
 import { PLAN_PRESETS, planFromPreset } from '../../src/domain/plans.ts';
@@ -59,6 +59,8 @@ import { reactToMessage, sendMessage, watchMessages } from '../../src/backend/me
 import { addPrayer, setPrayerStatus, setPraying, watchPrayers } from '../../src/backend/prayers.ts';
 import { sendNudge, watchMyNudges } from '../../src/backend/nudges.ts';
 import { deleteMyData } from '../../src/backend/account.ts';
+import { sendReport } from '../../src/backend/reports.ts';
+import { blockPerson, unblockPerson, watchBlocked } from '../../src/backend/settings.ts';
 import type { CheckIn, Friendship, JoinRequest, Message, Nudge, Prayer } from '../../src/backend/types.ts';
 import { dbFor, seeded, startEnv } from './env.ts';
 import type { RulesTestEnvironment } from '@firebase/rules-unit-testing';
@@ -368,6 +370,36 @@ test('logging a quiet time adds photos to a day, up to three, and the group copy
   const old = addDays(today, 10);
   await setDoc(doc(dbFor(env, owner), 'users', owner, 'checkins', old), { uid: owner, day: old, passages: [], note: null, photo: 'Yw==', createdAt: serverTimestamp() });
   assert.deepEqual((await getMyCheckIn(dbFor(env, owner), owner, old))?.photos, ['Yw==']);
+});
+
+test('blocking ends a friendship and stays private; unblocking clears it; reports are sent as you', async () => {
+  // People of their own, so no other test's friendships count.
+  const [blocker, other] = ['blocker', 'blocked-person'];
+  await createProfile(dbFor(env, blocker), blocker, 'Bea', seeded(71));
+  await createProfile(dbFor(env, other), other, 'Otto', seeded(72));
+  await befriend(blocker, other);
+  const db = dbFor(env, blocker);
+  const blockedNow = () => once<string[]>((cb) => watchBlocked(db, blocker, cb));
+
+  await blockPerson(db, blocker, other, { blockedCount: 0, friendship: true });
+  assert.ok(!(await areFriends(db, blocker, other)));
+  assert.deepEqual(await blockedNow(), [other]);
+  await assert.rejects(blockPerson(db, blocker, blocker, { blockedCount: 1, friendship: false }), /yourself/);
+  await assert.rejects(blockPerson(db, blocker, 'someone', { blockedCount: 500, friendship: false }), /Unblock someone first/);
+
+  await unblockPerson(db, blocker, other);
+  assert.deepEqual(await blockedNow(), []);
+
+  await sendReport(db, blocker, { kind: 'profile', about: other, path: `users/${other}`, text: 'Otto' }, 'spam');
+  let sent: Record<string, unknown>[] = [];
+  await env.withSecurityRulesDisabled(async (context) => {
+    const snap = await getDocs(query(collection(context.firestore(), 'reports'), where('reporter', '==', blocker)));
+    sent = snap.docs.map((d) => d.data());
+  });
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].about, other);
+  assert.equal(sent[0].reason, 'spam');
+  assert.equal(sent[0].kind, 'profile');
 });
 
 test('logging counts toward lifetime reading and the longest streak, and keeps both', async () => {

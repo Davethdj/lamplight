@@ -10,6 +10,9 @@ export const TESTFLIGHT_URL = (process.env.EXPO_PUBLIC_TESTFLIGHT_URL ?? '').tri
 /** The privacy policy page, served from the same site. */
 export const PRIVACY_URL = LINK_HOST ? `https://${LINK_HOST}/privacy` : null;
 
+/** Where people write to the Wellspring team about a problem or a report, e.g. help@example.com. */
+export const SUPPORT_EMAIL = (process.env.EXPO_PUBLIC_SUPPORT_EMAIL ?? '').trim() || null;
+
 /** The text a member sends to invite someone to a group. */
 export function groupInviteMessage(groupName: string, code: string): string {
   const lines = [`Join ${groupName} on Wellspring and read the Bible with us.`, inviteLink('group', code, LINK_HOST), `Group code: ${code}`];

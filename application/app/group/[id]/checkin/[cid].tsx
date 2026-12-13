@@ -1,21 +1,26 @@
+// One quiet time shared with a group, with its comments. Someone else's can be reported, and its
+// poster blocked, from the header; long-press a comment to report or delete it. Quiet times and
+// comments from people you blocked are left out.
 import { useEffect, useRef, useState } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, View, type TextInputInstance } from 'react-native';
-import { useLocalSearchParams } from 'expo-router';
+import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, View, type TextInputInstance } from 'react-native';
+import { Stack, useLocalSearchParams } from 'expo-router';
 import { doc, onSnapshot } from 'firebase/firestore';
 import { act, confirm } from '../../../../src/act.ts';
 import { addComment, deleteComment, toCheckIn, watchComments } from '../../../../src/backend/checkins.ts';
 import { AppError, LIMITS, type CheckIn, type Comment } from '../../../../src/backend/types.ts';
 import { CheckInCard } from '../../../../src/components.tsx';
 import { canManage } from '../../../../src/domain/groups.ts';
+import { firstName, useSafety } from '../../../../src/safety.tsx';
 import { useReady } from '../../../../src/session.tsx';
 import { margin, palette, space } from '../../../../src/theme.ts';
-import { Avatar, Button, Loading, T, styles } from '../../../../src/ui.tsx';
+import { Avatar, Button, IconButton, Loading, T, styles } from '../../../../src/ui.tsx';
 import { Composer } from '../../../../src/Composer.tsx';
 
 export default function CheckInDetail() {
   const { id, cid } = useLocalSearchParams<{ id: string; cid: string }>();
-  const { db, me, today, groups, nameOf, photoOf, loadProfiles } = useReady();
+  const { db, me, today, groups, blocked, nameOf, photoOf, loadProfiles } = useReady();
   const group = groups.find((g) => g.id === id);
+  const safety = useSafety();
   const [checkIn, setCheckIn] = useState<CheckIn | null | undefined>(undefined);
   const [comments, setComments] = useState<Comment[]>([]);
   const [replyTo, setReplyTo] = useState<string>();
@@ -49,13 +54,34 @@ export default function CheckInDetail() {
       </View>
     );
   }
+  if (blocked.has(checkIn.uid)) {
+    return (
+      <View style={{ flex: 1, padding: margin, gap: space.md, backgroundColor: palette.background }}>
+        <T color="textSecondary">You blocked {nameOf(checkIn.uid)}, so their quiet times are hidden.</T>
+        <Button label={`Unblock ${firstName(nameOf(checkIn.uid))}`} kind="secondary" onPress={() => void safety.unblock(checkIn.uid)} />
+      </View>
+    );
+  }
 
   // The rules let the writer, the check-in's owner or an admin delete a comment.
   const admin = group ? canManage({ me, ownerId: group.ownerId, role: group.myRole }) : false;
   const canDelete = (c: Comment) => c.uid === me || checkIn.uid === me || admin;
 
+  const reportComment = (c: Comment) =>
+    safety.report({ kind: 'comment', about: c.uid, path: `groups/${id}/checkins/${cid}/comments/${c.id}`, text: c.text });
+  const removeComment = (c: Comment) =>
+    confirm('Delete comment?', 'It disappears for everyone in the group.', 'Delete', () => act(() => deleteComment(db, id, cid, c.id)));
+  const commentMenu = (c: Comment) => {
+    const options: { text: string; style?: 'destructive' | 'cancel'; onPress?: () => void }[] = [];
+    if (c.uid !== me) options.push({ text: 'Report', onPress: () => reportComment(c) });
+    if (canDelete(c)) options.push({ text: 'Delete', style: 'destructive', onPress: () => removeComment(c) });
+    if (options.length === 0) return;
+    options.push({ text: 'Cancel', style: 'cancel' });
+    Alert.alert('Comment', undefined, options);
+  };
+
   const threads = new Map<string, Comment[]>();
-  for (const comment of comments) {
+  for (const comment of comments.filter((entry) => !blocked.has(entry.uid))) {
     const key = comment.replyTo ?? comment.id;
     const thread = threads.get(key) ?? [];
     thread.push(comment);
@@ -65,11 +91,9 @@ export default function CheckInDetail() {
   const renderComment = (c: Comment) => (
     <Pressable
       key={c.id}
-      onLongPress={() =>
-        canDelete(c) && confirm('Delete comment?', 'It disappears for everyone in the group.', 'Delete', () => act(() => deleteComment(db, id, cid, c.id)))
-      }
-      accessibilityActions={canDelete(c) ? [{ name: 'delete', label: 'Delete' }] : undefined}
-      onAccessibilityAction={() => confirm('Delete comment?', 'It disappears for everyone in the group.', 'Delete', () => act(() => deleteComment(db, id, cid, c.id)))}
+      onLongPress={() => commentMenu(c)}
+      accessibilityActions={[...(c.uid !== me ? [{ name: 'report', label: 'Report' }] : []), ...(canDelete(c) ? [{ name: 'delete', label: 'Delete' }] : [])]}
+      onAccessibilityAction={(e) => (e.nativeEvent.actionName === 'report' ? reportComment(c) : removeComment(c))}
       style={[styles.row, { alignItems: 'flex-start', gap: space.sm, marginLeft: c.replyTo ? space.lg : 0 }]}
     >
       <Avatar uid={c.uid} name={nameOf(c.uid)} size={30} photo={photoOf(c.uid)} />
@@ -95,6 +119,20 @@ export default function CheckInDetail() {
 
   return (
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: palette.background }} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={100}>
+      {checkIn.uid !== me ? (
+        <Stack.Screen
+          options={{
+            headerRight: () => (
+              <IconButton
+                icon="ellipsis"
+                label="Report or block"
+                onPress={() => safety.menu({ kind: 'checkin', about: checkIn.uid, path: `groups/${id}/checkins/${cid}`, text: checkIn.note })}
+              />
+            ),
+          }}
+        />
+      ) : null}
+      {safety.sheet}
       <ScrollView contentContainerStyle={{ padding: margin, paddingTop: 0 }} contentInsetAdjustmentBehavior="automatic" keyboardShouldPersistTaps="handled">
         <CheckInCard db={db} checkIn={checkIn} groupId={id} me={me} today={today} nameOf={nameOf} photoOf={photoOf} showComments={false} />
         <View style={{ marginTop: space.lg, gap: space.md }}>
@@ -102,7 +140,13 @@ export default function CheckInDetail() {
             const root = entries.find((entry) => entry.id === idOfThread);
             return (
               <View key={idOfThread} style={{ gap: space.sm }}>
-                {root ? renderComment(root) : <T variant="caption" color="textSecondary">Original comment deleted</T>}
+                {root ? (
+                  renderComment(root)
+                ) : (
+                  <T variant="caption" color="textSecondary">
+                    {comments.some((entry) => entry.id === idOfThread) ? 'Comment from someone you blocked' : 'Original comment deleted'}
+                  </T>
+                )}
                 {entries.filter((entry) => entry.replyTo).map(renderComment)}
               </View>
             );
