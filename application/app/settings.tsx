@@ -8,7 +8,7 @@ import { router } from 'expo-router';
 import { act, confirm } from '../src/act.ts';
 import { deleteAccount, signOut } from '../src/auth.ts';
 import { DEFAULT_REMINDER, formatTime, parseTime, timeFromDate, type ReminderPrefs } from '../src/domain/reminders.ts';
-import { PRIVACY_URL, SUPPORT_EMAIL } from '../src/links.ts';
+import { SUPPORT_EMAIL } from '../src/links.ts';
 import { loadReminderPrefs, requestPermission, saveReminderPrefs, scheduleReminders } from '../src/notifications.ts';
 import { savePrefs, usePrefs } from '../src/prefs.ts';
 import { SCRIPTURE_EDITIONS, type ScriptureEdition } from '../src/scripture.ts';
@@ -21,7 +21,6 @@ export default function Settings() {
   const [prefs, setPrefs] = useState<ReminderPrefs | null>(null);
   const [busy, setBusy] = useState(false);
   const appPrefs = usePrefs();
-  const privacy = PRIVACY_URL;
   const support = SUPPORT_EMAIL;
 
   useEffect(() => {
@@ -145,6 +144,11 @@ export default function Settings() {
           trailing={<Icon name="chevron.right" size={14} color="iconInactive" />}
         />
         <Divider />
+        <Row title="Sign out" onPress={() => act(signOut)} />
+      </Card>
+
+      <SectionTitle>Help and policies</SectionTitle>
+      <Card style={{ paddingVertical: space.sm }}>
         {support ? (
           <>
             <Row
@@ -156,13 +160,9 @@ export default function Settings() {
             <Divider />
           </>
         ) : null}
-        {privacy ? (
-          <>
-            <Row title="Privacy" onPress={() => void Linking.openURL(privacy)} trailing={<Icon name="arrow.up.right" size={16} color="iconInactive" />} />
-            <Divider />
-          </>
-        ) : null}
-        <Row title="Sign out" onPress={() => act(signOut)} />
+        <Row title="Terms of Use" onPress={() => router.push('/legal/terms')} trailing={<Icon name="chevron.right" size={14} color="iconInactive" />} />
+        <Divider />
+        <Row title="Privacy Policy" onPress={() => router.push('/legal/privacy')} trailing={<Icon name="chevron.right" size={14} color="iconInactive" />} />
       </Card>
       <Button
         label="Delete account"

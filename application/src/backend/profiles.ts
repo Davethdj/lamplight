@@ -15,7 +15,7 @@ import { generateCode, isValidCode, normalizeCode } from '../domain/codes.ts';
 import { isValidUsername, normalizeUsername, usernameProblem } from '../domain/usernames.ts';
 import { EMPTY_STREAK } from '../domain/streaks.ts';
 import { syncMyName } from './groups.ts';
-import { AppError, LIMITS, type Profile } from './types.ts';
+import { AppError, LIMITS, refuseBlockedLanguage, type Profile } from './types.ts';
 
 export function cleanName(input: string): string {
   return input.replace(/\s+/g, ' ').trim().slice(0, LIMITS.name);
@@ -52,6 +52,7 @@ export async function createProfile(db: Firestore, uid: string, rawName: string,
   const username = rawUsername === undefined ? null : normalizeUsername(rawUsername);
   const problem = username === null ? null : usernameProblem(username);
   if (problem) throw new AppError(problem, 'invalid');
+  refuseBlockedLanguage(name, username);
   for (let attempt = 0; attempt < 6; attempt += 1) {
     const code = generateCode(random);
     const made = await runTransaction(db, async (tx) => {
@@ -83,6 +84,7 @@ export async function createProfile(db: Firestore, uid: string, rawName: string,
 export async function renameProfile(db: Firestore, uid: string, rawName: string, groupIds: readonly string[] = []): Promise<void> {
   const name = cleanName(rawName);
   if (!name) throw new AppError('Your name can’t be empty.');
+  refuseBlockedLanguage(name);
   await updateDoc(doc(db, 'users', uid), { name });
   await syncMyName(db, uid, name, groupIds);
 }
@@ -91,6 +93,7 @@ export async function renameProfile(db: Firestore, uid: string, rawName: string,
 /** Sets your profile color (an index into the profile colors) and favorite verse; null clears either. */
 export async function setProfileDetails(db: Firestore, uid: string, details: { color: number | null; verse: string | null }): Promise<void> {
   const verse = details.verse?.trim().replace(/\s+/g, ' ').slice(0, LIMITS.verse) || null;
+  refuseBlockedLanguage(verse);
   const color = details.color !== null && Number.isInteger(details.color) && details.color >= 0 && details.color < LIMITS.profileColors ? details.color : null;
   await updateDoc(doc(db, 'users', uid), { color, verse });
 }
@@ -108,6 +111,7 @@ export async function setUsername(db: Firestore, uid: string, raw: string): Prom
   const name = normalizeUsername(raw);
   const problem = usernameProblem(name);
   if (problem) throw new AppError(problem, 'invalid');
+  refuseBlockedLanguage(name);
   await runTransaction(db, async (tx) => {
     const userRef = doc(db, 'users', uid);
     const claimRef = doc(db, 'usernames', name);

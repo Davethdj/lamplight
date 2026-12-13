@@ -15,7 +15,7 @@ import {
   type Firestore,
   type Unsubscribe,
 } from 'firebase/firestore';
-import { AppError, LIMITS, type Message } from './types.ts';
+import { AppError, LIMITS, refuseBlockedLanguage, type Message } from './types.ts';
 
 /**
  * How many of the newest messages the chat watches at first, and how many more each "earlier"
@@ -47,6 +47,7 @@ export async function sendMessage(
   const text = raw.trim().slice(0, LIMITS.message);
   if (!text && !photo) return;
   if (photo && photo.length > LIMITS.photo) throw new AppError('That photo is too large. Try another.');
+  refuseBlockedLanguage(text);
   // Exactly the fields the rules accept: no extra keys, reactions start empty.
   await addDoc(collection(db, 'groups', groupId, 'messages'), {
     uid: me,

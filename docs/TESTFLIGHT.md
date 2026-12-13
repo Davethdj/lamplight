@@ -16,8 +16,10 @@ testers happen on Nathan's Mac and under his Apple Developer account.
 - The push entitlement is removed (`plugins/withoutPushEntitlement.js`): daily reminders
   are local notifications.
 - `ITSAppUsesNonExemptEncryption` is false, so uploads skip the export-compliance question.
-- A privacy manifest lists the data the app keeps (name, user id, photos, check-in notes)
-  for app functionality, with no tracking.
+- A privacy manifest lists the data the app keeps (name, user id, photos, chat messages,
+  quiet-time notes and other posts) for app functionality, with no tracking.
+- Version 1.0.0. `docs/APPSTORE.md` covers the App Store listing, the review notes and what
+  App Review checks for.
 - `application/signing/ExportOptions-AppStoreConnect.plist` exports an `.ipa` locally.
   Nothing in this repo uploads.
 

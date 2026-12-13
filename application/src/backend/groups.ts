@@ -30,7 +30,7 @@ import type { DayKey } from '../domain/dates.ts';
 import { cleanDescription, cleanGroupName, type Role } from '../domain/groups.ts';
 import type { Passage } from '../domain/passages.ts';
 import { cleanPlan, type Plan } from '../domain/plans.ts';
-import { AppError, LIMITS, isPermissionError, type Group, type JoinMode, type JoinRequest, type Member } from './types.ts';
+import { AppError, LIMITS, isPermissionError, refuseBlockedLanguage, type Group, type JoinMode, type JoinRequest, type Member } from './types.ts';
 
 export const MAX_WEEKLY_STAKE_LENGTH = 120;
 
@@ -55,6 +55,7 @@ export async function saveReadingGoal(db: Firestore, groupId: string, weekStart:
   if (!Number.isInteger(goal.days) || goal.days < 1 || goal.days > 7) {
     throw new AppError('Choose a goal between 1 and 7 days.');
   }
+  refuseBlockedLanguage(goal.stake);
   await setDoc(doc(db, 'groups', groupId, 'readingWeeks', weekStart), {
     days: goal.days,
     stake: goal.stake.trim().slice(0, MAX_WEEKLY_STAKE_LENGTH),
@@ -111,6 +112,7 @@ export async function createGroup(
   const name = cleanGroupName(input.name);
   if (!name) throw new AppError('Give the group a name.');
   const description = cleanDescription(input.description ?? '');
+  refuseBlockedLanguage(name, description);
   const joinMode: JoinMode = input.joinMode ?? 'open';
   const ref = doc(collection(db, 'groups'));
   for (let attempt = 0; attempt < 6; attempt += 1) {
@@ -297,6 +299,7 @@ export async function updateGroup(
     next.plan = plan;
   }
   if (Object.keys(next).length === 0) return;
+  refuseBlockedLanguage(next.name as string | undefined, next.description as string | undefined);
   const batch = writeBatch(db);
   batch.update(doc(db, 'groups', group.id), next);
   if (next.name !== undefined || next.joinMode !== undefined) {

@@ -4,6 +4,7 @@ import type { Role } from '../domain/groups.ts';
 import type { Passage } from '../domain/passages.ts';
 import type { Plan } from '../domain/plans.ts';
 import type { Streak } from '../domain/streaks.ts';
+import { hasBlockedLanguage } from '../domain/moderation.ts';
 
 export type Profile = {
   uid: string;
@@ -149,6 +150,13 @@ export class AppError extends Error {
   constructor(message: string, code = 'app') {
     super(message);
     this.code = code;
+  }
+}
+
+/** Refuses text with language Wellspring won't post (see domain/moderation.ts). */
+export function refuseBlockedLanguage(...texts: (string | null | undefined)[]): void {
+  if (texts.some((text) => hasBlockedLanguage(text))) {
+    throw new AppError('That has language Wellspring doesn’t allow. Change it and try again.', 'language');
   }
 }
 

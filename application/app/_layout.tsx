@@ -87,6 +87,7 @@ function RootStack() {
           <Stack.Screen name="friends" options={{ title: 'Friends' }} />
         </Stack.Protected>
         <Stack.Screen name="scripture" options={{ title: 'Bible' }} />
+        <Stack.Screen name="legal/[doc]" options={{ title: '' }} />
       </Stack>
     </>
   );

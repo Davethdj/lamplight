@@ -8,8 +8,8 @@ needs fits Firebase's free Spark plan; no billing account is required.
 
 - Groups and friends sync live on every phone through Firestore listeners.
 - The data rules (`application/firebase/firestore.rules`) are tested against the real
-  Firestore emulator in CI: a full 12-person group, the 13th person being refused, outsiders
-  being refused, and forged writes being refused (`application/test/emulator/`).
+  Firestore emulator in CI: a 45-person group, outsiders being refused, and forged writes
+  being refused (`application/test/emulator/`).
 - The app talks to Firebase with the JavaScript SDK, so there is no native Firebase code to
   maintain.
 
@@ -36,18 +36,35 @@ Signing in to Firebase and accepting its terms are yours to do.
    ```
 
 5. **Project settings (gear) > General > Your apps > Add app > Web (`</>`).** Name it
-   `Wellspring`; hosting stays off. Firebase shows a `firebaseConfig` block. Copy
-   `application/.env.example` to `application/.env` and fill in the six values from it.
-   (The iPhone app uses the JavaScript SDK, which reads the web app's settings.) Add
-   `EXPO_PUBLIC_SUPPORT_EMAIL` too, so Settings shows Contact us; App Review looks for a way to
-   reach you from the app.
+   `Wellspring`; leave its hosting box unticked (step 6 sets up Hosting). Firebase shows a
+   `firebaseConfig` block. Copy `application/.env.example` to `application/.env` and fill in
+   the six values from it. (The iPhone app uses the JavaScript SDK, which reads the web app's
+   settings.) Add `EXPO_PUBLIC_SUPPORT_EMAIL` too: Settings shows it as Contact us, and the
+   website and policies list it. App Review looks for a way to reach you.
+6. **The website.** Firebase Hosting serves it free on the Spark plan:
+   - `/`: the support page (contact, how to report, block and delete an account)
+   - `/terms` and `/privacy`: the Terms of Use and Privacy Policy, the same text the app shows
+     (`application/src/legal.ts`)
+   - `/join/CODE` and `/friend/CODE`: where invite links land when the app isn't installed
+
+   From `application/`:
+
+   ```sh
+   npm run site                                          # builds build/site, to look at first
+   npx firebase deploy --only hosting --project <your-project-id>
+   ```
+
+   Deploying builds the site again first. It's at `https://<your-project-id>.web.app`. Put
+   `EXPO_PUBLIC_LINK_HOST=<your-project-id>.web.app` in `application/.env` so invite links use
+   it, and `EXPO_PUBLIC_APP_STORE_URL` once the app has its App Store link, then deploy again.
 
 `application/.env` is ignored by git. The values in it identify the project; the data rules
 decide who can read and write.
 
 ## Free plan headroom
 
-The Spark plan allows 50,000 document reads and 20,000 writes a day and 1 GiB of storage.
+The Spark plan allows 50,000 document reads and 20,000 writes a day and 1 GiB of storage, and
+for Hosting 10 GB of files and 360 MB of downloads a day; the website is under 1 MB.
 A check-in costs a few writes per group it is shared with, and opening a group reads at most
 two weeks of its check-ins (12 people x 14 days). Photos are stored as small JPEGs inside the
 check-in, because Firebase Storage needs the paid Blaze plan: up to three per check-in, each at
@@ -101,11 +118,19 @@ requests and nudges on your phone. They aren't told, and they can still see what
 groups you share.
 
 Reports are only readable in the Firebase console: **Firestore Database > Data > reports**.
-Each one has `path`, the document reported. To act on it, delete that document in the console,
-remove the person from the group (an admin can, from Members), or delete their account in
-**Authentication > Users**. App Review expects reports to be looked at promptly, so check the
-collection often once the app is public. The words of a reported post are kept in `text`, so a
-report still makes sense after the post is gone.
+The Terms of Use promise a review within 24 hours, so check the collection every day once the
+app is public. Each report has `path`, the document reported, and `text`, the words of the
+post, so a report still makes sense after the post is gone. To act on one:
+
+- Delete the document at `path` when it breaks the Terms.
+- Stop the person posting again: **Authentication > Users**, find their uid (the report's
+  `about`), then **⋮ > Disable account**. Disabling keeps their data for review; deleting the
+  sign-in alone would leave their posts behind. Delete their posts as you would a reported one.
+
+Posts with strong profanity or slurs are refused before they're saved
+(`application/src/domain/moderation.ts`). The list leaves out words the Bible uses. The check
+runs in the app, so it doesn't stop someone writing to Firestore with their own code; reports
+cover that.
 
 When an owner deletes a group, the group and its code are removed, and its check-ins,
 comments and messages can no longer be read by anyone, because the rules only let members

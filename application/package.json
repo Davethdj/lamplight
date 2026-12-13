@@ -1,6 +1,6 @@
 {
   "name": "lamplight",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "main": "expo-router/entry",
   "private": true,
   "scripts": {
@@ -10,7 +10,8 @@
     "test:emulator": "firebase emulators:exec --only firestore --project demo-lamplight \"node --test test/emulator/*.test.ts\"",
     "typecheck": "tsc --noEmit",
     "lint": "eslint src app test plugins targets",
-    "check": "npm run typecheck && npm run lint && npm test"
+    "check": "npm run typecheck && npm run lint && npm test",
+    "site": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/build-site.ts"
   },
   "dependencies": {
     "@bacons/apple-targets": "^5.0.0",

@@ -32,7 +32,7 @@ import { groupCheckInId } from '../domain/groups.ts';
 import type { Passage } from '../domain/passages.ts';
 import { streakFromDays, type Streak } from '../domain/streaks.ts';
 import { addToMyStats } from './settings.ts';
-import { AppError, LIMITS, type CheckIn, type CheckInInput, type Comment, type Group } from './types.ts';
+import { AppError, LIMITS, refuseBlockedLanguage, type CheckIn, type CheckInInput, type Comment, type Group } from './types.ts';
 
 function readPassages(data: Record<string, unknown>): Passage[] {
   if (Array.isArray(data.passages)) return data.passages as Passage[];
@@ -68,6 +68,7 @@ export function cleanCheckIn(input: CheckInInput): CheckInInput {
   if (input.photos.some((p) => p.length > LIMITS.photo)) throw new AppError('That photo is too large. Try another.');
   const passages = input.passages.slice(0, LIMITS.passages);
   if (passages.length === 0 && !note && input.photos.length === 0) throw new AppError('Add a photo, a passage or a note to check in.');
+  refuseBlockedLanguage(note);
   return { day: input.day, passages, note, photos: input.photos };
 }
 
@@ -327,6 +328,7 @@ export async function react(db: Firestore, me: string, groupId: string, checkInI
 export async function addComment(db: Firestore, me: string, groupId: string, checkInId: string, raw: string, replyTo?: string) {
   const text = raw.trim().slice(0, LIMITS.comment);
   if (!text) return;
+  refuseBlockedLanguage(text);
   const parent = doc(db, 'groups', groupId, 'checkins', checkInId);
   const batch = writeBatch(db);
   batch.set(doc(collection(parent, 'comments')), {

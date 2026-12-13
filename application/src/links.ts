@@ -7,9 +7,6 @@ export const LINK_HOST = (process.env.EXPO_PUBLIC_LINK_HOST ?? '').trim() || nul
 /** The TestFlight public link testers install from, e.g. https://testflight.apple.com/join/AbCdEf12. */
 export const TESTFLIGHT_URL = (process.env.EXPO_PUBLIC_TESTFLIGHT_URL ?? '').trim() || null;
 
-/** The privacy policy page, served from the same site. */
-export const PRIVACY_URL = LINK_HOST ? `https://${LINK_HOST}/privacy` : null;
-
 /** Where people write to the Wellspring team about a problem or a report, e.g. help@example.com. */
 export const SUPPORT_EMAIL = (process.env.EXPO_PUBLIC_SUPPORT_EMAIL ?? '').trim() || null;
 

@@ -47,7 +47,15 @@ export default function SignIn() {
         ) : null}
         <Button label="Read the Bible offline" kind="quiet" onPress={() => router.push('/scripture')} />
         <T variant="caption" color="textSecondary" align="center" style={{ marginTop: space.md }}>
-          Your name and reading show only to your friends and groups.
+          Your reading shows only to your friends and groups. By continuing, you agree to the{' '}
+          <T variant="captionStrong" color="accent" accessibilityRole="link" onPress={() => router.push('/legal/terms')}>
+            Terms of Use
+          </T>
+          , which allow no objectionable content or abuse, and the{' '}
+          <T variant="captionStrong" color="accent" accessibilityRole="link" onPress={() => router.push('/legal/privacy')}>
+            Privacy Policy
+          </T>
+          .
         </T>
       </View>
     </Screen>

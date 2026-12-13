@@ -17,7 +17,7 @@ import {
   type Firestore,
   type Unsubscribe,
 } from 'firebase/firestore';
-import { AppError, LIMITS, type Prayer, type PrayerStatus } from './types.ts';
+import { AppError, LIMITS, refuseBlockedLanguage, type Prayer, type PrayerStatus } from './types.ts';
 
 export function toPrayer(id: string, data: Record<string, unknown>): Prayer {
   const status = (['open', 'answered', 'archived'] as const).find((s) => s === data.status) ?? 'open';
@@ -35,6 +35,7 @@ export function toPrayer(id: string, data: Record<string, unknown>): Prayer {
 export async function addPrayer(db: Firestore, me: string, groupId: string, raw: string): Promise<void> {
   const text = raw.trim().slice(0, LIMITS.prayer);
   if (!text) throw new AppError('Write what you’d like prayer for.');
+  refuseBlockedLanguage(text);
   await addDoc(collection(db, 'groups', groupId, 'prayers'), {
     uid: me,
     text,

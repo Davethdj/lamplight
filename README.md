@@ -32,10 +32,14 @@ what they read and what stood out to them, and their groups see it right away.
 - **Activity**: recent check-ins from your groups and friends.
 - **Reporting and blocking**: report someone else's message, prayer request, quiet time,
   comment or profile, and block a person from their profile or anything they posted. Blocked
-  people's posts and requests are hidden, and they aren't told.
+  people's posts and requests are hidden, and they aren't told. Posts with strong profanity or
+  slurs are refused, and the Terms of Use, agreed to at sign-in, don't allow objectionable
+  content or abuse.
 - **Settings**: a daily reminder at a time you pick (skipped on days you've already logged), a
   Sunday recap of your week, the selfie toggle, the Bible translation, and your account,
-  with the people you blocked and a way to contact us.
+  with the people you blocked; then Contact us, the Terms of Use and the Privacy Policy.
+- **A website** on Firebase Hosting with a support page, the Terms and Privacy Policy, and the
+  page invite links open when the app isn't installed.
 - **Widgets** for the Home Screen and Lock Screen with your streak and your groups' progress.
 
 ## Layout
@@ -48,13 +52,16 @@ application/            Expo app (React Native, expo-router)
                         shared components (cards, buttons, avatars, day circles, sheets)
   src/tree/             the growth tree's stages
   src/safety.tsx        the report sheet and block actions every screen with others' posts uses
+  src/legal.ts          the Terms of Use and Privacy Policy, shown in the app and on the website
   src/domain/           dates, streaks, codes, group rules, passages, reminders (pure, tested)
   src/backend/          Firestore reads and writes
   firebase/             data rules
+  scripts/build-site.ts the website (npm run site), deployed with Firebase Hosting
   targets/widget/       SwiftUI widget
   test/                 unit tests; test/emulator runs against the Firestore emulator
-docs/BACKEND.md         Firebase setup
+docs/BACKEND.md         Firebase setup, the website, and acting on reports
 docs/TESTFLIGHT.md      building and uploading
+docs/APPSTORE.md        App Store submission: what App Review looks for, listing, review notes
 ```
 
 ## Checks
@@ -63,7 +70,7 @@ docs/TESTFLIGHT.md      building and uploading
 cd application
 npm ci
 npm run check           # types, lint, unit tests
-npm run test:emulator   # data rules and 12-person flows; needs Java 21
+npm run test:emulator   # data rules and 45-person flows; needs Java 21
 ```
 
 CI runs all of these, bundles the iOS app, and compiles the native app and widget on macOS
