@@ -54,7 +54,7 @@ function AddMemberTile({ groupId }: { groupId: string }) {
 
 export default function GroupScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { db, me, groups, today, blocked, nameOf, photoOf, myCheckIns, rememberNames, refreshCounts } = useReady();
+  const { db, me, groups, today, blocked, nameOf, photoOf, myCheckIns, loadProfiles, rememberNames, refreshCounts } = useReady();
   const { days, readers, count } = useGroupToday(id ?? '');
   const group = groups.find((g) => g.id === id);
   const [feed, setFeed] = useState<CheckIn[]>([]);
@@ -81,6 +81,12 @@ export default function GroupScreen() {
     if (!id || !admin) return;
     return watchRequests(db, id, setRequests, () => setRequests([]));
   }, [db, id, admin]);
+
+  // Profile colors and photos for the members and posters shown here.
+  const faces = [...new Set([...preview.map((m) => m.uid), ...feed.map((c) => c.uid), ...older.map((c) => c.uid)])].sort().join(',');
+  useEffect(() => {
+    if (faces) loadProfiles(faces.split(','));
+  }, [faces, loadProfiles]);
 
   useFocusEffect(
     useCallback(() => {

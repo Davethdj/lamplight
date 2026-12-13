@@ -62,7 +62,9 @@ function HistoryList({ groupId }: { groupId?: string }) {
     <FlatList
       data={items.filter((item) => !blocked.has(item.uid))}
       keyExtractor={(item) => item.id}
-      contentContainerStyle={{ paddingHorizontal: space.lg, paddingBottom: space.xl }}
+      contentContainerStyle={{ paddingHorizontal: space.lg, paddingTop: space.md, paddingBottom: space.xl }}
+      // Starts below the see-through header, as Screen does.
+      contentInsetAdjustmentBehavior="automatic"
       onRefresh={loaded ? () => void load(null) : undefined}
       refreshing={refreshing}
       ListEmptyComponent={error ? undefined : <T color="textSecondary">{loaded ? 'No quiet times yet.' : 'Loading history…'}</T>}

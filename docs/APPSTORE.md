@@ -16,14 +16,14 @@ upload. The listing text below is a draft to edit.
 | Account deletion in the app (5.1.1) | Settings > Delete account, which also revokes the Apple sign-in |
 | Privacy policy in the app and on the web (5.1.1) | Settings > Help and policies > Privacy Policy, and `/privacy` on the website |
 | Sign in with Apple (4.8) | The only sign-in |
-| A privacy manifest and purpose strings (5.1.1) | `application/app.json`: name, user id, photos, messages and other posts, for app functionality only; camera and photo prompts say what they're for |
+| A privacy manifest and purpose strings (5.1.1) | `application/app.json`: name, user id, photos, messages and other posts, for app functionality only; camera and photo prompts say what they're for. The widget has its own manifest in `application/targets/widget/PrivacyInfo.xcprivacy` |
 | Export compliance | `ITSAppUsesNonExemptEncryption` is false |
 
 ## Before the first submission
 
 1. In `application/.env`, set `EXPO_PUBLIC_SUPPORT_EMAIL` (an inbox someone reads daily) and,
    after step 2, `EXPO_PUBLIC_LINK_HOST`.
-2. Deploy the website and the data rules (`docs/BACKEND.md`, steps 4 and 6):
+2. Deploy the website and the data rules and indexes (`docs/BACKEND.md`, steps 4 and 6):
 
    ```sh
    cd application
@@ -35,8 +35,9 @@ upload. The listing text below is a draft to edit.
    `--write` first to see what it would change).
 4. Make a demo group for the reviewer, so there's something to report and block: create it
    on one account, join it from a second (a second Apple ID on another device or the Simulator),
-   and post a quiet time, a chat message and a prayer request from the second account. Note the
-   group code for the review notes.
+   and post a quiet time, a chat message and a prayer request from the second account. Leave
+   Joining on "Anyone with the code", so the reviewer gets in without waiting for an admin.
+   Note the group code for the review notes.
 5. Build, archive and upload version 1.0.0 as in `docs/TESTFLIGHT.md`, and try it from
    TestFlight on a clean iPhone.
 6. Once the app record exists, its App Store link is
@@ -90,7 +91,10 @@ upload. The listing text below is a draft to edit.
   > No ads, no tracking.
 
 - Screenshots: the 6.9-inch size (1320 × 2868) is required; App Store Connect scales it for
-  smaller iPhones. The iPhone 17 Pro Max or 18 Pro Max Simulator takes them at that size.
+  smaller iPhones. `docs/app-store-screenshots/` has seven at that size, in upload order:
+  the main page, a group, a quiet time, a profile, chat, prayer requests and the Bible. They
+  come from the iPhone 18 Pro Max Simulator with demo people and photos drawn for them, so no
+  real person or photo appears.
 - App Review notes:
 
   > Wellspring is for reading the Bible each day with friends and groups. Sign in with Apple

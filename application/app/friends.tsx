@@ -3,8 +3,8 @@ import { Pressable, Share, View } from 'react-native';
 import { router } from 'expo-router';
 import { act, confirm } from '../src/act.ts';
 import { acceptFriend, removeFriend } from '../src/backend/friends.ts';
-import { inviteLink } from '../src/domain/codes.ts';
 import { FriendsList, PersonRow } from '../src/Friends.tsx';
+import { friendInviteMessage } from '../src/links.ts';
 import { useReady } from '../src/session.tsx';
 import { space } from '../src/theme.ts';
 import { Button, Card, Empty, Icon, Screen, SectionTitle, T, styles } from '../src/ui.tsx';
@@ -16,9 +16,7 @@ export default function Friends() {
 
   const shareCode = () => {
     if (!profile) return;
-    Share.share({
-      message: `Add me on Wellspring so we can read the Bible together. My friend code is ${profile.friendCode}: ${inviteLink('friend', profile.friendCode)}`,
-    }).catch(() => undefined);
+    Share.share({ message: friendInviteMessage(profile.friendCode) }).catch(() => undefined);
   };
 
   return (

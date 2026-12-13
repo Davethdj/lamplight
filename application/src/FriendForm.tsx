@@ -2,8 +2,9 @@ import { useState } from 'react';
 import { Share, View } from 'react-native';
 import { act } from './act.ts';
 import { requestFriendByCodeOrUsername, type FriendRequestResult } from './backend/friends.ts';
-import { inviteLink, isValidCode, normalizeCode, parseInvite } from './domain/codes.ts';
+import { isValidCode, normalizeCode, parseInvite } from './domain/codes.ts';
 import { isValidUsername, normalizeUsername } from './domain/usernames.ts';
+import { friendInviteMessage } from './links.ts';
 import { useReady } from './session.tsx';
 import { fonts, space, typography } from './theme.ts';
 import { Button, Card, Field, Screen, SectionTitle, T } from './ui.tsx';
@@ -33,9 +34,8 @@ export function FriendForm({ initialCode = '' }: { initialCode?: string }) {
 
   const share = () =>
     profile &&
-    Share.share({
-      message: `Add me on Wellspring so we can read the Bible together. My friend code is ${profile.friendCode}: ${inviteLink('friend', profile.friendCode)}`,
-    }).catch(() => undefined);
+    // The same message as the profile's Share: the website link once there is one, and the code.
+    Share.share({ message: friendInviteMessage(profile.friendCode) }).catch(() => undefined);
 
   return (
     <Screen padTop={false}>

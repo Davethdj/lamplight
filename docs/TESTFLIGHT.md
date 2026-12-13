@@ -17,7 +17,10 @@ testers happen on Nathan's Mac and under his Apple Developer account.
   are local notifications.
 - `ITSAppUsesNonExemptEncryption` is false, so uploads skip the export-compliance question.
 - A privacy manifest lists the data the app keeps (name, user id, photos, chat messages,
-  quiet-time notes and other posts) for app functionality, with no tracking.
+  quiet-time notes and other posts) for app functionality, with no tracking. The widget has
+  its own (`targets/widget/PrivacyInfo.xcprivacy`) for the shared settings it reads.
+- The only permission prompts are the camera and the photo library. There is no microphone
+  prompt, because the app never records video or sound.
 - Version 1.0.0. `docs/APPSTORE.md` covers the App Store listing, the review notes and what
   App Review checks for.
 - `application/signing/ExportOptions-AppStoreConnect.plist` exports an `.ipa` locally.
@@ -25,7 +28,9 @@ testers happen on Nathan's Mac and under his Apple Developer account.
 
 ## Steps on the Mac
 
-1. Finish `docs/BACKEND.md` so `application/.env` exists.
+1. Finish `docs/BACKEND.md` so `application/.env` exists. For an App Store build it needs
+   `EXPO_PUBLIC_SUPPORT_EMAIL`: without it Settings has no Contact us row, which App Review
+   asks for.
 2. Checks and native project:
 
    ```sh
@@ -57,6 +62,12 @@ testers happen on Nathan's Mac and under his Apple Developer account.
    External groups need Beta App Review on the first build.
 
 Each upload needs a higher `ios.buildNumber` in `application/app.json`, then prebuild again.
+
+If Apple's email after an upload reports ITMS-90683 for `NSMicrophoneUsageDescription`, the
+camera library's video code tripped the check even though the app never asks for the
+microphone. Replace `"microphonePermission": false` under `expo-camera` in `app.json` with a
+sentence such as "Wellspring doesn't record sound. The camera only takes photos.", raise the
+build number, prebuild and upload again.
 
 ## Trying it before uploading
 

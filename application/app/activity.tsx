@@ -18,7 +18,7 @@ type Item =
 const at = (c: CheckIn) => c.createdAt?.toMillis() ?? Date.parse(`${c.day}T12:00:00`);
 
 export default function Activity() {
-  const { db, me, groups, friends, today, todayCheckIn, nudges, blocked, nameOf, incoming } = useReady();
+  const { db, me, groups, friends, today, todayCheckIn, nudges, blocked, nameOf, photoOf, incoming } = useReady();
   const [loaded, setItems] = useState<Item[] | null>(null);
   // People you blocked are left out as you block them, without reloading.
   const items = loaded?.filter((item) => !blocked.has(item.checkIn.uid)) ?? null;
@@ -105,7 +105,7 @@ export default function Activity() {
         ) : (
           <Card key={item.key} onPress={() => router.push(`/person/${item.checkIn.uid}`)}>
             <View style={[styles.row, { gap: space.md }]}>
-              <Avatar uid={item.checkIn.uid} name={nameOf(item.checkIn.uid)} size={40} />
+              <Avatar uid={item.checkIn.uid} name={nameOf(item.checkIn.uid)} size={40} photo={photoOf(item.checkIn.uid)} />
               <View style={{ flex: 1 }}>
                 <T variant="bodyStrong">{nameOf(item.checkIn.uid)}</T>
                 <T variant="caption" color="textSecondary">{relativeDay(item.checkIn.day, today)} · Friend</T>

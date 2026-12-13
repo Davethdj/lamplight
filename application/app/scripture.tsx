@@ -100,7 +100,9 @@ function Chapter({ book, chapter, edition, previous, next, choose, chooseEdition
     <FlatList
       data={readChapter(edition, book, chapter).filter(([, text]) => text)}
       keyExtractor={([number]) => String(number)}
-      contentContainerStyle={{ paddingHorizontal: space.lg, paddingBottom: space.xl }}
+      contentContainerStyle={{ paddingHorizontal: space.lg, paddingTop: space.md, paddingBottom: space.xl }}
+      // Starts below the see-through header, as Screen does.
+      contentInsetAdjustmentBehavior="automatic"
       ListHeaderComponent={
         <View>
           <T variant="heading">{name}</T>

@@ -27,13 +27,17 @@ Signing in to Firebase and accepting its terms are yours to do.
    for web and Android sign-in).
 3. **Build > Firestore Database > Create database.** Pick a location near your testers
    (for example `nam5 (United States)`) and start in **production mode**.
-4. Put the data rules in place. Either paste `application/firebase/firestore.rules` into
-   **Firestore > Rules** and press **Publish**, or from `application/`:
+4. Put the data rules and indexes in place, from `application/`:
 
    ```sh
    npx firebase login
    npx firebase deploy --only firestore --project <your-project-id>
    ```
+
+   This deploys `firebase/firestore.rules` and `firebase/firestore.indexes.json`. Pasting the
+   rules into the console is not enough: "My groups", your comments and the prayer list need
+   the indexes, and the emulator doesn't check for them. New indexes take a few minutes to
+   build; **Firestore > Indexes** shows when they are ready.
 
 5. **Project settings (gear) > General > Your apps > Add app > Web (`</>`).** Name it
    `Wellspring`; leave its hosting box unticked (step 6 sets up Hosting). Firebase shows a
