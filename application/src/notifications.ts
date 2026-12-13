@@ -46,7 +46,7 @@ export async function requestPermission(): Promise<boolean> {
 }
 
 function reminderBody(groupNames: readonly string[]): string {
-  if (groupNames.length === 0) return 'Open Lamplight and check in when you finish today’s reading.';
+  if (groupNames.length === 0) return 'Open Wellspring and check in when you finish today’s reading.';
   if (groupNames.length === 1) return `${groupNames[0]} is reading today. Check in when you finish.`;
   return `Your groups are reading today. Check in when you finish.`;
 }
@@ -89,7 +89,7 @@ export async function scheduleReminders(input: {
 
 const RECAP_ID = 'weekly-recap';
 
-/** Schedules Saturday evening's recap of the week, replacing the one already queued. */
+/** Schedules Sunday evening's recap of the week, replacing the one already queued. */
 export async function scheduleWeeklyRecap(input: { enabled: boolean; today: DayKey; days: readonly DayKey[] }): Promise<void> {
   await Notifications.cancelScheduledNotificationAsync(RECAP_ID).catch(() => undefined);
   if (!input.enabled) return;
@@ -103,7 +103,7 @@ export async function scheduleWeeklyRecap(input: { enabled: boolean; today: DayK
   if (date.getTime() <= now.getTime()) return;
   await Notifications.scheduleNotificationAsync({
     identifier: RECAP_ID,
-    content: { title: 'Your week in Lamplight', body: recap.body, data: { url: 'lamplight://' } },
+    content: { title: 'Your week in Wellspring', body: recap.body, data: { url: 'lamplight://' } },
     trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date },
   });
 }

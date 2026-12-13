@@ -6,6 +6,8 @@ testers happen on Nathan's Mac and under his Apple Developer account.
 
 ## What is already set
 
+- The app shows as Wellspring. It was called Lamplight, and its bundle id, App Group, URL
+  scheme and repository keep that name, so existing installs and links keep working.
 - Bundle id `com.nmapaye.lamplight`, team `72DC9RVDYJ`, automatic signing.
 - Capabilities, added by prebuild: Sign in with Apple, and the App Group
   `group.com.nmapaye.lamplight`, which the app and the widget share. Xcode registers both
@@ -35,19 +37,19 @@ testers happen on Nathan's Mac and under his Apple Developer account.
 
    ```sh
    cd ios
-   xcodebuild -workspace Lamplight.xcworkspace -scheme Lamplight \
+   xcodebuild -workspace Wellspring.xcworkspace -scheme Wellspring \
      -configuration Release -destination 'generic/platform=iOS' \
-     -archivePath ../../artifacts/Lamplight.xcarchive -allowProvisioningUpdates archive
-   xcodebuild -exportArchive -archivePath ../../artifacts/Lamplight.xcarchive \
+     -archivePath ../../artifacts/Wellspring.xcarchive -allowProvisioningUpdates archive
+   xcodebuild -exportArchive -archivePath ../../artifacts/Wellspring.xcarchive \
      -exportOptionsPlist ../signing/ExportOptions-AppStoreConnect.plist \
      -exportPath ../../artifacts/testflight -allowProvisioningUpdates
    ```
 
 4. In App Store Connect create the app record: iOS, bundle id `com.nmapaye.lamplight`,
-   SKU `lamplight`. The store name has to be unique across the App Store, so if "Lamplight"
-   is taken use something like "Lamplight: Read Together"; the name under the icon stays
-   "Lamplight".
-5. Upload `artifacts/testflight/Lamplight.ipa` with Transporter or Xcode Organizer.
+   SKU `lamplight`. The store name has to be unique across the App Store, so if "Wellspring"
+   is taken use something like "Wellspring: Read Together"; the name under the icon stays
+   "Wellspring". An app record already made as Lamplight can be renamed in App Store Connect.
+5. Upload `artifacts/testflight/Wellspring.ipa` with Transporter or Xcode Organizer.
 6. In TestFlight, add David as an internal tester (he needs a role on the team in
    App Store Connect > Users and Access) or create an external group with his email.
    External groups need Beta App Review on the first build.

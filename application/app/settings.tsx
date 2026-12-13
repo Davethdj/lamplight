@@ -1,25 +1,26 @@
+// Settings, in groups: reminders, the camera, the Bible translation, widgets and your account.
+// Your name and username are in Edit profile.
 import { useEffect, useState } from 'react';
-import { Alert, Linking, Switch, View } from 'react-native';
+import { Alert, Linking, View } from 'react-native';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import Constants from 'expo-constants';
 import { act, confirm } from '../src/act.ts';
 import { deleteAccount, signOut } from '../src/auth.ts';
-import { renameProfile } from '../src/backend/profiles.ts';
-import { LIMITS } from '../src/backend/types.ts';
 import { DEFAULT_REMINDER, formatTime, parseTime, timeFromDate, type ReminderPrefs } from '../src/domain/reminders.ts';
+import { PRIVACY_URL } from '../src/links.ts';
 import { loadReminderPrefs, requestPermission, saveReminderPrefs, scheduleReminders } from '../src/notifications.ts';
 import { savePrefs, usePrefs } from '../src/prefs.ts';
+import { SCRIPTURE_EDITIONS, type ScriptureEdition } from '../src/scripture.ts';
 import { useReady } from '../src/session.tsx';
-import { space } from '../src/theme.ts';
-import { Button, Card, Field, Screen, SectionTitle, T, styles, useTheme } from '../src/ui.tsx';
+import { palette, sizes, space } from '../src/theme.ts';
+import { Button, Card, Icon, Row, Screen, SectionTitle, T, ToggleRow, styles } from '../src/ui.tsx';
 
 export default function Settings() {
-  const { db, me, profile, today, myCheckIns, groups } = useReady();
-  const { palette } = useTheme();
-  const [name, setName] = useState(profile?.name ?? '');
+  const { profile, today, myCheckIns, groups } = useReady();
   const [prefs, setPrefs] = useState<ReminderPrefs | null>(null);
-  const [busy, setBusy] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
   const appPrefs = usePrefs();
+  const privacy = PRIVACY_URL;
 
   useEffect(() => {
     loadReminderPrefs().then(setPrefs).catch(() => setPrefs(DEFAULT_REMINDER));
@@ -29,7 +30,7 @@ export default function Settings() {
     if (next.enabled) {
       const ok = await requestPermission();
       if (!ok) {
-        Alert.alert('Notifications are off for Lamplight', 'Turn them on in the Settings app to get a daily reminder.', [
+        Alert.alert('Notifications are off for Wellspring', 'Turn them on in the Settings app to get a daily reminder.', [
           { text: 'Not now', style: 'cancel' },
           { text: 'Open Settings', onPress: () => Linking.openSettings() },
         ]);
@@ -55,27 +56,19 @@ export default function Settings() {
 
   return (
     <Screen padTop={false}>
-      <SectionTitle>Daily reminder</SectionTitle>
+      <SectionTitle>Reminders</SectionTitle>
       <Card>
-        <View style={[styles.row, { justifyContent: 'space-between' }]}>
-          <View style={{ flex: 1, paddingRight: space.md }}>
-            <T variant="bodyStrong">Remind me to read</T>
-            <T variant="caption" color="inkSoft">
-              {prefs?.enabled ? `Every day at ${formatTime(prefs.time)}, unless you’ve already checked in.` : 'One notification a day, at a time you pick.'}
-            </T>
-          </View>
-          <Switch
-            value={Boolean(prefs?.enabled)}
-            disabled={!prefs}
-            onValueChange={(on) => {
-              if (prefs) act(() => apply({ ...prefs, enabled: on }));
-            }}
-            trackColor={{ true: palette.lamp }}
-            accessibilityLabel="Daily reminder"
-          />
-        </View>
+        <ToggleRow
+          title="Daily reminder"
+          subtitle={prefs?.enabled ? `Every day at ${formatTime(prefs.time)}, unless you’ve already logged.` : 'One notification a day, at a time you pick.'}
+          value={Boolean(prefs?.enabled)}
+          disabled={!prefs}
+          onChange={(on) => {
+            if (prefs) act(() => apply({ ...prefs, enabled: on }));
+          }}
+        />
         {prefs?.enabled ? (
-          <View style={[styles.row, { justifyContent: 'space-between', marginTop: space.md }]}>
+          <View style={[styles.row, { justifyContent: 'space-between', minHeight: sizes.touch, marginTop: space.sm }]}>
             <T>Time</T>
             <DateTimePicker
               value={pickerDate}
@@ -83,77 +76,95 @@ export default function Settings() {
               display="compact"
               minuteInterval={5}
               onChange={(_, date) => date && act(() => apply({ ...prefs, time: timeFromDate(date) }))}
-              accentColor={palette.lamp}
+              accentColor={palette.accent}
             />
           </View>
         ) : null}
-      </Card>
-
-      <Card>
-        <View style={[styles.row, { justifyContent: 'space-between' }]}>
-          <View style={{ flex: 1, paddingRight: space.md }}>
-            <T variant="bodyStrong">Weekly recap</T>
-            <T variant="caption" color="inkSoft">Saturday at 7 PM: how many days you read that week.</T>
-          </View>
-          <Switch
-            value={appPrefs.weeklyRecap}
-            onValueChange={(on) => act(async () => {
+        <Divider />
+        <ToggleRow
+          title="Weekly recap"
+          subtitle="Sunday at 7 PM: how many days you read that week."
+          value={appPrefs.weeklyRecap}
+          onChange={(on) =>
+            act(async () => {
               if (on) await requestPermission();
               await savePrefs({ weeklyRecap: on });
-            })}
-            trackColor={{ true: palette.lamp }}
-            accessibilityLabel="Weekly recap"
-          />
-        </View>
+            })
+          }
+        />
       </Card>
 
-      <SectionTitle>Your name</SectionTitle>
-      <Field value={name} onChangeText={setName} maxLength={LIMITS.name} returnKeyType="done" />
-      <Button
-        label="Save name"
-        kind="secondary"
-        disabled={!name.trim() || name.trim() === profile?.name}
-        busy={busy === 'name'}
-        onPress={() => act(() => renameProfile(db, me, name, groups.map((g) => g.id)), (b) => setBusy(b ? 'name' : null))}
-        style={{ marginTop: space.md }}
-      />
+      <SectionTitle>Camera</SectionTitle>
+      <Card>
+        <ToggleRow
+          title="Selfie after each photo"
+          subtitle="The front camera takes one right after each photo you take."
+          value={appPrefs.selfie}
+          onChange={(on) => act(() => savePrefs({ selfie: on }))}
+        />
+      </Card>
+
+      <SectionTitle>Bible</SectionTitle>
+      <Card style={{ paddingVertical: space.sm }}>
+        {(Object.keys(SCRIPTURE_EDITIONS) as ScriptureEdition[]).map((key, i) => (
+          <View key={key}>
+            {i > 0 ? <Divider /> : null}
+            <Row
+              title={SCRIPTURE_EDITIONS[key].title}
+              subtitle={SCRIPTURE_EDITIONS[key].abbreviation}
+              onPress={() => act(() => savePrefs({ translation: key }))}
+              accessibilityLabel={`${SCRIPTURE_EDITIONS[key].title}${key === appPrefs.translation ? ', selected' : ''}`}
+              trailing={key === appPrefs.translation ? <Icon name="checkmark" size={18} color="accent" /> : null}
+            />
+          </View>
+        ))}
+      </Card>
 
       <SectionTitle>Widgets</SectionTitle>
       <Card>
-        <T>Lamplight has Home Screen and Lock Screen widgets that show your streak and who in your groups has read today.</T>
-        <T variant="caption" color="inkSoft" style={{ marginTop: space.sm }}>
-          To add one, touch and hold your Home Screen, tap Edit, then Add Widget, and search for Lamplight.
+        <T>Home Screen and Lock Screen widgets show your streak and who in your groups has read today.</T>
+        <T variant="caption" color="textSecondary" style={{ marginTop: space.sm }}>
+          Touch and hold your Home Screen, tap Edit, then Add Widget, and search for Wellspring.
         </T>
       </Card>
 
-      {profile ? (
-        <>
-          <SectionTitle>Friend code</SectionTitle>
-          <Card style={{ alignItems: 'center' }}>
-            <T variant="code" selectable>{profile.friendCode}</T>
-          </Card>
-        </>
-      ) : null}
-
-      <View style={{ marginTop: space.xl, gap: space.sm }}>
-        <Button label="Sign out" kind="secondary" onPress={() => act(signOut)} />
-        <Button
-          label="Delete account"
-          kind="danger"
-          busy={busy === 'delete'}
-          onPress={() =>
-            confirm(
-              'Delete your account?',
-              'This removes your profile, check-ins, comments, messages and friends, and takes you out of every group. Apple asks you to sign in once more to confirm.',
-              'Delete',
-              () => act(deleteAccount, (b) => setBusy(b ? 'delete' : null)),
-            )
-          }
-        />
-      </View>
-      <T variant="caption" color="inkFaint" align="center" style={{ marginTop: space.xl }}>
-        Lamplight {Constants.expoConfig?.version ?? ''}
+      <SectionTitle>Account</SectionTitle>
+      <Card style={{ paddingVertical: space.sm }}>
+        {profile ? (
+          <>
+            <Row title="Friend code" trailing={<T variant="code" selectable>{profile.friendCode}</T>} />
+            <Divider />
+          </>
+        ) : null}
+        {privacy ? (
+          <>
+            <Row title="Privacy" onPress={() => void Linking.openURL(privacy)} trailing={<Icon name="arrow.up.right" size={16} color="iconInactive" />} />
+            <Divider />
+          </>
+        ) : null}
+        <Row title="Sign out" onPress={() => act(signOut)} />
+      </Card>
+      <Button
+        label="Delete account"
+        kind="danger"
+        busy={busy}
+        onPress={() =>
+          confirm(
+            'Delete your account?',
+            'This removes your profile, quiet times, comments, messages and friends, and takes you out of every group. Apple asks you to sign in once more to confirm.',
+            'Delete',
+            () => act(deleteAccount, setBusy),
+          )
+        }
+        style={{ marginTop: space.lg }}
+      />
+      <T variant="caption" color="textSecondary" align="center" style={{ marginTop: space.lg }}>
+        Wellspring {Constants.expoConfig?.version ?? ''}
       </T>
     </Screen>
   );
+}
+
+function Divider() {
+  return <View style={{ height: 1, backgroundColor: palette.border, marginVertical: space.xs }} />;
 }

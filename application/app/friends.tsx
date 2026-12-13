@@ -17,7 +17,7 @@ export default function Friends() {
   const shareCode = () => {
     if (!profile) return;
     Share.share({
-      message: `Add me on Lamplight so we can read the Bible together. My friend code is ${profile.friendCode}: ${inviteLink('friend', profile.friendCode)}`,
+      message: `Add me on Wellspring so we can read the Bible together. My friend code is ${profile.friendCode}: ${inviteLink('friend', profile.friendCode)}`,
     }).catch(() => undefined);
   };
 
@@ -44,7 +44,7 @@ export default function Friends() {
                     hitSlop={8}
                     onPress={() => act(() => removeFriend(db, me, uid))}
                   >
-                    <Icon name="xmark" size={18} color="inkSoft" />
+                    <Icon name="xmark" size={18} color="textSecondary" />
                   </Pressable>
                 </View>
               </PersonRow>
@@ -57,7 +57,7 @@ export default function Friends() {
       {friends.length === 0 ? (
         <Empty
           title="Find your people"
-          body="Send your friend code to someone, or enter theirs. Friends can add each other to groups and see each other’s check-ins."
+          body="Send your friend code to someone, or enter theirs. Friends can add each other to groups and see each other’s quiet times."
         />
       ) : (
         <FriendsList />

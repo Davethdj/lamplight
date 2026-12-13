@@ -23,7 +23,7 @@ export default function NewGroup() {
 
   return (
     <Screen padTop={false}>
-      <T color="inkSoft">Groups have no size limit. Next you’ll add friends or share a code.</T>
+      <T color="textSecondary">Groups have no size limit. Next you’ll add friends or share a code.</T>
       <Field
         label="Group name"
         value={name}
@@ -34,7 +34,7 @@ export default function NewGroup() {
         returnKeyType="done"
         onSubmitEditing={() => name.trim() && create()}
       />
-      <T variant="label" color="inkSoft" style={{ marginTop: space.lg }}>Who can join</T>
+      <T variant="label" color="textSecondary" style={{ marginTop: space.lg }}>Who can join</T>
       <Segmented
         value={joinMode}
         options={[
@@ -43,7 +43,7 @@ export default function NewGroup() {
         ]}
         onChange={setJoinMode}
       />
-      <T variant="caption" color="inkSoft" style={{ marginTop: space.sm }}>
+      <T variant="caption" color="textSecondary" style={{ marginTop: space.sm }}>
         {joinMode === 'open'
           ? 'People with the code or invite link join right away.'
           : 'People with the code send a request, and any admin lets them in.'}

@@ -78,7 +78,7 @@ struct SetupView: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 6) {
       Image(systemName: "leaf.fill").foregroundStyle(Color("done"))
-      Text("Open Lamplight to start your streak").font(.caption).foregroundStyle(Color("ink"))
+      Text("Open Wellspring to start your streak").font(.caption).foregroundStyle(Color("ink"))
     }
   }
 }
@@ -90,7 +90,7 @@ struct SmallView: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 8) {
       HStack {
-        Text("Lamplight").font(.caption2.weight(.bold)).foregroundStyle(Color("inkSoft"))
+        Text("Wellspring").font(.caption2.weight(.bold)).foregroundStyle(Color("inkSoft"))
         Spacer()
         StreakLabel(count: s.myStreak)
       }

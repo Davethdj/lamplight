@@ -48,7 +48,7 @@ export default function Welcome() {
   return (
     <Screen>
       <T variant="title">What should friends call you?</T>
-      <T color="inkSoft" style={{ marginTop: space.sm }}>
+      <T color="textSecondary" style={{ marginTop: space.sm }}>
         Your groups see this name next to your check-ins. You can change it later in Settings.
       </T>
       <Field
@@ -73,7 +73,7 @@ export default function Welcome() {
         returnKeyType="done"
         onSubmitEditing={() => ready && save()}
       />
-      <T variant="caption" color="inkSoft" style={{ marginTop: space.xs }}>
+      <T variant="caption" color="textSecondary" style={{ marginTop: space.xs }}>
         {issue ?? (taken ? 'That username is taken. Try another.' : 'Only you can have it. Friends can add you by it. You can change it later in Edit profile.')}
       </T>
       <Button label="Continue" onPress={save} busy={busy} disabled={!ready} style={{ marginTop: space.xl }} />

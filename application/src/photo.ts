@@ -40,7 +40,7 @@ export async function choosePhoto(source: 'camera' | 'library'): Promise<string 
     return await pickPhoto(source);
   } catch (e) {
     if (e instanceof Error && e.message === 'camera-permission') {
-      Alert.alert('Camera access', 'Turn on camera access for Lamplight in the Settings app to take a photo here.');
+      Alert.alert('Camera access', 'Turn on camera access for Wellspring in the Settings app to take a photo here.');
       return null;
     }
     throw e;

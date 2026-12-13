@@ -28,7 +28,7 @@ export type InviteLink = { kind: 'group' | 'friend'; code: string };
 export const LINK_SCHEME = 'lamplight';
 
 /**
- * A link that opens Lamplight on the join or add-friend screen. With a web host (the project's
+ * A link that opens Wellspring on the join or add-friend screen. With a web host (the project's
  * Firebase Hosting site), the link is https, so it works as a universal link when the app is
  * installed and as a page with the code and the TestFlight link when it isn't.
  */

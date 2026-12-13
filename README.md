@@ -1,33 +1,37 @@
-# Lamplight
+# Wellspring
 
-Lamplight is a free iPhone app for reading the Bible together. Every app feature is available
-without a subscription. Friends check in each day with what they read, a thought and a photo
-if they like, and their groups see it right away.
+Wellspring (formerly Lamplight) is a free iPhone app for reading the Bible together. Every app
+feature is available without a subscription. Friends log a quiet time (QT) each day with photos,
+what they read and what stood out to them, and their groups see it right away.
 
-- **Main**: your streak tree behind the page, this week, up to three of your groups (each with
-  its streak and a bar of how much of the group has read today, outlined in gold once you have),
-  your QT calendar, the Bible and insights. Until you're in a group, Main and People show a
-  dashed card in the groups' place that opens Join a group or Create a group.
-- **Log QT** in the tab bar opens the in-app camera, with a button for the photo library: take
-  up to three photos, then add the passage and a note.
+- **Main**: a growth tree behind the page that grows through ten stages with your streak and
+  starts again from a seed when the streak breaks; this week as seven day circles; up to three
+  pinned groups (each with its leaf streak and a bar of how much of the group has read today,
+  outlined in gold once you have) and an All groups list to pin from; your QT calendar; the
+  Bible; and this month's insights. Until you're in a group, Main and People show a dashed card
+  that opens Join a group or Create a group.
+- **The camera** in the middle of the tab bar opens straight to the viewfinder: take several
+  photos (or choose from the library), optionally with a selfie after each, then add the passage
+  and what stood out to you. If today already has an entry, you choose to add to it or replace it.
 - **Groups** of any size, with the group's week and a monthly calendar (each day a pie of who
   read; tap a day to see who did their QT on it), members outlined in gold once they've read
-  today, reactions, threaded comments, a group chat with reading reminders, and a Notes tab for a
-  shared reading plan.
-  Every group page has an Add member button: add friends straight in, or share the invite code.
-- **Your profile**: your picture (outlined in gold once you've read today) with your streak, your
-  name and @username, Share and Edit profile buttons, then days with a QT, your current streak and
-  a weekly report. Your username is unique and separate from your name; you choose it when you
-  sign up and can change it in Edit profile.
+  today, a group history with reactions and threaded comments, a group chat with reading
+  reminders, prayer requests, and Notes with this week's passage. Every group page has an Add
+  member button: add friends straight in, or share the invite code.
+- **Your profile**: your picture (outlined in gold once you've read today) with your leaf streak,
+  your name, @username and favorite verse, Share and Edit profile, then lifetime numbers, how
+  much of the Bible you've read, and an eight-week report. Your username is unique and separate
+  from your name; you choose it when you sign up and can change it in Edit profile, along with
+  your profile color.
 - **Goals, recaps and history** let groups set a weekly target and a friendly stake, share
   a recap, and look back through past check-ins.
 - **Offline Bible** includes four public-domain editions in English, Spanish and French,
   with verse sharing and notes and highlights saved on your device.
-- **People**: your groups, each with its streak and a bar of who has read today (outlined in
-  gold once you have), and friends you add by username or friend code, whether or not you share
-  a group.
+- **People**: your profile, your groups, and friends you add by username or friend code,
+  whether or not you share a group.
 - **Activity**: recent check-ins from your groups and friends.
-- **Daily reminder** at a time you pick, skipped on days you've already checked in.
+- **Settings**: a daily reminder at a time you pick (skipped on days you've already logged), a
+  Sunday recap of your week, the selfie toggle, the Bible translation, and your account.
 - **Widgets** for the Home Screen and Lock Screen with your streak and your groups' progress.
 
 ## Layout
@@ -35,6 +39,10 @@ if they like, and their groups see it right away.
 ```
 application/            Expo app (React Native, expo-router)
   app/                  screens
+  src/theme.ts          colors, fonts, sizes and motion: the only place they're defined
+  src/ui.tsx, src/progress.tsx, src/sheets.tsx
+                        shared components (cards, buttons, avatars, day circles, sheets)
+  src/tree/             the growth tree's stages
   src/domain/           dates, streaks, codes, group rules, passages, reminders (pure, tested)
   src/backend/          Firestore reads and writes
   firebase/             data rules
@@ -67,4 +75,4 @@ its verse-per-line archive, run `python3 application/scripts/import-scripture.py
 | `rv1909` | [Reina-Valera 1909](https://ebible.org/bible/details.php?id=spaRV1909), `spaRV1909_vpl.zip` |
 | `lsg` | [Louis Segond 1910](https://ebible.org/find/details.php?id=fraLSG), `fraLSG_vpl.zip` |
 
-Lamplight's original code is available under the [MIT license](LICENSE).
+Wellspring's original code is available under the [MIT license](LICENSE).

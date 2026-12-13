@@ -65,10 +65,10 @@ function HistoryList({ groupId }: { groupId?: string }) {
       contentContainerStyle={{ paddingHorizontal: space.lg, paddingBottom: space.xl }}
       onRefresh={loaded ? () => void load(null) : undefined}
       refreshing={refreshing}
-      ListEmptyComponent={error ? undefined : <T color="inkSoft">{loaded ? 'No check-ins yet.' : 'Loading history…'}</T>}
+      ListEmptyComponent={error ? undefined : <T color="textSecondary">{loaded ? 'No quiet times yet.' : 'Loading history…'}</T>}
       renderItem={({ item }) => (
         <View>
-          <T variant="caption" color="inkSoft" style={{ marginTop: space.md }}>
+          <T variant="caption" color="textSecondary" style={{ marginTop: space.md }}>
             {isDayKey(item.day) ? parseDayKey(item.day).toLocaleDateString(undefined, { dateStyle: 'long' }) : item.day}
           </T>
           {groupId ? (
@@ -84,8 +84,8 @@ function HistoryList({ groupId }: { groupId?: string }) {
       )}
       ListFooterComponent={next || error ? (
         <View style={{ marginTop: space.md }}>
-          {error ? <T color="inkSoft">{error}</T> : null}
-          <Button label={error ? 'Try again' : 'Load older check-ins'} kind="secondary" busy={busy} onPress={() => void load(error ? retryCursor : next)} />
+          {error ? <T color="textSecondary">{error}</T> : null}
+          <Button label={error ? 'Try again' : 'Load older'} kind="secondary" busy={busy} onPress={() => void load(error ? retryCursor : next)} />
         </View>
       ) : undefined}
     />
@@ -100,7 +100,7 @@ export default function HistoryScreen() {
     <>
       <Stack.Screen options={{ title: group ? `${group.name} history` : 'Reading history' }} />
       {groupId && !group ? (
-        <T color="inkSoft" style={{ padding: space.lg }}>This group is unavailable.</T>
+        <T color="textSecondary" style={{ padding: space.lg }}>This group is unavailable.</T>
       ) : (
         <HistoryList key={groupId ?? me} groupId={groupId} />
       )}

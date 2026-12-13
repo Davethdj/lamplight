@@ -9,7 +9,7 @@ import { LIMITS, type Prayer } from '../../../src/backend/types.ts';
 import { canManage } from '../../../src/domain/groups.ts';
 import { useReady } from '../../../src/session.tsx';
 import { space } from '../../../src/theme.ts';
-import { Avatar, Button, Card, Field, Pill, Screen, SectionTitle, T, styles } from '../../../src/ui.tsx';
+import { Avatar, Button, Card, Chip, Field, Screen, SectionTitle, T, styles } from '../../../src/ui.tsx';
 
 export default function Prayers() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -78,10 +78,10 @@ export default function Prayers() {
 
       <SectionTitle>Requests</SectionTitle>
       {items === null ? (
-        <T color="inkSoft">Loading…</T>
+        <T color="textSecondary">Loading…</T>
       ) : items.length === 0 ? (
         <Card>
-          <T color="inkSoft">Requests show here. Tap “Praying” to let someone know you are.</T>
+          <T color="textSecondary">Requests show here. Tap “Praying” to let someone know you are.</T>
         </Card>
       ) : (
         items.map((p) => {
@@ -92,11 +92,11 @@ export default function Prayers() {
               <View style={[styles.row, { gap: space.md }]}>
                 <Avatar uid={p.uid} name={nameOf(p.uid)} size={32} photo={photoOf(p.uid)} />
                 <T variant="bodyStrong" style={{ flex: 1 }}>{p.uid === me ? 'You' : nameOf(p.uid)}</T>
-                {p.status === 'answered' ? <Pill label="Answered" tone="done" /> : null}
+                {p.status === 'answered' ? <Chip label="Answered" tone="complete" /> : null}
               </View>
               <T style={{ marginTop: space.sm }}>{p.text}</T>
               <View style={[styles.row, { justifyContent: 'space-between', marginTop: space.md }]}>
-                <T variant="caption" color="inkSoft">
+                <T variant="caption" color="textSecondary">
                   {praying === 0 ? 'No one has marked praying yet' : praying === 1 ? '1 praying' : `${praying} praying`}
                 </T>
                 <Button

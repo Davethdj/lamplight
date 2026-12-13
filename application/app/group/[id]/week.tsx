@@ -53,8 +53,8 @@ function Recap({ group, start, current }: { group: MyGroup; start: string; curre
     if (listedKey) loadProfiles(listedKey.split(','));
   }, [listedKey, loadProfiles]);
 
-  if (error) return <T color="inkSoft">{error}</T>;
-  if (!days || goal === undefined) return <T color="inkSoft">Loading recap…</T>;
+  if (error) return <T color="textSecondary">{error}</T>;
+  if (!days || goal === undefined) return <T color="textSecondary">Loading recap…</T>;
 
   const members = memberCounts[group.id] ?? null;
   const reached = goal ? tally.filter((t) => t.days >= goal.days).length : 0;
@@ -85,17 +85,17 @@ function Recap({ group, start, current }: { group: MyGroup; start: string; curre
     <>
       <Card>
         <T variant="heading">{dates}</T>
-        {goal ? <T color="inkSoft">{`Goal: ${goal.days} ${goal.days === 1 ? 'day' : 'days'} per person`}</T> : null}
-        {goal?.stake ? <T color="inkSoft">{`Friendly stake: ${goal.stake}`}</T> : null}
-        <T color="inkSoft" style={{ marginTop: space.xs }}>{summary}</T>
+        {goal ? <T color="textSecondary">{`Goal: ${goal.days} ${goal.days === 1 ? 'day' : 'days'} per person`}</T> : null}
+        {goal?.stake ? <T color="textSecondary">{`Friendly stake: ${goal.stake}`}</T> : null}
+        <T color="textSecondary" style={{ marginTop: space.xs }}>{summary}</T>
         {progress.map(({ uid, name, detail }) => (
           <View key={uid} style={[styles.row, { gap: space.md, justifyContent: 'space-between', marginTop: space.sm }]}>
             <T variant="bodyStrong" style={{ flex: 1 }}>{uid === me ? 'You' : name}</T>
-            <T color="inkSoft">{detail}</T>
+            <T color="textSecondary">{detail}</T>
           </View>
         ))}
         {tally.length > listed.length ? (
-          <T color="inkSoft" style={{ marginTop: space.sm }}>And {tally.length - listed.length} more</T>
+          <T color="textSecondary" style={{ marginTop: space.sm }}>And {tally.length - listed.length} more</T>
         ) : null}
         <Button label="Share recap" kind="secondary" onPress={() => { void act(shareRecap); }} style={{ marginTop: space.md }} />
       </Card>

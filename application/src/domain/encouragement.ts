@@ -1,28 +1,34 @@
-// The streak tree on the Main page. Edit the stages here.
+// The growth tree behind Main: which stage your streak has reached. Edit the stages here.
 
 export type TreeStage = {
   /** The stage shows from this many days in a row until the next stage starts. */
   minDays: number;
   name: string;
-  /** Placeholder art: an emoji, drawn larger as the tree grows. */
-  art: string;
-  size: number;
-  /** Shown around the tree, for the last stage's blossoms and fruit. */
-  decor?: string;
 };
 
-/** Smallest first. When a streak breaks it is 0 again, so the tree goes back to the seed. */
+/** Smallest first. The art for each is in src/tree/stages.tsx, in the same order. */
 export const TREE_STAGES: readonly TreeStage[] = [
-  { minDays: 0, name: 'Seed', art: '🌰', size: 44 },
-  { minDays: 1, name: 'Sprout', art: '🌱', size: 56 },
-  { minDays: 3, name: 'Sapling', art: '🌿', size: 68 },
-  { minDays: 7, name: 'Small tree', art: '🌲', size: 80 },
-  { minDays: 14, name: 'Full tree', art: '🌳', size: 96 },
-  { minDays: 30, name: 'Tree in blossom', art: '🌳', size: 104, decor: '🌸 🍎 🌸' },
+  { minDays: 0, name: 'Seed' },
+  { minDays: 1, name: 'Sprout' },
+  { minDays: 3, name: 'Seedling' },
+  { minDays: 7, name: 'Sapling' },
+  { minDays: 14, name: 'Young tree' },
+  { minDays: 30, name: 'Leafy tree' },
+  { minDays: 60, name: 'Full canopy' },
+  { minDays: 100, name: 'Blossoming' },
+  { minDays: 180, name: 'Bearing fruit' },
+  { minDays: 365, name: 'By the spring' },
 ];
 
-export function treeStage(streak: number): { stage: TreeStage; next: TreeStage | null; daysToNext: number } {
-  const index = TREE_STAGES.reduce((found, stage, i) => (streak >= stage.minDays ? i : found), 0);
+/**
+ * What a broken streak does to the tree. 'reset': it goes back to the seed, since the streak is
+ * 0 again. A gentler rule would go here, with the stage it falls back to.
+ */
+export const STREAK_BREAK = 'reset' as const;
+
+export function treeStage(streak: number): { index: number; stage: TreeStage; next: TreeStage | null; daysToNext: number } {
+  const days = STREAK_BREAK === 'reset' ? Math.max(0, streak) : streak;
+  const index = TREE_STAGES.reduce((found, stage, i) => (days >= stage.minDays ? i : found), 0);
   const next = TREE_STAGES[index + 1] ?? null;
-  return { stage: TREE_STAGES[index], next, daysToNext: next ? next.minDays - streak : 0 };
+  return { index, stage: TREE_STAGES[index], next, daysToNext: next ? next.minDays - days : 0 };
 }

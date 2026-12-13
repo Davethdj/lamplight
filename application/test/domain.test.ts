@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { TREE_STAGES, treeStage } from '../src/domain/encouragement.ts';
+import { STREAK_BREAK, TREE_STAGES, treeStage } from '../src/domain/encouragement.ts';
+import { bookProgress, chaptersOf, decodeChapters, encodeChapters, longestRun, readingTotals } from '../src/domain/reading.ts';
 import { monthInsights, weeklyReport } from '../src/domain/insights.ts';
 import { addDays, addMonths, dayKey, parseDayKey, daysBetween, isDayKey, monthGrid, monthOf, relativeDay, weekOf } from '../src/domain/dates.ts';
 import { extendStreak, liveStreak, milestoneAt, streakFromDays } from '../src/domain/streaks.ts';
@@ -35,16 +36,19 @@ test('day keys', () => {
   assert.ok(isDayKey('2026-02-28'));
   assert.ok(!isDayKey('2026-02-30'));
   assert.ok(!isDayKey('26-2-3'));
+  // Weeks run Monday to Sunday.
   assert.deepEqual(weekOf('2026-12-09'), [
-    '2026-12-06', '2026-12-07', '2026-12-08', '2026-12-09', '2026-12-10', '2026-12-11', '2026-12-12',
+    '2026-12-07', '2026-12-08', '2026-12-09', '2026-12-10', '2026-12-11', '2026-12-12', '2026-12-13',
   ]);
+  assert.equal(weekOf('2026-12-13')[0], '2026-12-07');
+  assert.equal(weekOf('2026-12-14')[0], '2026-12-14');
   assert.equal(relativeDay('2026-12-06', '2026-12-06'), 'Today');
   assert.equal(relativeDay('2026-12-05', '2026-12-06'), 'Yesterday');
   assert.equal(relativeDay('2026-12-02', '2026-12-06'), 'Wednesday');
   assert.equal(relativeDay('2026-11-20', '2026-12-06'), 'Nov 20');
 });
 
-test('months lay out as calendar rows, Sunday first', () => {
+test('months lay out as calendar rows, Monday first', () => {
   assert.equal(monthOf('2026-12-12'), '2026-12');
   assert.equal(addMonths('2026-12', 1), '2027-01');
   assert.equal(addMonths('2027-01', -1), '2026-12');
@@ -52,28 +56,65 @@ test('months lay out as calendar rows, Sunday first', () => {
   // 1 December 2026 is a Tuesday.
   const december = monthGrid('2026-12');
   assert.equal(december.length, 5);
-  assert.deepEqual(december[0], [null, null, '2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04', '2026-12-05']);
-  assert.deepEqual(december[4], ['2026-12-27', '2026-12-28', '2026-12-29', '2026-12-30', '2026-12-31', null, null]);
+  assert.deepEqual(december[0], [null, '2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04', '2026-12-05', '2026-12-06']);
+  assert.deepEqual(december[4], ['2026-12-28', '2026-12-29', '2026-12-30', '2026-12-31', null, null, null]);
+  // 1 November 2026 is a Sunday: six blanks before it.
+  assert.deepEqual(monthGrid('2026-11')[0], [null, null, null, null, null, null, '2026-11-01']);
   assert.ok(december.every((row) => row.length === 7));
   assert.equal(monthGrid('2028-02').flat().filter(Boolean).length, 29);
   assert.equal(monthGrid('2026-02').flat().filter(Boolean).length, 28);
 });
 
-test('the streak tree grows through its stages and resets to a seed', () => {
-  assert.equal(treeStage(0).stage.name, 'Seed');
-  assert.equal(treeStage(1).stage.name, 'Sprout');
-  assert.equal(treeStage(2).stage.name, 'Sprout');
-  assert.equal(treeStage(3).stage.name, 'Sapling');
-  assert.equal(treeStage(6).stage.name, 'Sapling');
-  assert.equal(treeStage(7).stage.name, 'Small tree');
-  assert.equal(treeStage(14).stage.name, 'Full tree');
-  assert.equal(treeStage(29).stage.name, 'Full tree');
-  assert.equal(treeStage(30).stage.name, 'Tree in blossom');
+test('the growth tree has ten stages and resets to a seed', () => {
+  assert.equal(TREE_STAGES.length, 10);
+  assert.equal(STREAK_BREAK, 'reset');
+  const at = (days: number) => treeStage(days).stage.name;
+  assert.equal(at(0), 'Seed');
+  assert.equal(at(1), 'Sprout');
+  assert.equal(at(2), 'Sprout');
+  assert.equal(at(3), 'Seedling');
+  assert.equal(at(7), 'Sapling');
+  assert.equal(at(14), 'Young tree');
+  assert.equal(at(30), 'Leafy tree');
+  assert.equal(at(59), 'Leafy tree');
+  assert.equal(at(60), 'Full canopy');
+  assert.equal(at(100), 'Blossoming');
+  assert.equal(at(180), 'Bearing fruit');
+  assert.equal(at(364), 'Bearing fruit');
+  assert.equal(at(365), 'By the spring');
   assert.equal(treeStage(400).next, null);
-  assert.deepEqual([treeStage(4).next?.name, treeStage(4).daysToNext], ['Small tree', 3]);
+  assert.equal(treeStage(9).index, 3);
+  assert.deepEqual([treeStage(4).next?.name, treeStage(4).daysToNext], ['Sapling', 3]);
   // Stages are in order, starting from a broken streak.
   assert.equal(TREE_STAGES[0].minDays, 0);
   assert.ok(TREE_STAGES.every((s, i) => i === 0 || s.minDays > TREE_STAGES[i - 1].minDays));
+});
+
+test('lifetime reading: chapters round-trip through the bitmap, books count when finished', () => {
+  const jude = chaptersOf([{ book: 'Jude', from: 1, to: 1 }]);
+  const john = chaptersOf([{ book: 'John', from: 1, to: 3 }, { book: 'Nowhere', from: 1, to: 2 }]);
+  assert.equal(jude.length, 1);
+  assert.equal(john.length, 3);
+  const read = new Set([...jude, ...john]);
+  const hex = encodeChapters(read);
+  assert.ok(hex.length <= 300, 'fits the rule on the stats document');
+  assert.deepEqual([...decodeChapters(hex)].sort((a, b) => a - b), [...read].sort((a, b) => a - b));
+  assert.deepEqual(decodeChapters(encodeChapters([])), new Set());
+  const totals = readingTotals(read);
+  assert.equal(totals.chapters, 4);
+  assert.equal(totals.books, 1, 'Jude has one chapter, so it is read; John is not');
+  assert.equal(totals.share, 4 / 1189);
+  assert.deepEqual(bookProgress(read, 'John'), { read: 3, total: 21 });
+  // The whole Bible.
+  const all = new Set(BOOKS.flatMap((b) => chaptersOf([{ book: b.name, from: 1, to: b.chapters }])));
+  assert.deepEqual(readingTotals(all), { chapters: 1189, books: 66, share: 1 });
+});
+
+test('the longest run of days in a row', () => {
+  assert.equal(longestRun([]), 0);
+  assert.equal(longestRun(['2026-12-01']), 1);
+  assert.equal(longestRun(['2026-12-01', '2026-12-02', '2026-12-04', '2026-12-05', '2026-12-06', '2026-12-05']), 3);
+  assert.equal(longestRun(['2026-12-31', '2027-01-01']), 2);
 });
 
 test('month insights count days and books from check-ins', () => {
@@ -89,12 +130,12 @@ test('month insights count days and books from check-ins', () => {
 });
 
 test('weekly report counts days per week, oldest first, ending this week', () => {
-  // 2026-12-12 is a Saturday; its week starts Sunday 2026-12-06.
+  // 2026-12-12 is a Saturday; its week starts Monday 2026-12-07.
   const report = weeklyReport(['2026-12-12', '2026-12-08', '2026-12-08', '2026-12-05', '2026-11-29', '2026-11-01'], '2026-12-12', 3);
   assert.deepEqual(report, [
-    { start: '2026-11-22', days: 0 },
-    { start: '2026-11-29', days: 2 },
-    { start: '2026-12-06', days: 2 },
+    { start: '2026-11-23', days: 1 },
+    { start: '2026-11-30', days: 1 },
+    { start: '2026-12-07', days: 2 },
   ]);
 });
 
@@ -172,7 +213,7 @@ test('the week tally counts days each person read', () => {
     [week[0]]: ['ana', 'ben'],
     [week[1]]: ['ana'],
     [week[3]]: ['cy', 'ana', 'ben'],
-    '2026-12-13': ['ana'],
+    '2026-12-14': ['ana'],
   };
   assert.deepEqual(weekTally(days, week), [
     { uid: 'ana', days: 3 },
@@ -212,12 +253,12 @@ test('reading plans split chapters evenly across the days', () => {
 test('milestones, weekly recap and verse of the day', () => {
   assert.equal(milestoneAt(7), 7);
   assert.equal(milestoneAt(8), null);
-  // Thursday 10 December 2026: the recap goes out Saturday the 12th.
-  const recap = weeklyRecap('2026-12-10', 9 * 60, ['2026-12-06', '2026-12-08', '2026-12-01']);
-  assert.equal(recap.day, '2026-12-12');
+  // Thursday 10 December 2026: the recap goes out Sunday the 13th.
+  const recap = weeklyRecap('2026-12-10', 9 * 60, ['2026-12-07', '2026-12-08', '2026-12-06']);
+  assert.equal(recap.day, '2026-12-13');
   assert.equal(recap.read, 2);
-  // Saturday after the recap time: next week's.
-  assert.equal(weeklyRecap('2026-12-12', 20 * 60, []).day, '2026-12-19');
+  // Sunday after the recap time: next week's.
+  assert.equal(weeklyRecap('2026-12-13', 20 * 60, []).day, '2026-12-20');
 });
 
 test('names, initials and pair ids', () => {

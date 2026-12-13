@@ -1,31 +1,42 @@
-// Log QT, after the camera: the photos so far, then the passage and a note, then Log.
+// Log quiet time, after the camera: the photos (tap one to delete it, "+" for more), the passage,
+// what stood out to you, then Log. Logging counts toward your streak and your groups' days.
 import { useEffect, useState } from 'react';
-import { Image, Pressable, View } from 'react-native';
+import { Alert, Image, Pressable, View } from 'react-native';
 import { Stack, router } from 'expo-router';
 import { act, confirm } from '../src/act.ts';
 import { checkIn, getMyCheckIn, groupsWithCheckIn } from '../src/backend/checkins.ts';
 import { LIMITS, type CheckIn } from '../src/backend/types.ts';
-import { logDraft, takeAnotherPhoto, type LogDraft } from '../src/capture.ts';
+import { logDraft, takeMorePhotos, type LogDraft } from '../src/capture.ts';
 import type { Passage } from '../src/domain/passages.ts';
 import { PassageEditor, suggestedReading } from '../src/PassagePicker.tsx';
 import { useReady } from '../src/session.tsx';
-import { radius, space } from '../src/theme.ts';
-import { Button, Field, Icon, Photo, Screen, styles } from '../src/ui.tsx';
+import { palette, radius, space } from '../src/theme.ts';
+import { Button, Field, Icon, IconButton, Screen, styles } from '../src/ui.tsx';
 
-const THUMB = 64;
+const THUMB = 76;
 
-/** The photos taken so far. Tapping one deletes it. */
-function Thumbnails({ photos, onDelete }: { photos: readonly string[]; onDelete: (index: number) => void }) {
+/** The photos so far, then a dashed "+" while there's room for more. Tapping a photo deletes it. */
+function Thumbnails({ photos, canAdd, onAdd, onDelete }: { photos: readonly string[]; canAdd: boolean; onAdd: () => void; onDelete: (index: number) => void }) {
   return (
-    <View style={[styles.row, { gap: space.sm, marginTop: space.md }]}>
+    <View style={[styles.row, { gap: space.sm, flexWrap: 'wrap' }]}>
       {photos.map((p, i) => (
-        <Pressable key={`${i}-${p.length}`} accessibilityRole="button" accessibilityLabel={`Delete photo ${i + 1}`} onPress={() => onDelete(i)}>
-          <Image source={{ uri: `data:image/jpeg;base64,${p}` }} style={{ width: THUMB, height: THUMB, borderRadius: radius.sm }} />
-          <View style={{ position: 'absolute', top: 4, right: 4, backgroundColor: 'rgba(0,0,0,0.5)', borderRadius: 10, padding: 4 }}>
-            <Icon name="xmark" size={10} color="card" />
-          </View>
+        <Pressable key={`${i}-${p.length}`} accessibilityRole="button" accessibilityLabel={`Photo ${i + 1}. Delete`} onPress={() => onDelete(i)}>
+          <Image source={{ uri: `data:image/jpeg;base64,${p}` }} style={{ width: THUMB, height: THUMB, borderRadius: radius.control }} />
         </Pressable>
       ))}
+      {canAdd ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Add photos"
+          onPress={onAdd}
+          style={({ pressed }) => [
+            { width: THUMB, height: THUMB, borderRadius: radius.control, borderWidth: 1.5, borderStyle: 'dashed', borderColor: palette.statusGray, alignItems: 'center', justifyContent: 'center' },
+            pressed && styles.pressed,
+          ]}
+        >
+          <Icon name="plus" size={22} color="accent" />
+        </Pressable>
+      ) : null}
     </View>
   );
 }
@@ -44,22 +55,24 @@ function LogQt({ start }: { start: LogDraft }) {
   const existing: CheckIn | null = start.existing;
   // Adding to today's entry leaves room only for the photos it doesn't have yet.
   const room = start.mode === 'add' && existing ? LIMITS.photos - existing.photos.length : LIMITS.photos;
-  const [step, setStep] = useState<'photos' | 'details'>('photos');
-  const [photos, setPhotos] = useState<string[]>([start.photo]);
+  const [photos, setPhotos] = useState<string[]>(start.photos.slice(0, room));
   const [passages, setPassages] = useState<Passage[]>(existing?.passages ?? []);
   const [note, setNote] = useState(existing?.note ?? '');
-  const [busy, setBusy] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
   const suggestion = suggestedReading(groups, myCheckIns, start.day)[0] ?? null;
 
-  const takePhoto = async () => {
-    const p = await takeAnotherPhoto();
-    if (p) setPhotos((list) => [...list, p].slice(0, room));
+  const addPhotos = async () => {
+    const more = await takeMorePhotos(room - photos.length);
+    if (more.length) setPhotos((list) => [...list, ...more].slice(0, room));
   };
 
-  const close = () => {
-    if (photos.length === 0) return router.back();
-    confirm('Discard this QT?', 'Nothing has been logged yet.', 'Discard', () => router.back());
-  };
+  const remove = (index: number) =>
+    Alert.alert('Delete this photo?', undefined, [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Delete', style: 'destructive', onPress: () => setPhotos((list) => list.filter((_, i) => i !== index)) },
+    ]);
+
+  const close = () => confirm('Discard this quiet time?', 'Nothing has been logged yet.', 'Discard', () => router.back());
 
   const log = () =>
     act(async () => {
@@ -75,62 +88,23 @@ function LogQt({ start }: { start: LogDraft }) {
         shareWith,
       );
       router.back();
-    }, (b) => setBusy(b ? 'log' : null));
-
-  const header = (
-    <Stack.Screen
-      options={{
-        headerLeft: () =>
-          step === 'photos' ? (
-            <Pressable accessibilityRole="button" accessibilityLabel="Close" hitSlop={10} onPress={close}>
-              <Icon name="xmark" size={20} color="lampText" />
-            </Pressable>
-          ) : (
-            <Pressable accessibilityRole="button" accessibilityLabel="Back to photos" hitSlop={10} onPress={() => setStep('photos')}>
-              <Icon name="chevron.left" size={20} color="lampText" />
-            </Pressable>
-          ),
-      }}
-    />
-  );
-
-  if (step === 'details') {
-    return (
-      <Screen padTop={false}>
-        {header}
-        <PassageEditor passages={passages} onChange={setPassages} suggested={suggestion} />
-        <Field
-          value={note}
-          onChangeText={setNote}
-          placeholder="What stood out to you?"
-          multiline
-          maxLength={LIMITS.note}
-          style={{ minHeight: 90, textAlignVertical: 'top', marginTop: space.md }}
-        />
-        <Button label="Log" icon="checkmark" busy={busy === 'log'} onPress={log} style={{ marginTop: space.xl }} />
-      </Screen>
-    );
-  }
+    }, setBusy);
 
   return (
     <Screen padTop={false}>
-      {header}
-      {photos.length ? (
-        <>
-          <View style={{ marginTop: space.md }}>
-            <Photo base64={photos[photos.length - 1]} height={360} />
-          </View>
-          <Thumbnails photos={photos} onDelete={(i) => setPhotos((list) => list.filter((_, j) => j !== i))} />
-          <View style={[styles.row, { gap: space.sm, marginTop: space.xl }]}>
-            {photos.length < room ? (
-              <Button label="Take another" icon="camera" kind="secondary" onPress={takePhoto} style={{ flex: 1 }} />
-            ) : null}
-            <Button label="Next" onPress={() => setStep('details')} style={{ flex: 1 }} />
-          </View>
-        </>
-      ) : (
-        <Button label="Take a photo" icon="camera" onPress={takePhoto} style={{ marginTop: space.xl }} />
-      )}
+      <Stack.Screen options={{ headerLeft: () => <IconButton icon="chevron.left" label="Back" onPress={close} /> }} />
+      <Thumbnails photos={photos} canAdd={photos.length < room} onAdd={addPhotos} onDelete={remove} />
+      <PassageEditor passages={passages} onChange={setPassages} suggested={suggestion} />
+      <Field
+        label="What stood out to you?"
+        value={note}
+        onChangeText={setNote}
+        placeholder="Optional"
+        multiline
+        maxLength={LIMITS.note}
+        style={{ minHeight: 110, textAlignVertical: 'top' }}
+      />
+      <Button label="Log" busy={busy} onPress={log} style={{ marginTop: space.xl }} />
     </Screen>
   );
 }

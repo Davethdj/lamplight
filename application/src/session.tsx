@@ -12,7 +12,7 @@ import { sortFriendships, watchFriendships } from './backend/friends.ts';
 import { memberCount, watchMyGroups, type MyGroup } from './backend/groups.ts';
 import { watchMyNudges } from './backend/nudges.ts';
 import { getProfiles, toProfile } from './backend/profiles.ts';
-import { watchPinnedGroups } from './backend/settings.ts';
+import { watchMyStats, watchPinnedGroups, type MyStats } from './backend/settings.ts';
 import type { CheckIn, Friendship, Nudge, Profile } from './backend/types.ts';
 import { addDays, dayKey, type DayKey } from './domain/dates.ts';
 import { firebase, isConfigured } from './firebase.ts';
@@ -51,7 +51,11 @@ type SessionValue = {
   nudges: Nudge[];
   /** The groups you pinned to Main, or null until you've pinned or unpinned one. */
   pinnedGroups: string[] | null;
+  /** Your lifetime reading and longest streak; null until first counted. */
+  myStats: MyStats | null;
   profiles: Record<string, Profile>;
+  /** Whether someone has done their QT today, as far as their profile says. */
+  doneToday: (uid: string) => boolean;
   nameOf: (uid: string) => string;
   photoOf: (uid: string) => string | null;
   loadProfiles: (uids: readonly string[]) => void;
@@ -107,6 +111,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
   const [myCheckIns, setMyCheckIns] = useState<CheckIn[]>([]);
   const [nudges, setNudges] = useState<Nudge[]>([]);
   const [pinnedGroups, setPinnedGroups] = useState<string[] | null>(null);
+  const [myStats, setMyStats] = useState<MyStats | null>(null);
   const [profiles, setProfiles] = useState<Record<string, Profile>>({});
   const [names, setNames] = useState<Record<string, string>>({});
   const [suggestedName, setSuggestedName] = useState<string | null>(null);
@@ -126,6 +131,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
         setMyCheckIns([]);
         setNudges([]);
         setPinnedGroups(null);
+        setMyStats(null);
         setProfiles({});
         setNames({});
         requested.current.clear();
@@ -153,6 +159,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       watchMyCheckIns(db, me, addDays(today, -MY_CHECKIN_DAYS), setMyCheckIns),
       watchMyNudges(db, me, addDays(today, -6), setNudges),
       watchPinnedGroups(db, me, setPinnedGroups),
+      watchMyStats(db, me, setMyStats),
     ];
     return () => subs.forEach((u) => u());
   }, [db, me, hasProfile, today]);
@@ -243,6 +250,12 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     [me, profile, profiles],
   );
 
+  const todayCheckIn = myCheckIns.find((c) => c.day === today) ?? null;
+  const doneToday = useCallback(
+    (uid: string) => (uid === me ? todayCheckIn !== null : profiles[uid]?.streak.lastDay === today),
+    [me, todayCheckIn, profiles, today],
+  );
+
   let status: SessionStatus;
   if (!isConfigured) status = 'unconfigured';
   else if (user === undefined) status = 'loading';
@@ -268,10 +281,12 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     incoming: sorted.incoming,
     outgoing: sorted.outgoing,
     myCheckIns,
-    todayCheckIn: myCheckIns.find((c) => c.day === today) ?? null,
+    todayCheckIn,
     nudges,
     pinnedGroups,
+    myStats,
     profiles,
+    doneToday,
     nameOf,
     photoOf,
     loadProfiles,
@@ -280,6 +295,16 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     setSuggestedName,
   };
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+}
+
+/**
+ * Someone's chosen profile color (an index into profileColors), or null for the default. Safe to
+ * call outside the session, where it's always null.
+ */
+export function useProfileColor(uid: string): number | null {
+  const s = useContext(Ctx);
+  if (!s) return null;
+  return uid === s.me ? (s.profile?.color ?? null) : (s.profiles[uid]?.color ?? null);
 }
 
 /** Today's readers, group streak and member count for one group. */

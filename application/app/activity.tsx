@@ -8,8 +8,8 @@ import { relativeDay } from '../src/domain/dates.ts';
 import { namesSentence } from '../src/domain/groups.ts';
 import { formatPassages } from '../src/domain/passages.ts';
 import { useReady } from '../src/session.tsx';
-import { space } from '../src/theme.ts';
-import { Avatar, Button, Card, Empty, Pill, Screen, T, styles, useTheme } from '../src/ui.tsx';
+import { palette, space } from '../src/theme.ts';
+import { Avatar, Button, Card, Chip, Empty, Screen, T, styles } from '../src/ui.tsx';
 
 type Item =
   | { kind: 'group'; key: string; checkIn: CheckIn; groupId: string; groupName: string; sortAt: number }
@@ -19,7 +19,6 @@ const at = (c: CheckIn) => c.createdAt?.toMillis() ?? Date.parse(`${c.day}T12:00
 
 export default function Activity() {
   const { db, me, groups, friends, today, todayCheckIn, nudges, nameOf, incoming } = useReady();
-  const { palette } = useTheme();
   const [items, setItems] = useState<Item[] | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const groupKey = groups.map((g) => g.id).join(',');
@@ -64,13 +63,13 @@ export default function Activity() {
   };
 
   return (
-    <Screen padTop={false} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={palette.lamp} />}>
-      <T color="inkSoft" style={{ marginTop: space.xs }}>Check-ins from your groups and friends.</T>
+    <Screen padTop={false} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={palette.accent} />}>
+      <T color="textSecondary" style={{ marginTop: space.xs }}>Quiet times from your groups and friends.</T>
 
       {nudgedBy.length > 0 && !todayCheckIn ? (
         <Card onPress={() => router.push('/check-in')}>
           <T variant="bodyStrong">{namesSentence(nudgedBy.map(nameOf))} nudged you to read today</T>
-          <T variant="caption" color="lampText" style={{ marginTop: space.xs }}>Open today’s check-in</T>
+          <T variant="caption" color="accent" style={{ marginTop: space.xs }}>Open today’s quiet time</T>
         </Card>
       ) : null}
 
@@ -79,7 +78,7 @@ export default function Activity() {
           <T variant="bodyStrong">
             {incoming.length === 1 ? `${nameOf(incoming[0])} wants to be friends` : `${incoming.length} friend requests`}
           </T>
-          <T variant="caption" color="lampText" style={{ marginTop: space.xs }}>Open Friends to answer</T>
+          <T variant="caption" color="accent" style={{ marginTop: space.xs }}>Open Friends to answer</T>
         </Card>
       ) : null}
 
@@ -107,9 +106,9 @@ export default function Activity() {
               <Avatar uid={item.checkIn.uid} name={nameOf(item.checkIn.uid)} size={40} />
               <View style={{ flex: 1 }}>
                 <T variant="bodyStrong">{nameOf(item.checkIn.uid)}</T>
-                <T variant="caption" color="inkSoft">{relativeDay(item.checkIn.day, today)} · Friend</T>
+                <T variant="caption" color="textSecondary">{relativeDay(item.checkIn.day, today)} · Friend</T>
               </View>
-              {item.checkIn.passages.length ? <Pill label={formatPassages(item.checkIn.passages)} tone="soft" /> : null}
+              {item.checkIn.passages.length ? <Chip label={formatPassages(item.checkIn.passages)} /> : null}
             </View>
             {item.checkIn.note ? <T style={{ marginTop: space.md }}>{item.checkIn.note}</T> : null}
           </Card>

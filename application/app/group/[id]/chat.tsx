@@ -11,16 +11,15 @@ import { LIMITS, REACTIONS, type Message } from '../../../src/backend/types.ts';
 import { ReactionPicker } from '../../../src/components.tsx';
 import { canManage } from '../../../src/domain/groups.ts';
 import { useReady } from '../../../src/session.tsx';
-import { margin, radius, space } from '../../../src/theme.ts';
+import { margin, palette, radius, space } from '../../../src/theme.ts';
 import { Composer } from '../../../src/Composer.tsx';
-import { Avatar, Button, Loading, T, styles, useTheme } from '../../../src/ui.tsx';
+import { Avatar, Button, Loading, T, styles } from '../../../src/ui.tsx';
 
 const AVATAR = 28;
 
 export default function Chat() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { db, me, groups, nameOf, photoOf, loadProfiles } = useReady();
-  const { palette } = useTheme();
   const group = groups.find((g) => g.id === id);
   const [count, setCount] = useState(MESSAGE_PAGE);
   const [messages, setMessages] = useState<Message[] | null>(null);
@@ -83,23 +82,23 @@ export default function Chat() {
               // A photo needs a set width; text alone sizes the bubble.
               ...(m.photo ? { width: '72%' } : { maxWidth: '78%' }),
               gap: space.xs,
-              backgroundColor: mine ? palette.lamp : palette.card,
-              borderRadius: radius.md,
+              backgroundColor: mine ? palette.accent : palette.card,
+              borderRadius: radius.card,
               paddingHorizontal: m.photo ? space.xs : space.md,
               paddingVertical: m.photo ? space.xs : space.sm,
             }}
           >
-            {!mine ? <T variant="caption" color="inkSoft" style={m.photo ? { paddingHorizontal: space.sm } : null}>{name}</T> : null}
+            {!mine ? <T variant="caption" color="textSecondary" style={m.photo ? { paddingHorizontal: space.sm } : null}>{name}</T> : null}
             {m.photo ? (
               <Image
                 accessibilityLabel={mine ? 'Your photo' : `Photo from ${name}`}
                 source={{ uri: `data:image/jpeg;base64,${m.photo}` }}
-                style={{ width: '100%', aspectRatio: 1, borderRadius: radius.sm }}
+                style={{ width: '100%', aspectRatio: 1, borderRadius: radius.control }}
                 resizeMode="cover"
               />
             ) : null}
             {m.text ? (
-              <T color={mine ? 'onLamp' : 'ink'} style={m.photo ? { paddingHorizontal: space.sm, paddingBottom: space.xs } : null}>
+              <T color={mine ? 'onAccent' : 'textPrimary'} style={m.photo ? { paddingHorizontal: space.sm, paddingBottom: space.xs } : null}>
                 {m.text}
               </T>
             ) : null}
@@ -127,11 +126,11 @@ export default function Chat() {
                   }}
                   style={[
                     styles.row,
-                    { gap: 3, paddingHorizontal: 8, paddingVertical: 2, borderRadius: radius.pill, backgroundColor: selected ? palette.lamp : palette.cardAlt },
+                    { gap: 3, paddingHorizontal: 8, paddingVertical: 2, borderRadius: radius.round, backgroundColor: selected ? palette.accent : palette.track },
                   ]}
                 >
                   <T variant="caption">{emoji}</T>
-                  <T variant="caption" color={selected ? 'onLamp' : 'inkSoft'}>{n}</T>
+                  <T variant="caption" color={selected ? 'onAccent' : 'textSecondary'}>{n}</T>
                 </Pressable>
               );
             })}
@@ -142,7 +141,7 @@ export default function Chat() {
   };
 
   return (
-    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: palette.paper }} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={100}>
+    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: palette.background }} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={100}>
       <FlatList
         inverted
         data={newestFirst}
@@ -150,7 +149,7 @@ export default function Chat() {
         contentContainerStyle={{ padding: margin, gap: space.md }}
         keyboardDismissMode="interactive"
         keyboardShouldPersistTaps="handled"
-        ListEmptyComponent={<T color="inkSoft" align="center" style={{ marginTop: space.xxl }}>Say hello to {group.name}.</T>}
+        ListEmptyComponent={<T color="textSecondary" align="center" style={{ marginTop: space.xxl }}>Say hello to {group.name}.</T>}
         // Inverted, so the footer shows above the oldest message.
         ListFooterComponent={
           messages.length >= count ? (

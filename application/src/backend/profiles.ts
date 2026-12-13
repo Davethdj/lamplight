@@ -30,6 +30,8 @@ export function toProfile(uid: string, data: Record<string, unknown> | undefined
     username: typeof data.username === 'string' ? data.username : null,
     streak: (data.streak as Profile['streak']) ?? EMPTY_STREAK,
     photo: typeof data.photo === 'string' ? data.photo : null,
+    color: typeof data.color === 'number' && data.color >= 0 && data.color < LIMITS.profileColors ? data.color : null,
+    verse: typeof data.verse === 'string' && data.verse ? data.verse : null,
     createdAt: (data.createdAt as Profile['createdAt']) ?? null,
   };
 }
@@ -70,7 +72,7 @@ export async function createProfile(db: Firestore, uid: string, rawName: string,
         photo: null,
         createdAt: serverTimestamp(),
       });
-      return { uid, name, friendCode: code, username, streak: EMPTY_STREAK, photo: null } satisfies Profile;
+      return { uid, name, friendCode: code, username, streak: EMPTY_STREAK, photo: null, color: null, verse: null } satisfies Profile;
     });
     if (made) return made;
   }
@@ -86,6 +88,13 @@ export async function renameProfile(db: Firestore, uid: string, rawName: string,
 }
 
 /** Sets or clears your profile picture (a small square JPEG as base64). */
+/** Sets your profile color (an index into the profile colors) and favorite verse; null clears either. */
+export async function setProfileDetails(db: Firestore, uid: string, details: { color: number | null; verse: string | null }): Promise<void> {
+  const verse = details.verse?.trim().replace(/\s+/g, ' ').slice(0, LIMITS.verse) || null;
+  const color = details.color !== null && Number.isInteger(details.color) && details.color >= 0 && details.color < LIMITS.profileColors ? details.color : null;
+  await updateDoc(doc(db, 'users', uid), { color, verse });
+}
+
 export async function setProfilePhoto(db: Firestore, uid: string, photo: string | null): Promise<void> {
   if (photo && photo.length > LIMITS.avatar) throw new AppError('That picture is too large. Try another.');
   await updateDoc(doc(db, 'users', uid), { photo });

@@ -14,6 +14,10 @@ export type Profile = {
   streak: Streak;
   /** A small square JPEG as base64, or null for initials. */
   photo: string | null;
+  /** Which of the profile colors your initials sit on (an index into profileColors); null for the default. */
+  color: number | null;
+  /** A verse you chose to show on your profile. */
+  verse: string | null;
   createdAt?: Timestamp | null;
 };
 
@@ -29,6 +33,8 @@ export type Group = {
   /** open: the code lets anyone in. approval: the code sends a request an admin approves. */
   joinMode: JoinMode;
   plan: Plan | null;
+  /** The passage an admin chose for the group to read this week; `week` is the week's first day. */
+  weekPassage: { week: DayKey; passage: Passage } | null;
   createdAt?: Timestamp | null;
 };
 
@@ -103,6 +109,10 @@ export type Nudge = { id: string; from: string; groupId: string; day: DayKey; cr
 
 export const LIMITS = {
   name: 40,
+  /** A favorite verse on your profile. */
+  verse: 120,
+  /** The profile colors there are to choose from. */
+  profileColors: 5,
   note: 1000,
   comment: 500,
   message: 1000,

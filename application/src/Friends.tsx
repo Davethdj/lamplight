@@ -1,31 +1,31 @@
-// Friends on People and the Friends page: who read today, as a compact row of faces or a full list.
+// Friends on People and the Friends page: who's done today, as a compact row of faces or a full list.
 import { useCallback, useMemo, useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import { friendsCheckInsOn } from './backend/checkins.ts';
 import type { CheckIn } from './backend/types.ts';
-import { StreakBadge } from './components.tsx';
 import { formatPassages } from './domain/passages.ts';
 import { extendStreak, liveStreak } from './domain/streaks.ts';
 import { useReady } from './session.tsx';
+import { StatusAvatar, Streak } from './progress.tsx';
 import { space } from './theme.ts';
-import { Avatar, Card, T, styles } from './ui.tsx';
+import { Card, Chevron, T, styles } from './ui.tsx';
 
 /** Friends whose day is looked up, one read each. Past this, they show without today's status. */
 const FRIENDS_LOOKED_UP = 50;
 
-/** A person with their picture, name and streak, or whatever `children` puts on the right. */
+/** A person with their face, name and leaf streak, or whatever `children` puts on the right. */
 export function PersonRow({ uid, subtitle, children, onPress }: { uid: string; subtitle?: string; children?: React.ReactNode; onPress?: () => void }) {
-  const { me, profile, nameOf, photoOf, profiles, today } = useReady();
+  const { me, profile, nameOf, photoOf, profiles, today, doneToday } = useReady();
   const streak = liveStreak(uid === me ? profile?.streak : profiles[uid]?.streak, today);
   const body = (
-    <View style={[styles.row, { gap: space.md, paddingVertical: space.sm }]}>
-      <Avatar uid={uid} name={nameOf(uid)} size={42} photo={photoOf(uid)} />
-      <View style={{ flex: 1 }}>
+    <View style={[styles.row, { gap: space.md, paddingVertical: space.xs }]}>
+      <StatusAvatar uid={uid} name={nameOf(uid)} size={42} photo={photoOf(uid)} done={doneToday(uid)} />
+      <View style={{ flex: 1, gap: 2 }}>
         <T variant="bodyStrong" numberOfLines={1}>{nameOf(uid)}</T>
-        {subtitle ? <T variant="caption" color="inkSoft">{subtitle}</T> : null}
+        {subtitle ? <T variant="caption" color="textSecondary">{subtitle}</T> : <Streak count={streak} size="sm" />}
       </View>
-      {children ?? <StreakBadge count={streak} />}
+      {children ?? (onPress ? <Chevron /> : null)}
     </View>
   );
   if (!onPress) return body;
@@ -59,22 +59,15 @@ function useFriendsToday() {
   return { ordered, read };
 }
 
-/** One row of small faces, a green ring for each friend who read today. Tapping a face opens them. */
+/** One row of small faces, gold rings first for friends who are done today. Tapping one opens them. */
 export function FriendsStrip() {
   const { nameOf, photoOf } = useReady();
   const { ordered, read } = useFriendsToday();
   return (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.md, paddingVertical: space.xs }}>
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.sm, paddingVertical: space.xs }}>
       {ordered.map((uid) => (
-        <Pressable
-          key={uid}
-          accessibilityRole="button"
-          accessibilityLabel={`${nameOf(uid)}${uid in read ? (read[uid] ? ', read today' : ', not yet today') : ''}`}
-          onPress={() => router.push(`/person/${uid}`)}
-          style={{ alignItems: 'center', width: 52, gap: 4 }}
-        >
-          <Avatar uid={uid} name={nameOf(uid)} size={40} photo={photoOf(uid)} done={!!read[uid]} />
-          <T variant="caption" color="inkSoft" numberOfLines={1}>{nameOf(uid).split(' ')[0]}</T>
+        <Pressable key={uid} accessibilityRole="button" accessibilityLabel={nameOf(uid)} onPress={() => router.push(`/person/${uid}`)}>
+          <StatusAvatar uid={uid} name={nameOf(uid)} size={36} photo={photoOf(uid)} done={!!read[uid]} />
         </Pressable>
       ))}
     </ScrollView>
@@ -99,16 +92,16 @@ export function FriendsList() {
             onPress={() => router.push(`/person/${uid}`)}
             style={[styles.row, { gap: space.md, paddingVertical: space.sm }]}
           >
-            <Avatar uid={uid} name={nameOf(uid)} size={40} photo={photoOf(uid)} done={!!checkIn} />
+            <StatusAvatar uid={uid} name={nameOf(uid)} size={40} photo={photoOf(uid)} done={!!checkIn} />
             <View style={{ flex: 1 }}>
               <T variant="bodyStrong" numberOfLines={1}>{nameOf(uid)}</T>
               {looked ? (
-                <T variant="caption" color={checkIn ? 'done' : 'inkFaint'} numberOfLines={1}>
-                  {checkIn ? (checkIn.passages.length ? `Read ${formatPassages(checkIn.passages)}` : 'Read today') : 'Not yet today'}
+                <T variant="caption" color="textSecondary" numberOfLines={1}>
+                  {checkIn ? (checkIn.passages.length ? formatPassages(checkIn.passages) : 'Done today') : 'Not yet today'}
                 </T>
               ) : null}
             </View>
-            <StreakBadge count={streak} />
+            <Streak count={streak} size="sm" />
           </Pressable>
         );
       })}

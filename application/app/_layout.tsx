@@ -3,9 +3,12 @@ import { Stack, router } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import * as Notifications from 'expo-notifications';
 import { StatusBar } from 'expo-status-bar';
+import { Newsreader_500Medium_Italic, Newsreader_600SemiBold } from '@expo-google-fonts/newsreader';
+import { Figtree_400Regular, Figtree_600SemiBold } from '@expo-google-fonts/figtree';
+import { useFonts } from 'expo-font';
 import { SessionProvider, useSession } from '../src/session.tsx';
 import { useBackgroundSync } from '../src/sync.ts';
-import { useTheme } from '../src/ui.tsx';
+import { palette, typography } from '../src/theme.ts';
 
 SplashScreen.preventAutoHideAsync().catch(() => undefined);
 
@@ -21,26 +24,30 @@ function useReminderTaps(ready: boolean) {
 
 function RootStack() {
   const { status } = useSession();
-  const { palette, isDark } = useTheme();
+  const [fontsLoaded, fontError] = useFonts({ Newsreader_500Medium_Italic, Newsreader_600SemiBold, Figtree_400Regular, Figtree_600SemiBold });
+  const fontsReady = fontsLoaded || fontError !== null;
   useBackgroundSync();
   useReminderTaps(status === 'ready');
 
   useEffect(() => {
-    if (status !== 'loading') SplashScreen.hideAsync().catch(() => undefined);
-  }, [status]);
+    if (status !== 'loading' && fontsReady) SplashScreen.hideAsync().catch(() => undefined);
+  }, [status, fontsReady]);
+
+  if (!fontsReady) return null;
 
   const modal = { presentation: 'modal' as const, headerShown: true };
   return (
     <>
-      <StatusBar style={isDark ? 'light' : 'dark'} />
+      <StatusBar style="dark" />
       <Stack
         screenOptions={{
-          headerTintColor: palette.lampText,
-          headerStyle: { backgroundColor: palette.paper },
-          headerTitleStyle: { color: palette.ink },
+          // Headers float over the page, so its glow runs up behind them.
+          headerTransparent: true,
+          headerTintColor: palette.accent,
+          headerTitleStyle: { color: palette.textPrimary, fontFamily: typography.heading.fontFamily, fontSize: typography.heading.fontSize },
           headerShadowVisible: false,
           headerBackButtonDisplayMode: 'minimal',
-          contentStyle: { backgroundColor: palette.paper },
+          contentStyle: { backgroundColor: palette.background },
         }}
       >
         <Stack.Protected guard={status === 'unconfigured'}>
@@ -55,17 +62,18 @@ function RootStack() {
         <Stack.Protected guard={status === 'ready'}>
           <Stack.Screen name="(tabs)" options={{ headerShown: false, title: 'Main' }} />
           <Stack.Screen name="group/[id]/index" options={{ title: '' }} />
+          <Stack.Screen name="group/[id]/notes" options={{ title: 'Notes' }} />
           <Stack.Screen name="group/[id]/add" options={{ ...modal, title: 'Add members' }} />
           <Stack.Screen name="group/[id]/settings" options={{ title: 'Group settings' }} />
           <Stack.Screen name="group/[id]/chat" options={{ title: 'Chat' }} />
           <Stack.Screen name="group/[id]/week" options={{ title: 'Weekly recap' }} />
           <Stack.Screen name="group/[id]/members" options={{ title: 'Members' }} />
           <Stack.Screen name="group/[id]/prayers" options={{ title: 'Prayer requests' }} />
-          <Stack.Screen name="group/[id]/checkin/[cid]" options={{ title: 'Check-in' }} />
+          <Stack.Screen name="group/[id]/checkin/[cid]" options={{ title: 'Quiet time' }} />
           <Stack.Screen name="person/[uid]" options={{ title: '' }} />
-          <Stack.Screen name="check-in" options={{ ...modal, title: 'Check in' }} />
-          <Stack.Screen name="log-qt" options={{ presentation: 'fullScreenModal', headerShown: true, title: 'Log QT' }} />
-          <Stack.Screen name="camera" options={{ presentation: 'fullScreenModal', headerShown: false, title: 'Camera' }} />
+          <Stack.Screen name="check-in" options={{ ...modal, title: 'Today' }} />
+          <Stack.Screen name="log-qt" options={{ presentation: 'fullScreenModal', headerShown: true, title: 'Log quiet time' }} />
+          <Stack.Screen name="camera" options={{ presentation: 'fullScreenModal', headerShown: false, title: 'Camera', statusBarStyle: 'light' }} />
           <Stack.Screen name="new-group" options={{ ...modal, title: 'New group' }} />
           <Stack.Screen name="join/index" options={{ ...modal, title: 'Join a group' }} />
           <Stack.Screen name="join/[code]" options={{ ...modal, title: 'Join a group' }} />

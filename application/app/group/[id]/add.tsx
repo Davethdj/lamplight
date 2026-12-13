@@ -6,13 +6,12 @@ import { act } from '../../../src/act.ts';
 import { addMembers, membersByIds } from '../../../src/backend/groups.ts';
 import { groupInviteMessage } from '../../../src/links.ts';
 import { useReady } from '../../../src/session.tsx';
-import { space } from '../../../src/theme.ts';
-import { Avatar, Button, Card, Icon, Loading, Screen, SectionTitle, T, styles, useTheme } from '../../../src/ui.tsx';
+import { palette, radius, space } from '../../../src/theme.ts';
+import { Avatar, Button, Card, Icon, Loading, Screen, SectionTitle, T, styles } from '../../../src/ui.tsx';
 
 export default function AddMembers() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { db, groups, friends, nameOf, photoOf, memberCounts, refreshCounts } = useReady();
-  const { palette } = useTheme();
   const group = groups.find((g) => g.id === id);
   const [inGroup, setInGroup] = useState<Set<string> | null>(null);
   const [picked, setPicked] = useState<string[]>([]);
@@ -60,14 +59,14 @@ export default function AddMembers() {
     <Screen padTop={false}>
       <T variant="heading">{group.name}</T>
       {count !== undefined ? (
-        <T color="inkSoft" style={{ marginTop: space.xs }}>
+        <T color="textSecondary" style={{ marginTop: space.xs }}>
           {count} {count === 1 ? 'member' : 'members'}
         </T>
       ) : null}
 
       <SectionTitle>Invite with a link</SectionTitle>
       <Card style={{ alignItems: 'center' }}>
-        <T color="inkSoft" align="center">
+        <T color="textSecondary" align="center">
           {group.joinMode === 'approval'
             ? 'Anyone with the link or code can ask to join, and an admin lets them in.'
             : 'Anyone with the link or code joins straight away.'}
@@ -75,7 +74,7 @@ export default function AddMembers() {
         <Pressable accessibilityRole="button" accessibilityLabel={`Copy code ${group.inviteCode}`} onPress={copy} style={{ marginTop: space.md }}>
           <T variant="code" selectable>{group.inviteCode}</T>
         </Pressable>
-        <T variant="caption" color="lampText">{copied ? 'Copied' : 'Tap the code to copy it'}</T>
+        <T variant="caption" color="accent">{copied ? 'Copied' : 'Tap the code to copy it'}</T>
         <Button label="Share invite" icon="square.and.arrow.up" onPress={share} style={{ marginTop: space.md, alignSelf: 'stretch' }} />
       </Card>
 
@@ -84,7 +83,7 @@ export default function AddMembers() {
         <Loading />
       ) : candidates.length === 0 ? (
         <Card>
-          <T color="inkSoft">
+          <T color="textSecondary">
             {friends.length === 0 ? 'Once you add friends, you can put them in this group with one tap.' : 'All your friends are in this group.'}
           </T>
           <Button label="Add a friend" kind="secondary" icon="person.badge.plus" onPress={() => router.push('/add-friend')} style={{ marginTop: space.md }} />
@@ -108,15 +107,15 @@ export default function AddMembers() {
                   style={{
                     width: 26,
                     height: 26,
-                    borderRadius: 13,
+                    borderRadius: radius.round,
                     borderWidth: 2,
-                    borderColor: on ? palette.lamp : palette.divider,
-                    backgroundColor: on ? palette.lamp : 'transparent',
+                    borderColor: on ? palette.accent : palette.border,
+                    backgroundColor: on ? palette.accent : 'transparent',
                     alignItems: 'center',
                     justifyContent: 'center',
                   }}
                 >
-                  {on ? <Icon name="checkmark" size={14} color="onLamp" /> : null}
+                  {on ? <Icon name="checkmark" size={14} color="onAccent" /> : null}
                 </View>
               </Pressable>
             );

@@ -31,6 +31,7 @@ import { addDays, type DayKey } from '../domain/dates.ts';
 import { groupCheckInId } from '../domain/groups.ts';
 import type { Passage } from '../domain/passages.ts';
 import { streakFromDays, type Streak } from '../domain/streaks.ts';
+import { addToMyStats } from './settings.ts';
 import { AppError, LIMITS, type CheckIn, type CheckInInput, type Comment, type Group } from './types.ts';
 
 function readPassages(data: Record<string, unknown>): Passage[] {
@@ -63,7 +64,7 @@ export function toCheckIn(id: string, data: Record<string, unknown>): CheckIn {
 
 export function cleanCheckIn(input: CheckInInput): CheckInInput {
   const note = input.note?.trim() ? input.note.trim().slice(0, LIMITS.note) : null;
-  if (input.photos.length > LIMITS.photos) throw new AppError(`A check-in holds up to ${LIMITS.photos} photos.`);
+  if (input.photos.length > LIMITS.photos) throw new AppError(`A quiet time holds up to ${LIMITS.photos} photos.`);
   if (input.photos.some((p) => p.length > LIMITS.photo)) throw new AppError('That photo is too large. Try another.');
   const passages = input.passages.slice(0, LIMITS.passages);
   if (passages.length === 0 && !note && input.photos.length === 0) throw new AppError('Add a photo, a passage or a note to check in.');
@@ -114,7 +115,7 @@ export async function checkIn(db: Firestore, me: string, raw: CheckInInput, grou
   return refreshMyStreak(db, me, input.day);
 }
 
-/** Recomputes your stored streak from your last 400 days of check-ins. */
+/** Recomputes your stored streak from your last 400 days of check-ins, and adds them to your lifetime reading. */
 export async function refreshMyStreak(db: Firestore, me: string, today: DayKey): Promise<Streak> {
   const snap = await getDocs(
     query(collection(db, 'users', me, 'checkins'), where('day', '>=', addDays(today, -400)), orderBy('day', 'desc')),
@@ -124,6 +125,9 @@ export async function refreshMyStreak(db: Firestore, me: string, today: DayKey):
   const count = latest ? streakFromDays(days, latest) : 0;
   const streak: Streak = latest ? { count, lastDay: latest } : { count: 0, lastDay: null };
   await updateDoc(doc(db, 'users', me), { streak });
+  // The same days count toward your lifetime reading and longest streak.
+  const read = snap.docs.map((d) => ({ day: String(d.data().day), passages: (d.data().passages ?? []) as Passage[] }));
+  await addToMyStats(db, me, read, count).catch(() => undefined);
   return streak;
 }
 

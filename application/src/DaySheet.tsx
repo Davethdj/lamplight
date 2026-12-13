@@ -1,4 +1,4 @@
-// Who did their QT on one of a group's days, in a glass sheet over the group page.
+// Who did their QT on one of a group's days, in a bottom sheet over the group page.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
 import type { DocumentSnapshot } from 'firebase/firestore';
@@ -6,18 +6,18 @@ import { membersByIds, membersPage, sortName } from './backend/groups.ts';
 import type { Member } from './backend/types.ts';
 import { parseDayKey, type DayKey } from './domain/dates.ts';
 import { useReady } from './session.tsx';
-import { GlassSheet } from './GlassSheet.tsx';
-import { StatusOutline } from './status.tsx';
-import { onGlass, space } from './theme.ts';
-import { Avatar, T } from './ui.tsx';
+import { StatusAvatar } from './progress.tsx';
+import { BottomSheet } from './sheets.tsx';
+import { space } from './theme.ts';
+import { T } from './ui.tsx';
 
 /** A day tapped on the group page, with who read on it. */
 export type PickedDay = { day: DayKey; readers: readonly string[] };
 
-const FACE = 56;
-const OUTLINE = 2.5;
-const GAP = 2;
+const FACE = 52;
 const PAGE = 60;
+/** Members who weren't done that day are dimmed; their names stay readable. */
+const DIMMED = 0.45;
 
 /**
  * The group's members, a page at a time in name order, kept while the sheet is mounted (the group
@@ -73,19 +73,15 @@ function useMembers(groupId: string) {
   return { known, order, nextPage, prepare, more: () => cursor.current !== null };
 }
 
-/** One face in the grid: a gold outline if they read that day, else a gray one, dimmed. */
+/** One face in the grid: a gold ring if they were done that day, else a gray one, dimmed. */
 function Face({ member, read, label }: { member: Member; read: boolean; label: string }) {
   const { photoOf } = useReady();
   return (
-    <View
-      accessible
-      accessibilityLabel={`${label}, ${read ? 'did their QT' : 'not that day'}`}
-      style={{ width: '33.333%', alignItems: 'center', paddingVertical: space.sm, opacity: read ? 1 : 0.45 }}
-    >
-      <StatusOutline done={read} radius={FACE} width={OUTLINE} gap={GAP} gapColor={onGlass.card}>
-        <Avatar uid={member.uid} name={member.name} size={FACE} photo={photoOf(member.uid)} />
-      </StatusOutline>
-      <T variant="caption" numberOfLines={1} style={{ marginTop: 6, maxWidth: '92%' }}>
+    <View accessible accessibilityLabel={`${label}, ${read ? 'done' : 'not done'}`} style={{ width: '33.333%', alignItems: 'center', paddingVertical: space.sm }}>
+      <View style={{ opacity: read ? 1 : DIMMED }}>
+        <StatusAvatar uid={member.uid} name={member.name} size={FACE} photo={photoOf(member.uid)} done={read} />
+      </View>
+      <T variant={read ? 'captionStrong' : 'caption'} color={read ? 'textPrimary' : 'textSecondary'} numberOfLines={1} style={{ marginTop: space.xs, maxWidth: '92%' }}>
         {label}
       </T>
     </View>
@@ -124,14 +120,14 @@ export function DaySheet({ groupId, total, picked, onClose }: {
   const read = [...readerSet].map((u) => known[u]).filter((m): m is Member => !!m).sort(byName);
   const notRead = order.filter((u) => !readerSet.has(u)).map((u) => known[u]).filter((m): m is Member => !!m);
   const done = ready ? read.length : Math.min(readerSet.size, total);
-  const title = picked ? parseDayKey(picked.day).toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' }) : '';
+  const title = picked ? parseDayKey(picked.day).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' }) : '';
 
   return (
-    <GlassSheet
+    <BottomSheet
       openKey={picked}
       onClose={onClose}
       title={title}
-      trailing={`${done} of ${total}`}
+      subtitle={`${done} of ${total}`}
       loading={!ready}
       onEndReached={() => {
         if (more()) nextPage();
@@ -140,6 +136,6 @@ export function DaySheet({ groupId, total, picked, onClose }: {
     >
       {read.map((m) => <Face key={m.uid} member={m} read label={m.uid === me ? 'You' : m.name} />)}
       {notRead.map((m) => <Face key={m.uid} member={m} read={false} label={m.uid === me ? 'You' : m.name} />)}
-    </GlassSheet>
+    </BottomSheet>
   );
 }

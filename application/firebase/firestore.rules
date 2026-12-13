@@ -1,16 +1,19 @@
 rules_version = '2';
 
-// Lamplight data rules. Every rule here is exercised by test/emulator/rules.test.ts.
+// Wellspring data rules. Every rule here is exercised by test/emulator/rules.test.ts.
 // Groups have no size limit: membership is one document per person, never a list on the group.
 //
-//   users/{uid}                          profile: name, friend code, username, streak, picture
+//   users/{uid}                          profile: name, friend code, username, streak, picture,
+//                                        profile color, favorite verse
 //   users/{uid}/checkins/{day}           your check-in for a day; you and your friends read it
+//   users/{uid}/settings/{main|stats}    your pinned groups, and your lifetime reading; only you
 //   users/{uid}/nudges/{from_day}        a group member's reminder to read today
 //   friendCodes/{code}                   code -> uid, for adding a friend
 //   usernames/{name}                     username -> uid, so each is taken once
 //   friendships/{a_b}                    a friend request or friendship between two people
 //   groupCodes/{code}                    code -> group id, name and join mode, for joining
-//   groups/{gid}                         name, description, picture, owner, code, join mode, plan
+//   groups/{gid}                         name, description, picture, owner, code, join mode, plan,
+//                                        this week's passage
 //   groups/{gid}/members/{uid}           one per member, with a role (admin or member)
 //   groups/{gid}/requests/{uid}          a request to join a group that approves new members
 //   groups/{gid}/days/{day}              readers: who checked in that day
@@ -73,6 +76,12 @@ service cloud.firestore {
         && optionalImage(d.get('photo', null), 400000)
         && validPhotos(d.get('photos', []));
     }
+    // This week's passage: the week's first day and one passage, chosen by an admin.
+    function validWeekPassage(w) {
+      return w == null || (w is map && w.keys().hasOnly(['week', 'passage']) && isDay(w.week)
+        && w.passage is map && w.passage.keys().hasOnly(['book', 'from', 'to', 'verses'])
+        && shortText(w.passage.book, 40) && w.passage.from is int && w.passage.to is int);
+    }
     function validPlan(p) {
       return p == null || (p is map && p.keys().hasOnly(['title', 'start', 'end', 'days', 'startDay'])
         && shortText(p.title, 60) && p.days is int && p.days >= 1 && p.days <= 730 && isDay(p.startDay)
@@ -99,7 +108,7 @@ service cloud.firestore {
         && request.resource.data.createdAt == request.time;
       // A new username must be claimed in usernames/ in the same write, and the old one freed.
       allow update: if signedIn() && me() == uid
-        && changed().hasOnly(['name', 'streak', 'photo', 'username'])
+        && changed().hasOnly(['name', 'streak', 'photo', 'username', 'color', 'verse'])
         && (!changed().hasAny(['username']) || (
           isUsername(request.resource.data.username)
           && getAfter(/databases/$(database)/documents/usernames/$(request.resource.data.username)).data.uid == uid
@@ -107,16 +116,24 @@ service cloud.firestore {
             || !existsAfter(/databases/$(database)/documents/usernames/$(resource.data.username)))))
         && shortText(request.resource.data.name, 40)
         && validStreak(request.resource.data.streak)
-        && optionalImage(request.resource.data.get('photo', null), 40000);
+        && optionalImage(request.resource.data.get('photo', null), 40000)
+        && (request.resource.data.get('color', null) == null
+          || (request.resource.data.color is int && request.resource.data.color >= 0 && request.resource.data.color < 5))
+        && (request.resource.data.get('verse', null) == null || shortText(request.resource.data.verse, 120));
       allow delete: if signedIn() && me() == uid;
 
-      // Your own settings: the groups you pinned to Main. Only you read or write them.
+      // Your own settings and totals: main holds the groups you pinned to Main; stats your
+      // lifetime reading (chapters as a hex bitmap, one bit per chapter) and longest streak.
+      // Only you read or write them.
       match /settings/{name} {
         allow read, delete: if signedIn() && me() == uid;
-        allow create, update: if signedIn() && me() == uid && name == 'main'
+        allow create, update: if signedIn() && me() == uid && ((name == 'main'
           && request.resource.data.keys().hasOnly(['pinnedGroups'])
           && request.resource.data.pinnedGroups is list
-          && request.resource.data.pinnedGroups.size() <= 3;
+          && request.resource.data.pinnedGroups.size() <= 3) || (name == 'stats'
+          && request.resource.data.keys().hasOnly(['chapters', 'longestStreak'])
+          && request.resource.data.chapters is string && request.resource.data.chapters.size() <= 300
+          && request.resource.data.longestStreak is int && request.resource.data.longestStreak >= 0));
       }
 
       match /checkins/{day} {
@@ -225,12 +242,13 @@ service cloud.firestore {
       allow update: if signedIn() && (
         // Admins change the group's details or swap its invite code.
         (isAdmin(gid)
-          && changed().hasOnly(['name', 'description', 'photo', 'joinMode', 'plan', 'inviteCode'])
+          && changed().hasOnly(['name', 'description', 'photo', 'joinMode', 'plan', 'inviteCode', 'weekPassage'])
           && shortText(request.resource.data.name, 40)
           && optionalText(request.resource.data.description, 300)
           && optionalImage(request.resource.data.photo, 40000)
           && request.resource.data.joinMode in ['open', 'approval']
           && validPlan(request.resource.data.plan)
+          && validWeekPassage(request.resource.data.get('weekPassage', null))
           && (request.resource.data.inviteCode == resource.data.inviteCode
               || getAfter(/databases/$(database)/documents/groupCodes/$(request.resource.data.inviteCode)).data.groupId == gid))
         // The owner hands the group to another member (when transferring or leaving).

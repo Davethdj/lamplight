@@ -24,7 +24,7 @@ export function monthInsights(checkIns: readonly { day: DayKey; passages: readon
   return { days, books };
 }
 
-/** Days with a check-in in each of the last `weeks` weeks (Sunday to Saturday), oldest first, ending with this week. */
+/** Days with a check-in in each of the last `weeks` weeks (Monday to Sunday), oldest first, ending with this week. */
 export function weeklyReport(days: Iterable<DayKey>, today: DayKey, weeks: number): { start: DayKey; days: number }[] {
   const read = new Set(days);
   const thisWeek = weekOf(today)[0];

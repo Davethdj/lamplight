@@ -28,6 +28,7 @@ import {
 import { generateCode, isValidCode, normalizeCode } from '../domain/codes.ts';
 import type { DayKey } from '../domain/dates.ts';
 import { cleanDescription, cleanGroupName, type Role } from '../domain/groups.ts';
+import type { Passage } from '../domain/passages.ts';
 import { cleanPlan, type Plan } from '../domain/plans.ts';
 import { AppError, LIMITS, isPermissionError, type Group, type JoinMode, type JoinRequest, type Member } from './types.ts';
 
@@ -70,8 +71,15 @@ export function toGroup(id: string, data: Record<string, unknown>): Group {
     inviteCode: String(data.inviteCode ?? ''),
     joinMode: data.joinMode === 'approval' ? 'approval' : 'open',
     plan: (data.plan as Plan | null) ?? null,
+    weekPassage: (data.weekPassage as Group['weekPassage']) ?? null,
     createdAt: (data.createdAt as Group['createdAt']) ?? null,
   };
+}
+
+/** Sets the passage the group reads this week (the week starting `week`), or clears it. Admins only. */
+export async function setWeekPassage(db: Firestore, groupId: string, week: DayKey, passage: Passage | null): Promise<void> {
+  const clean = passage ? { book: passage.book, from: passage.from, to: passage.to, ...(passage.verses ? { verses: passage.verses } : {}) } : null;
+  await updateDoc(doc(db, 'groups', groupId), { weekPassage: clean ? { week, passage: clean } : null });
 }
 
 export function toMember(uid: string, data: Record<string, unknown>): Member {
@@ -115,7 +123,7 @@ export async function createGroup(
       tx.set(codeRef, { groupId: ref.id, name, joinMode });
       return true;
     });
-    if (made) return { id: ref.id, name, description, photo: null, ownerId: me.uid, inviteCode: code, joinMode, plan: null };
+    if (made) return { id: ref.id, name, description, photo: null, ownerId: me.uid, inviteCode: code, joinMode, plan: null, weekPassage: null };
   }
   throw new AppError('Could not make an invite code for the group. Try again.');
 }
@@ -285,7 +293,7 @@ export async function updateGroup(
   if (changes.joinMode !== undefined) next.joinMode = changes.joinMode;
   if (changes.plan !== undefined) {
     const plan = changes.plan ? cleanPlan(changes.plan) : null;
-    if (changes.plan && !plan) throw new AppError('That plan has a book Lamplight doesn’t know.');
+    if (changes.plan && !plan) throw new AppError('That plan has a book Wellspring doesn’t know.');
     next.plan = plan;
   }
   if (Object.keys(next).length === 0) return;

@@ -9,8 +9,8 @@ import { makePassage, type Passage } from '../src/domain/passages.ts';
 import { PassageEditor, suggestedReading } from '../src/PassagePicker.tsx';
 import { choosePhoto } from '../src/photo.ts';
 import { useReady } from '../src/session.tsx';
-import { space } from '../src/theme.ts';
-import { Button, Card, Field, Icon, Photo, Screen, SectionTitle, Segmented, T, styles, useTheme } from '../src/ui.tsx';
+import { palette, radius, space } from '../src/theme.ts';
+import { Button, Card, Field, Icon, Photo, Screen, SectionTitle, Segmented, T, styles } from '../src/ui.tsx';
 
 export default function CheckInScreen() {
   const { db, me, today, myCheckIns, groups } = useReady();
@@ -19,7 +19,6 @@ export default function CheckInScreen() {
     readingBook?: string;
     readingChapter?: string;
   }>();
-  const { palette } = useTheme();
   const yesterday = addDays(today, -1);
   const [day, setDay] = useState<DayKey>(today);
   const existing = myCheckIns.find((c) => c.day === day) ?? null;
@@ -62,7 +61,7 @@ export default function CheckInScreen() {
     }, (b) => setBusy(b ? 'photo' : null));
 
   const undo = () =>
-    confirm(`Take back ${day === today ? 'today’s' : 'yesterday’s'} check-in?`, 'It comes off your groups and your streak is counted again.', 'Take back', () =>
+    confirm(`Take back ${day === today ? 'today’s' : 'yesterday’s'} quiet time?`, 'It comes off your groups and your streak is counted again.', 'Take back', () =>
       act(async () => {
         await undoCheckIn(db, me, day, groups.map((g) => g.id));
         router.back();
@@ -80,7 +79,7 @@ export default function CheckInScreen() {
         onChange={switchDay}
       />
       {day === yesterday && !existing ? (
-        <T variant="caption" color="inkSoft" style={{ marginTop: space.sm }}>Forgot to check in yesterday? Add it here and your streak counts it.</T>
+        <T variant="caption" color="textSecondary" style={{ marginTop: space.sm }}>Forgot to check in yesterday? Add it here and your streak counts it.</T>
       ) : null}
 
       <PassageEditor passages={passages} onChange={setPassages} suggested={suggestion[0] ?? null} />
@@ -106,9 +105,9 @@ export default function CheckInScreen() {
                 accessibilityLabel={`Remove photo ${i + 1}`}
                 hitSlop={8}
                 onPress={() => setPhotos((list) => list.filter((_, j) => j !== i))}
-                style={{ position: 'absolute', top: space.xs, right: space.xs, backgroundColor: 'rgba(0,0,0,0.5)', borderRadius: 14, padding: 6 }}
+                style={{ position: 'absolute', top: space.xs, right: space.xs, backgroundColor: palette.scrim, borderRadius: radius.round, padding: 6 }}
               >
-                <Icon name="xmark" size={12} color="card" />
+                <Icon name="xmark" size={12} color="surface" />
               </Pressable>
             </View>
           ))}
@@ -131,18 +130,18 @@ export default function CheckInScreen() {
                 <Switch
                   value={share.includes(g.id)}
                   onValueChange={(on) => setShare((s) => (on ? [...s, g.id] : s.filter((x) => x !== g.id)))}
-                  trackColor={{ true: palette.lamp }}
+                  trackColor={{ true: palette.accent }}
                   accessibilityLabel={`Share with ${g.name}`}
                 />
               </View>
             ))}
-            <T variant="caption" color="inkFaint" style={{ marginTop: space.sm }}>Friends see every check-in on your profile.</T>
+            <T variant="caption" color="iconInactive" style={{ marginTop: space.sm }}>Friends see every quiet time on your profile.</T>
           </Card>
         </>
       ) : null}
 
-      <Button label={existing ? 'Save changes' : 'Check in'} icon="checkmark" busy={busy === 'save'} onPress={save} style={{ marginTop: space.xl }} />
-      {existing ? <Button label={`Take back ${day === today ? 'today’s' : 'yesterday’s'} check-in`} kind="danger" busy={busy === 'undo'} onPress={undo} style={{ marginTop: space.sm }} /> : null}
+      <Button label={existing ? 'Save changes' : 'Log'} icon="checkmark" busy={busy === 'save'} onPress={save} style={{ marginTop: space.xl }} />
+      {existing ? <Button label={`Take back ${day === today ? 'today’s' : 'yesterday’s'} quiet time`} kind="danger" busy={busy === 'undo'} onPress={undo} style={{ marginTop: space.sm }} /> : null}
     </Screen>
   );
 }

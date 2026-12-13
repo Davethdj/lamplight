@@ -8,14 +8,13 @@ import { AppError, LIMITS, type CheckIn, type Comment } from '../../../../src/ba
 import { CheckInCard } from '../../../../src/components.tsx';
 import { canManage } from '../../../../src/domain/groups.ts';
 import { useReady } from '../../../../src/session.tsx';
-import { margin, space } from '../../../../src/theme.ts';
-import { Avatar, Button, Loading, T, styles, useTheme } from '../../../../src/ui.tsx';
+import { margin, palette, space } from '../../../../src/theme.ts';
+import { Avatar, Button, Loading, T, styles } from '../../../../src/ui.tsx';
 import { Composer } from '../../../../src/Composer.tsx';
 
 export default function CheckInDetail() {
   const { id, cid } = useLocalSearchParams<{ id: string; cid: string }>();
   const { db, me, today, groups, nameOf, photoOf, loadProfiles } = useReady();
-  const { palette } = useTheme();
   const group = groups.find((g) => g.id === id);
   const [checkIn, setCheckIn] = useState<CheckIn | null | undefined>(undefined);
   const [comments, setComments] = useState<Comment[]>([]);
@@ -45,8 +44,8 @@ export default function CheckInDetail() {
   if (checkIn === undefined) return <Loading />;
   if (checkIn === null) {
     return (
-      <View style={{ flex: 1, padding: margin, backgroundColor: palette.paper }}>
-        <T color="inkSoft">This check-in was taken back by the person who posted it.</T>
+      <View style={{ flex: 1, padding: margin, backgroundColor: palette.background }}>
+        <T color="textSecondary">This quiet time was taken back by the person who posted it.</T>
       </View>
     );
   }
@@ -75,7 +74,7 @@ export default function CheckInDetail() {
     >
       <Avatar uid={c.uid} name={nameOf(c.uid)} size={30} photo={photoOf(c.uid)} />
       <View style={{ flex: 1 }}>
-        <T variant="caption" color="inkSoft">{c.uid === me ? 'You' : nameOf(c.uid)}</T>
+        <T variant="caption" color="textSecondary">{c.uid === me ? 'You' : nameOf(c.uid)}</T>
         <T>{c.text}</T>
         {!c.replyTo ? (
           <Pressable
@@ -87,7 +86,7 @@ export default function CheckInDetail() {
               input.current?.focus();
             }}
           >
-            <T variant="caption" color="lampText">Reply</T>
+            <T variant="caption" color="accent">Reply</T>
           </Pressable>
         ) : null}
       </View>
@@ -95,7 +94,7 @@ export default function CheckInDetail() {
   );
 
   return (
-    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: palette.paper }} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={100}>
+    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: palette.background }} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={100}>
       <ScrollView contentContainerStyle={{ padding: margin, paddingTop: 0 }} contentInsetAdjustmentBehavior="automatic" keyboardShouldPersistTaps="handled">
         <CheckInCard db={db} checkIn={checkIn} groupId={id} me={me} today={today} nameOf={nameOf} photoOf={photoOf} showComments={false} />
         <View style={{ marginTop: space.lg, gap: space.md }}>
@@ -103,7 +102,7 @@ export default function CheckInDetail() {
             const root = entries.find((entry) => entry.id === idOfThread);
             return (
               <View key={idOfThread} style={{ gap: space.sm }}>
-                {root ? renderComment(root) : <T variant="caption" color="inkSoft">Original comment deleted</T>}
+                {root ? renderComment(root) : <T variant="caption" color="textSecondary">Original comment deleted</T>}
                 {entries.filter((entry) => entry.replyTo).map(renderComment)}
               </View>
             );
@@ -112,7 +111,7 @@ export default function CheckInDetail() {
       </ScrollView>
       {replyTo ? (
         <View style={[styles.row, { paddingHorizontal: margin, justifyContent: 'space-between' }]}>
-          <T color="inkSoft" style={{ flex: 1 }}>{replying ? `Replying to ${replying.uid === me ? 'your comment' : nameOf(replying.uid)}` : 'Original comment deleted'}</T>
+          <T color="textSecondary" style={{ flex: 1 }}>{replying ? `Replying to ${replying.uid === me ? 'your comment' : nameOf(replying.uid)}` : 'Original comment deleted'}</T>
           <Button label="Cancel reply" kind="quiet" onPress={() => setReplyTo(undefined)} />
         </View>
       ) : null}

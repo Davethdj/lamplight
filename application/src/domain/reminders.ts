@@ -46,12 +46,12 @@ export function reminderDays(input: {
   return days;
 }
 
-/** The weekly recap goes out on Saturday, the last day of the week, at this time. */
+/** The weekly recap goes out on Sunday, the last day of the week, at this time. */
 export const RECAP_TIME = '19:00';
 
 /**
  * When the next weekly recap goes out and what it says. It counts the days you read in the
- * week ending that Saturday, as known now; the app schedules it again after each check-in.
+ * week ending that Sunday, as known now; the app schedules it again after each check-in.
  */
 export function weeklyRecap(today: DayKey, nowMinutes: number, readDays: Iterable<DayKey>): { day: DayKey; read: number; body: string } {
   const { hour, minute } = parseTime(RECAP_TIME);

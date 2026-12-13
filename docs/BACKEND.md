@@ -1,6 +1,6 @@
 # Backend: Firebase
 
-Lamplight keeps profiles, friends, groups, check-ins, comments and chat in Cloud Firestore, and
+Wellspring keeps profiles, friends, groups, check-ins, comments and chat in Cloud Firestore, and
 signs people in with Sign in with Apple through Firebase Authentication. Everything the app
 needs fits Firebase's free Spark plan; no billing account is required.
 
@@ -36,7 +36,7 @@ Signing in to Firebase and accepting its terms are yours to do.
    ```
 
 5. **Project settings (gear) > General > Your apps > Add app > Web (`</>`).** Name it
-   `Lamplight`; hosting stays off. Firebase shows a `firebaseConfig` block. Copy
+   `Wellspring`; hosting stays off. Firebase shows a `firebaseConfig` block. Copy
    `application/.env.example` to `application/.env` and fill in the six values from it.
    (The iPhone app uses the JavaScript SDK, which reads the web app's settings.)
 
@@ -55,15 +55,20 @@ Check-ins saved before the photo list hold a single `photo`; the app reads it as
 ## Data layout
 
 ```
-users/{uid}                        name, friend code, username, personal streak
+users/{uid}                        name, friend code, username, personal streak, profile color
+                                   (0-4, or null for one picked from the uid), favorite verse
 users/{uid}/checkins/{day}         your check-in for a day: passages, note, up to 3 photos;
                                    you and your friends read it
 users/{uid}/settings/main          the up to 3 groups you pinned to Main; only you read it
+users/{uid}/settings/stats         your lifetime reading: every chapter you've logged (a hex
+                                   bitmap, one bit per chapter of the Bible) and your longest
+                                   streak; updated each time you log; only you read it
 friendCodes/{code}                 friend code -> uid
 usernames/{name}                   username -> uid; claimed with the profile change, so each is
                                    taken once, and freed when you change it or delete your account
 friendships/{a_b}                  pending request or friendship between two people
-groups/{gid}                       name, owner, invite code, join mode, reading plan
+groups/{gid}                       name, owner, invite code, join mode, reading plan, this
+                                   week's passage (set by admins, shown at the top of Notes)
 groups/{gid}/members/{uid}         one per member, any number: name, role, how they joined
 groups/{gid}/days/{day}            who read on a day, for the week, calendar and group streak
 groupCodes/{code}                  invite code -> group id
@@ -73,8 +78,12 @@ groups/{gid}/checkins/{id}/comments
 groups/{gid}/messages
 ```
 
-A day is the reader's own calendar date on their phone. A group's streak grows on each day
-every member checks in.
+A day is the reader's own calendar date on their phone, and weeks run Monday to Sunday. A
+group's streak grows on each day every member checks in.
+
+Lifetime reading in `settings/stats` is counted from the check-ins the app reads to recount
+your streak, the last 400 days. Chapters counted once stay counted, so reading older than
+that is missing only for accounts that logged it before the stats document existed.
 
 When an owner deletes a group, the group and its code are removed, and its check-ins,
 comments and messages can no longer be read by anyone, because the rules only let members

@@ -12,7 +12,7 @@ export const PRIVACY_URL = LINK_HOST ? `https://${LINK_HOST}/privacy` : null;
 
 /** The text a member sends to invite someone to a group. */
 export function groupInviteMessage(groupName: string, code: string): string {
-  const lines = [`Join ${groupName} on Lamplight and read the Bible with us.`, inviteLink('group', code, LINK_HOST), `Group code: ${code}`];
+  const lines = [`Join ${groupName} on Wellspring and read the Bible with us.`, inviteLink('group', code, LINK_HOST), `Group code: ${code}`];
   if (TESTFLIGHT_URL && !LINK_HOST) lines.push(`Get the app: ${TESTFLIGHT_URL}`);
   return lines.join('\n');
 }
@@ -24,10 +24,10 @@ function friendInvite(opening: string, code: string): string {
 }
 
 export function friendInviteMessage(code: string): string {
-  return friendInvite('Add me as a friend on Lamplight.', code);
+  return friendInvite('Add me as a friend on Wellspring.', code);
 }
 
-/** Share Lamplight on your profile: an invitation to the app that also adds you as a friend. */
+/** Share Wellspring on your profile: an invitation to the app that also adds you as a friend. */
 export function appInviteMessage(code: string): string {
-  return friendInvite('Read the Bible with me on Lamplight.', code);
+  return friendInvite('Read the Bible with me on Wellspring.', code);
 }

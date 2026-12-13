@@ -1,88 +1,74 @@
+// A person's page. Yours: your face with your leaf streak, your name, Share and Edit profile,
+// then your lifetime numbers, reading and weekly report. A friend's: their streak, shared groups
+// and recent reading.
 import { useEffect, useState } from 'react';
-import { Pressable, Share, View } from 'react-native';
+import { Share, View } from 'react-native';
 import { Stack, router } from 'expo-router';
 import { act, confirm } from './act.ts';
 import { recentFriendCheckIns } from './backend/checkins.ts';
 import { acceptFriend, removeFriend, requestFriend } from './backend/friends.ts';
 import { addMembers, getMember } from './backend/groups.ts';
 import { AppError, type CheckIn } from './backend/types.ts';
-import { StreakBadge } from './components.tsx';
 import { relativeDay } from './domain/dates.ts';
 import { canManage } from './domain/groups.ts';
 import { formatPassages } from './domain/passages.ts';
 import { liveStreak } from './domain/streaks.ts';
 import { appInviteMessage } from './links.ts';
 import { ProfileStats } from './ProfileStats.tsx';
+import { StatusAvatar, Streak } from './progress.tsx';
 import { useReady } from './session.tsx';
-import { StatusOutline } from './status.tsx';
-import { space } from './theme.ts';
-import { Avatar, Button, Card, Glass, Icon, Screen, SectionTitle, T, styles } from './ui.tsx';
+import { palette, radius, space } from './theme.ts';
+import { Button, Card, IconButton, Screen, SectionTitle, T, styles } from './ui.tsx';
 
 const FACE = 112;
-const RING = 2.5;
-const RING_GAP = 3;
 const PILL = 32;
-const CONTROL = 36;
 
-/**
- * The top of your own page: your picture outlined in gold once you've read today, your streak
- * on a pill across its lower edge, your name and @username, then Share Lamplight and Edit profile.
- */
-function MyHeader() {
-  const { me, profile, myCheckIns, today, photoOf } = useReady();
-  const name = profile?.name ?? '';
-  const readToday = myCheckIns.some((c) => c.day === today);
-  const share = () => {
-    if (profile) Share.share({ message: appInviteMessage(profile.friendCode) }).catch(() => undefined);
-  };
+/** A large face with its status ring, and the leaf streak on a pill across its lower edge. */
+function BigFace({ uid, name, photo, done, streak }: { uid: string; name: string; photo: string | null; done: boolean; streak: number }) {
   return (
-    <View style={{ alignItems: 'center' }}>
-      <View style={{ marginBottom: PILL / 2 }}>
-        <StatusOutline done={readToday} radius={FACE} width={RING} gap={RING_GAP}>
-          <Avatar uid={me} name={name} size={FACE} photo={photoOf(me)} />
-        </StatusOutline>
-        <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, bottom: -PILL / 2, alignItems: 'center' }}>
-          <Glass height={PILL} style={{ paddingHorizontal: space.md }}>
-            <StreakBadge count={liveStreak(profile?.streak, today)} />
-          </Glass>
+    <View style={{ marginBottom: PILL / 2, alignSelf: 'center' }}>
+      <StatusAvatar uid={uid} name={name} size={FACE} photo={photo} done={done} />
+      <View style={{ position: 'absolute', left: 0, right: 0, bottom: -PILL / 2, alignItems: 'center', pointerEvents: 'none' }}>
+        <View style={{ height: PILL, justifyContent: 'center', paddingHorizontal: space.md, borderRadius: radius.round, backgroundColor: palette.surface, borderWidth: 1, borderColor: palette.border }}>
+          <Streak count={streak} />
         </View>
-      </View>
-      <T variant="title" align="center" style={{ marginTop: space.md }}>{name}</T>
-      {profile?.username ? <T color="inkSoft" align="center" selectable>@{profile.username}</T> : null}
-      <View style={[styles.row, { gap: space.sm, marginTop: space.md }]}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Share Lamplight"
-          disabled={!profile}
-          onPress={share}
-          style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}
-        >
-          <Glass height={CONTROL} style={[styles.row, { gap: 6, paddingHorizontal: space.md }]}>
-            <Icon name="square.and.arrow.up" size={16} />
-            <T variant="bodyStrong">Share</T>
-          </Glass>
-        </Pressable>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Edit profile"
-          onPress={() => router.push('/edit-profile')}
-          style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}
-        >
-          <Glass height={CONTROL}>
-            <Icon name="pencil" size={16} />
-          </Glass>
-        </Pressable>
       </View>
     </View>
   );
 }
 
-/**
- * A person's page: picture, name, streak, shared groups and recent reading. Your own page has
- * Share Lamplight and Edit profile under your name, then your lifetime numbers and a weekly report.
- */
+/** Your name, @username and favorite verse, under the face. */
+function Names({ name, username, verse }: { name: string; username: string | null | undefined; verse: string | null | undefined }) {
+  return (
+    <>
+      <T variant="title" align="center" style={{ marginTop: space.md }}>{name}</T>
+      {username ? <T color="textSecondary" align="center" selectable>@{username}</T> : null}
+      {verse ? <T color="textSecondary" align="center" style={{ marginTop: space.xs }}>{verse}</T> : null}
+    </>
+  );
+}
+
+/** The top of your own page: then Share and an icon button to edit your profile. */
+function MyHeader() {
+  const { me, profile, todayCheckIn, today, photoOf } = useReady();
+  const name = profile?.name ?? '';
+  const share = () => {
+    if (profile) Share.share({ message: appInviteMessage(profile.friendCode) }).catch(() => undefined);
+  };
+  return (
+    <View style={{ alignItems: 'center' }}>
+      <BigFace uid={me} name={name} photo={photoOf(me)} done={todayCheckIn !== null} streak={liveStreak(profile?.streak, today)} />
+      <Names name={name} username={profile?.username} verse={profile?.verse} />
+      <View style={[styles.row, { gap: space.sm, marginTop: space.lg }]}>
+        <Button label="Share" icon="square.and.arrow.up" kind="secondary" disabled={!profile} onPress={share} style={{ minHeight: 44, paddingHorizontal: space.lg }} />
+        <IconButton icon="pencil" label="Edit profile" filled onPress={() => router.push('/edit-profile')} />
+      </View>
+    </View>
+  );
+}
+
 export function PersonProfile({ uid }: { uid: string }) {
-  const { db, me, friends, incoming, outgoing, groups, profiles, memberCounts, today, nameOf, photoOf, loadProfiles } = useReady();
+  const { db, me, friends, incoming, outgoing, groups, profiles, memberCounts, today, nameOf, photoOf, loadProfiles, doneToday } = useReady();
   const [recent, setRecent] = useState<CheckIn[]>([]);
   const [memberOf, setMemberOf] = useState<Set<string> | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -130,17 +116,18 @@ export function PersonProfile({ uid }: { uid: string }) {
 
   return (
     <Screen padTop={false}>
-      <Stack.Screen options={{ title: isMe ? 'Your profile' : '' }} />
+      <Stack.Screen
+        options={{
+          title: '',
+          headerRight: isMe ? () => <IconButton icon="gearshape" label="Settings" onPress={() => router.push('/settings')} /> : undefined,
+        }}
+      />
       {isMe ? (
         <MyHeader />
       ) : (
         <View style={{ alignItems: 'center' }}>
-          <Avatar uid={uid} name={name} size={84} photo={photo} />
-          <T variant="title" align="center" style={{ marginTop: space.md }}>{name}</T>
-          {profiles[uid]?.username ? <T color="inkSoft" align="center" selectable>@{profiles[uid].username}</T> : null}
-          <View style={{ marginTop: space.sm }}>
-            <StreakBadge count={liveStreak(profiles[uid]?.streak, today)} />
-          </View>
+          <BigFace uid={uid} name={name} photo={photo} done={doneToday(uid)} streak={liveStreak(profiles[uid]?.streak, today)} />
+          <Names name={name} username={profiles[uid]?.username} verse={profiles[uid]?.verse} />
         </View>
       )}
 
@@ -149,7 +136,7 @@ export function PersonProfile({ uid }: { uid: string }) {
           {incoming.includes(uid) ? (
             <Button label={`Accept ${name.split(/\s+/)[0]}’s request`} busy={busy === 'f'} onPress={() => act(() => acceptFriend(db, me, uid), busyFor('f'))} />
           ) : outgoing.includes(uid) ? (
-            <T color="inkSoft" align="center">Friend request sent. It’s waiting for them to accept.</T>
+            <T color="textSecondary" align="center">Friend request sent. It’s waiting for them to accept.</T>
           ) : (
             <Button label="Add friend" icon="person.badge.plus" busy={busy === 'f'} onPress={() => act(() => requestFriend(db, me, uid), busyFor('f'))} />
           )}
@@ -163,7 +150,7 @@ export function PersonProfile({ uid }: { uid: string }) {
           <SectionTitle>Add to a group</SectionTitle>
           {addable.length === 0 ? (
             <Card>
-              <T color="inkSoft">{groups.length === 0 ? 'Start a group to read together.' : `${name.split(/\s+/)[0]} is in all your groups.`}</T>
+              <T color="textSecondary">{groups.length === 0 ? 'Start a group to read together.' : `${name.split(/\s+/)[0]} is in all your groups.`}</T>
               {groups.length === 0 ? <Button label="Start a group" kind="secondary" onPress={() => router.push('/new-group')} style={{ marginTop: space.md }} /> : null}
             </Card>
           ) : (
@@ -173,14 +160,14 @@ export function PersonProfile({ uid }: { uid: string }) {
                   <View style={{ flex: 1 }}>
                     <T variant="bodyStrong" numberOfLines={1}>{g.name}</T>
                     {memberCounts[g.id] !== undefined ? (
-                      <T variant="caption" color="inkSoft">{memberCounts[g.id] === 1 ? '1 member' : `${memberCounts[g.id]} members`}</T>
+                      <T variant="caption" color="textSecondary">{memberCounts[g.id] === 1 ? '1 member' : `${memberCounts[g.id]} members`}</T>
                     ) : null}
                   </View>
                   <Button
                     label="Add"
                     busy={busy === g.id}
                     onPress={() => add(g.id)}
-                    style={{ minHeight: 36, paddingHorizontal: space.lg }}
+                    style={{ minHeight: 44, paddingHorizontal: space.lg }}
                   />
                 </View>
               ))}
@@ -192,9 +179,9 @@ export function PersonProfile({ uid }: { uid: string }) {
       {shared.length > 0 ? (
         <>
           <SectionTitle>{isMe ? 'Your groups' : 'Groups together'}</SectionTitle>
-          <Card>
+          <Card style={{ paddingVertical: space.sm }}>
             {shared.map((g) => (
-              <T key={g.id} variant="bodyStrong" color="lampText" style={{ paddingVertical: space.xs }} onPress={() => router.push(`/group/${g.id}`)}>
+              <T key={g.id} variant="bodyStrong" color="accent" style={{ paddingVertical: space.sm }} onPress={() => router.push(`/group/${g.id}`)}>
                 {g.name}
               </T>
             ))}
@@ -207,12 +194,12 @@ export function PersonProfile({ uid }: { uid: string }) {
           <SectionTitle>Recent reading</SectionTitle>
           <Card>
             {recent.length === 0 ? (
-              <T color="inkSoft">Their check-ins show here.</T>
+              <T color="textSecondary">Their quiet times show here.</T>
             ) : (
               recent.map((c) => (
                 <View key={c.id} style={[styles.row, { justifyContent: 'space-between', paddingVertical: space.xs }]}>
-                  <T color="inkSoft">{relativeDay(c.day, today)}</T>
-                  <T variant="bodyStrong">{c.passages.length ? formatPassages(c.passages) : 'Checked in'}</T>
+                  <T color="textSecondary">{relativeDay(c.day, today)}</T>
+                  <T variant="bodyStrong">{c.passages.length ? formatPassages(c.passages) : 'Done'}</T>
                 </View>
               ))
             )}

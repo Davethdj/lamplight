@@ -31,10 +31,10 @@ export default function GroupSettings() {
     confirm(
       `Leave ${group.name}?`,
       owner && count > 1
-        ? 'An admin takes over as owner, or the longest-standing member if there are no other admins. Your past check-ins stay in the group.'
+        ? 'An admin takes over as owner, or the longest-standing member if there are no other admins. Your past quiet times stay in the group.'
         : count <= 1
           ? 'You’re the last member, so leaving closes the group.'
-          : 'Your past check-ins stay in the group.',
+          : 'Your past quiet times stay in the group.',
       'Leave',
       () =>
         act(async () => {
@@ -91,7 +91,7 @@ export default function GroupSettings() {
               ]}
               onChange={(joinMode) => save('join', { joinMode })}
             />
-            <T variant="caption" color="inkSoft" style={{ marginTop: space.sm }}>
+            <T variant="caption" color="textSecondary" style={{ marginTop: space.sm }}>
               {group.joinMode === 'open'
                 ? 'People who open the invite link join right away. Good for a challenge you share widely.'
                 : 'People who open the invite link send a request, and any admin can let them in.'}
@@ -104,7 +104,7 @@ export default function GroupSettings() {
       ) : (
         <>
           <T variant="heading" style={{ marginTop: space.md }}>{group.name}</T>
-          {group.description ? <T color="inkSoft" style={{ marginTop: space.xs }}>{group.description}</T> : null}
+          {group.description ? <T color="textSecondary" style={{ marginTop: space.xs }}>{group.description}</T> : null}
         </>
       )}
 
@@ -113,7 +113,7 @@ export default function GroupSettings() {
         <T variant="code" selectable>{group.inviteCode}</T>
         {admin ? (
           <>
-            <T variant="caption" color="inkSoft" align="center" style={{ marginTop: space.sm }}>
+            <T variant="caption" color="textSecondary" align="center" style={{ marginTop: space.sm }}>
               A new code replaces this one, and links with the old code stop working.
             </T>
             <Button label="Make a new code" kind="quiet" busy={busy === 'code'} onPress={() => act(() => newInviteCode(db, group), busyFor('code'))} />
@@ -127,7 +127,7 @@ export default function GroupSettings() {
           leading={<Icon name="person.3" />}
           title={`${count} ${count === 1 ? 'member' : 'members'}`}
           subtitle={admin ? 'Search, make admins, remove or hand over the group' : 'Search and see who’s read today'}
-          trailing={<Icon name="chevron.right" color="inkSoft" size={14} />}
+          trailing={<Icon name="chevron.right" color="textSecondary" size={14} />}
           onPress={() => router.push(`/group/${group.id}/members`)}
         />
       </Card>
@@ -140,7 +140,7 @@ export default function GroupSettings() {
             kind="danger"
             busy={busy === 'delete'}
             onPress={() =>
-              confirm(`Delete ${group.name}?`, 'Every member loses the group, along with its check-ins, comments, chat and prayers.', 'Delete', () =>
+              confirm(`Delete ${group.name}?`, 'Every member loses the group, along with its quiet times, comments, chat and prayers.', 'Delete', () =>
                 act(async () => {
                   await deleteGroup(db, me, group);
                   router.navigate('/');
@@ -182,13 +182,13 @@ function PlanPicker({ group, busy, onPick }: { group: MyGroup; busy: boolean; on
       {group.plan ? (
         <View style={{ marginBottom: space.sm }}>
           <T variant="bodyStrong">{group.plan.title}</T>
-          <T variant="caption" color="inkSoft">
+          <T variant="caption" color="textSecondary">
             {shortDate(group.plan.startDay)} to {shortDate(planEndDay(group.plan))}
           </T>
           <Button label="Stop this plan" kind="quiet" busy={busy} onPress={() => onPick(null)} style={{ alignSelf: 'flex-start' }} />
         </View>
       ) : (
-        <T variant="caption" color="inkSoft" style={{ marginBottom: space.sm }}>
+        <T variant="caption" color="textSecondary" style={{ marginBottom: space.sm }}>
           Pick a plan and everyone sees the same reading each day, starting today.
         </T>
       )}
@@ -202,7 +202,7 @@ function PlanPicker({ group, busy, onPick }: { group: MyGroup; busy: boolean; on
             onPress={() => onPick(planFromPreset(preset, today))}
             style={[styles.row, { gap: space.md, paddingVertical: space.sm }]}
           >
-            <Icon name={on ? 'checkmark.circle.fill' : 'book'} color={on ? 'lamp' : 'inkSoft'} />
+            <Icon name={on ? 'checkmark.circle.fill' : 'book'} color={on ? 'accent' : 'textSecondary'} />
             <T style={{ flex: 1 }}>{preset.title}</T>
           </Pressable>
         );

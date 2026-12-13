@@ -5,7 +5,7 @@ import { requestFriendByCodeOrUsername, type FriendRequestResult } from './backe
 import { inviteLink, isValidCode, normalizeCode, parseInvite } from './domain/codes.ts';
 import { isValidUsername, normalizeUsername } from './domain/usernames.ts';
 import { useReady } from './session.tsx';
-import { space } from './theme.ts';
+import { fonts, space, typography } from './theme.ts';
 import { Button, Card, Field, Screen, SectionTitle, T } from './ui.tsx';
 
 const RESULT: Record<FriendRequestResult, string> = {
@@ -34,12 +34,12 @@ export function FriendForm({ initialCode = '' }: { initialCode?: string }) {
   const share = () =>
     profile &&
     Share.share({
-      message: `Add me on Lamplight so we can read the Bible together. My friend code is ${profile.friendCode}: ${inviteLink('friend', profile.friendCode)}`,
+      message: `Add me on Wellspring so we can read the Bible together. My friend code is ${profile.friendCode}: ${inviteLink('friend', profile.friendCode)}`,
     }).catch(() => undefined);
 
   return (
     <Screen padTop={false}>
-      <T color="inkSoft">Friends can add each other to groups and see each other’s check-ins. You don’t need a group in common.</T>
+      <T color="textSecondary">Friends can add each other to groups and see each other’s quiet times. You don’t need a group in common.</T>
       <Field
         label="Their username or friend code"
         value={entry}
@@ -53,12 +53,12 @@ export function FriendForm({ initialCode = '' }: { initialCode?: string }) {
         autoCapitalize="none"
         autoCorrect={false}
         autoFocus={!initialCode}
-        style={{ fontSize: 20, fontWeight: '600' }}
+        style={{ fontFamily: fonts.sansStrong, fontSize: typography.heading.fontSize }}
         returnKeyType="send"
         onSubmitEditing={() => ready && send()}
       />
       <Button label="Send friend request" onPress={send} busy={busy} disabled={!ready} style={{ marginTop: space.lg }} />
-      {result ? <T color="done" align="center" style={{ marginTop: space.md }}>{result}</T> : null}
+      {result ? <T color="complete" align="center" style={{ marginTop: space.md }}>{result}</T> : null}
 
       {profile ? (
         <>

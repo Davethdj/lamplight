@@ -1,239 +1,117 @@
-// Pieces that more than one screen uses: a group's card, a check-in card, the week strip,
-// reading links and the reaction bar.
-import { Alert, Image, Pressable, View } from 'react-native';
+// Pieces that more than one screen uses: a group's card, the empty groups card and the sheet to
+// join or create a group, a QT's card, reading links and the reaction bar.
+import { useState } from 'react';
+import { Pressable, View } from 'react-native';
 import { router } from 'expo-router';
 import type { Firestore } from 'firebase/firestore';
 import * as Haptics from 'expo-haptics';
 import { react } from './backend/checkins.ts';
 import type { MyGroup } from './backend/groups.ts';
 import { REACTIONS, type CheckIn } from './backend/types.ts';
-import { relativeDay, shortWeekday, type DayKey } from './domain/dates.ts';
+import { relativeDay, type DayKey } from './domain/dates.ts';
 import { groupStreak } from './domain/groups.ts';
 import { formatPassage, type Passage } from './domain/passages.ts';
 import { countsByDay, type ReadersByDay } from './backend/days.ts';
 import { act } from './act.ts';
-import { COMPLETE_RING, StatusOutline } from './status.tsx';
-import { radius, space } from './theme.ts';
-import { Avatar, Card, Icon, Photos, Pill, T, styles, useTheme } from './ui.tsx';
+import { GroupAvatar, GroupProgressBar, Streak } from './progress.tsx';
+import { BottomSheet, useAfterClose } from './sheets.tsx';
+import { palette, radius, sizes, space } from './theme.ts';
+import { Avatar, Button, Card, Icon, Photos, T, styles } from './ui.tsx';
 
-export function StreakBadge({ count, label }: { count: number; label?: string }) {
-  return (
-    <View style={[styles.row, { gap: 4 }]} accessibilityLabel={`${count} day streak${label ? ` ${label}` : ''}`}>
-      <Icon name="leaf.fill" size={16} color={count > 0 ? 'done' : 'inkFaint'} />
-      <T variant="bodyStrong" color={count > 0 ? 'ink' : 'inkFaint'}>{count}</T>
-    </View>
-  );
-}
-
-/** Faces in a row with a "+N" for the rest. `total` counts people beyond the ones passed in. */
-export function AvatarRow({ uids, total, nameOf, photoOf, size = 30, max = 7, done }: {
-  uids: readonly string[];
-  total?: number;
-  nameOf: (uid: string) => string;
-  photoOf?: (uid: string) => string | null;
-  size?: number;
-  max?: number;
-  done?: boolean;
-}) {
-  const shown = uids.slice(0, max);
-  const rest = (total ?? uids.length) - shown.length;
-  return (
-    <View style={[styles.row, { flexWrap: 'wrap', gap: 6 }]}>
-      {shown.map((u) => (
-        <Avatar key={u} uid={u} name={nameOf(u)} size={size} done={done} photo={photoOf?.(u)} />
-      ))}
-      {rest > 0 ? <T variant="caption" color="inkSoft">+{rest}</T> : null}
-    </View>
-  );
-}
-
-/** "12 of 40 read today", or "Everyone read today". */
+/** "12 of 40 done today", or "Everyone's done today", for VoiceOver. */
 export function readersLine(readers: number, count: number | null): string {
-  if (count === null) return readers === 1 ? '1 read today' : `${readers} read today`;
-  if (count > 0 && readers >= count) return 'Everyone read today';
-  return `${readers} of ${count} read today`;
+  if (count === null) return readers === 1 ? '1 done today' : `${readers} done today`;
+  if (count > 0 && readers >= count) return 'Everyone’s done today';
+  return `${readers} of ${count} done today`;
 }
 
-/**
- * How much of a group has read today, as a bar with no number. Its outline is yours: gray until
- * you have done your QT today, then shimmering gold.
- */
-/** How tall the share bar stands on Main, and the ring StatusOutline draws around it. */
-const GLANCE_BAR = 72;
-const BAR_RING = 2 + 1.5;
-/** The picture on a group's card in a list. */
-const CARD_FACE = 48;
-
-/** Join a group with a code, or create one. */
-export function chooseAddGroup() {
-  Alert.alert('Add a group', undefined, [
-    { text: 'Join a group', onPress: () => router.push('/join') },
-    { text: 'Create a group', onPress: () => router.push('/new-group') },
-    { text: 'Cancel', style: 'cancel' },
-  ]);
+/** The sheet to join a group with a code or create one. Render `sheet`; call `open` to show it. */
+export function useAddGroupSheet(): { open: () => void; sheet: React.ReactNode } {
+  const [shown, setShown] = useState(false);
+  const { after, onDismiss } = useAfterClose();
+  const go = (path: '/join' | '/new-group') => {
+    after(() => router.push(path));
+    setShown(false);
+  };
+  const sheet = (
+    <BottomSheet openKey={shown || null} onClose={() => setShown(false)} onDismiss={onDismiss} title="Add a group" contentStyle={{ paddingHorizontal: space.xl, gap: space.sm }}>
+      <Button label="Join a group" icon="person.2.badge.plus" onPress={() => go('/join')} />
+      <Button label="Create a group" icon="plus" kind="secondary" onPress={() => go('/new-group')} />
+    </BottomSheet>
+  );
+  return { open: () => setShown(true), sheet };
 }
 
-/**
- * Stands in for your groups while you have none: a dashed outline the size of a group's card,
- * on Main (`glance`) or in a list, that offers to join or create one.
- */
-export function AddGroupCard({ glance }: { glance?: boolean }) {
-  const { palette } = useTheme();
+/** Stands in for your groups while you have none: a dashed outline that opens the add sheet. */
+export function EmptyGroupsCard({ onPress }: { onPress: () => void }) {
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel="Add or join a group"
-      onPress={chooseAddGroup}
+      onPress={onPress}
       style={({ pressed }) => [
         styles.card,
-        {
-          backgroundColor: 'transparent',
-          borderStyle: 'dashed',
-          borderWidth: 1,
-          // Mist at 30%.
-          borderColor: `${palette.mist}4D`,
-          opacity: pressed ? 0.6 : 1,
-        },
-        glance ? { padding: space.md } : null,
+        { borderStyle: 'dashed', borderWidth: 1.5, borderColor: palette.statusGray, paddingVertical: space.xl },
+        pressed && styles.pressed,
       ]}
     >
-      <View style={[styles.row, { justifyContent: 'center', gap: space.sm, minHeight: glance ? GLANCE_BAR + 2 * BAR_RING : CARD_FACE }]}>
-        <Icon name="plus" size={18} color="peacock" />
-        <T variant="bodyStrong" color="inkSoft">Add or join a group</T>
+      <View style={[styles.row, { justifyContent: 'center', gap: space.sm }]}>
+        <Icon name="plus" size={18} color="accent" />
+        <T variant="bodyStrong" color="textSecondary">Add or join a group</T>
       </View>
     </Pressable>
   );
 }
 
-export function ShareBar({ share, read, height }: {
-  share: number;
-  read: boolean;
-  /** Stands the bar up at this height, filling from the bottom. Otherwise it lies flat across its space. */
-  height?: number;
-}) {
-  const { palette } = useTheme();
-  const fill = `${Math.round(Math.min(1, Math.max(0, share)) * 100)}%` as const;
-  return (
-    <StatusOutline done={read} radius={7} gap={1.5} gapColor={palette.card} style={height ? undefined : { alignSelf: 'stretch' }}>
-      <View style={[{ backgroundColor: palette.cardAlt, borderRadius: 4, overflow: 'hidden' }, height ? { width: 8, height, justifyContent: 'flex-end' } : { height: 8 }]}>
-        {/* The share that read, in the same green as a day's pie. */}
-        <View style={[{ backgroundColor: palette.complete, borderRadius: 4 }, height ? { height: fill } : { width: fill, height: '100%' }]} />
-      </View>
-    </StatusOutline>
-  );
-}
-
 /**
- * A group in a list: its picture and name, who read today, the group streak and how much of the
- * group has read today. Opens the group.
+ * A group, the same on Main and People: its picture and leaf streak on the left, its name and
+ * how much of the group is done today on the right. Opens the group.
  */
-export function GroupCard({ group, days, count, today, read, nameOf, photoOf }: {
+export function GroupCard({ group, days, count, today, read, onPress, trailing }: {
   group: MyGroup;
   days: ReadersByDay;
   count: number | null;
   today: DayKey;
-  /** Whether you have done your QT today, which outlines the bar in gold. */
+  /** Whether you've done your QT today, which outlines the bar in gold. */
   read: boolean;
-  nameOf: (uid: string) => string;
-  photoOf: (uid: string) => string | null;
-}) {
-  const readers = days[today] ?? [];
-  const total = count ?? Math.max(1, readers.length);
-  const streak = groupStreak(countsByDay(days), total, today);
-  return (
-    <Card onPress={() => router.push(`/group/${group.id}`)} accessibilityLabel={`Open ${group.name}. ${readersLine(readers.length, count)}`}>
-      <View style={[styles.row, { gap: space.md }]}>
-        <Avatar uid={group.id} name={group.name} size={CARD_FACE} photo={group.photo} />
-        <View style={{ flex: 1, gap: 6 }}>
-          <T variant="bodyStrong" numberOfLines={1}>{group.name}</T>
-          {readers.length > 0 ? <AvatarRow uids={readers} nameOf={nameOf} photoOf={photoOf} size={22} max={6} done /> : null}
-        </View>
-        <View style={{ width: 64, alignItems: 'flex-end', gap: space.sm }}>
-          <StreakBadge count={streak} label="for the group" />
-          <ShareBar share={readers.length / total} read={read} />
-        </View>
-      </View>
-    </Card>
-  );
-}
-
-/**
- * A group at a glance on Main: its picture over its streak, and a bar of how much of the group
- * has read today. Opens the group.
- */
-export function GroupGlance({ group, days, count, today, read }: {
-  group: MyGroup;
-  days: ReadersByDay;
-  count: number | null;
-  today: DayKey;
-  /** Whether you have done your QT today, which outlines the bar in gold. */
-  read: boolean;
+  /** Instead of opening the group. */
+  onPress?: () => void;
+  /** At the far right, such as a pin button. */
+  trailing?: React.ReactNode;
 }) {
   const readers = (days[today] ?? []).length;
   const total = count ?? Math.max(1, readers);
   const streak = groupStreak(countsByDay(days), total, today);
   return (
     <Card
-      onPress={() => router.push(`/group/${group.id}`)}
+      onPress={onPress ?? (() => router.push(`/group/${group.id}`))}
       accessibilityLabel={`Open ${group.name}. ${streak}-day group streak. ${readersLine(readers, count)}`}
-      style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.sm, padding: space.md }}
+      style={{ marginTop: space.sm, paddingVertical: space.md }}
     >
-      <View style={{ flex: 1, gap: space.sm }}>
-        <Avatar uid={group.id} name={group.name} size={40} photo={group.photo} />
-        <StreakBadge count={streak} />
-      </View>
-      <ShareBar share={readers / total} read={read} height={GLANCE_BAR} />
+      <GroupRow group={group} streak={streak} share={readers / total} read={read} trailing={trailing} />
     </Card>
   );
 }
 
-/**
- * One circle per day: a check mark on days you read, or that day's check-in photo when it has
- * one. Days without a photo keep the check mark.
- */
-export function WeekStrip({ days, done, today, photos }: {
-  days: readonly DayKey[];
-  done: ReadonlySet<DayKey>;
-  today: DayKey;
-  /** Check-in photos (base64 JPEG) by day. */
-  photos?: ReadonlyMap<DayKey, string>;
+/** A group's picture and streak, then its name over its progress bar. */
+export function GroupRow({ group, streak, share, read, trailing }: {
+  group: MyGroup;
+  streak: number;
+  share: number;
+  read: boolean;
+  trailing?: React.ReactNode;
 }) {
-  const { palette } = useTheme();
-  const size = photos ? 40 : 30;
   return (
-    <View style={[styles.row, { justifyContent: 'space-between' }]}>
-      {days.map((d) => {
-        const isDone = done.has(d);
-        const isToday = d === today;
-        const photo = isDone ? photos?.get(d) : undefined;
-        return (
-          <View
-            key={d}
-            style={{ alignItems: 'center', gap: 6 }}
-            accessibilityLabel={`${shortWeekday(d)}${isDone ? (photo ? ', read, with a photo' : ', read') : ''}`}
-          >
-            <T variant="caption" color={isToday ? 'ink' : 'inkFaint'}>{shortWeekday(d)}</T>
-            <View
-              style={{
-                width: size,
-                height: size,
-                borderRadius: size / 2,
-                overflow: 'hidden',
-                // A completed day matches a full pie; the rest, its track (Mist at 6%).
-                backgroundColor: isDone ? palette.complete : `${palette.mist}0F`,
-                borderWidth: isToday || isDone ? COMPLETE_RING : 0,
-                borderColor: palette.lamp,
-                alignItems: 'center',
-                justifyContent: 'center',
-              }}
-            >
-              {photo ? (
-                <Image source={{ uri: `data:image/jpeg;base64,${photo}` }} style={{ width: '100%', height: '100%' }} resizeMode="cover" />
-              ) : null}
-            </View>
-          </View>
-        );
-      })}
+    <View style={[styles.row, { gap: space.md }]}>
+      <View style={{ alignItems: 'center', gap: space.xs, width: sizes.touch + space.sm }}>
+        <GroupAvatar id={group.id} name={group.name} photo={group.photo} size={sizes.touch} />
+        <Streak count={streak} size="sm" label="for the group" />
+      </View>
+      <View style={{ flex: 1, gap: space.sm }}>
+        <T variant="bodyStrong" numberOfLines={1}>{group.name}</T>
+        <GroupProgressBar share={share} mine={read} />
+      </View>
+      {trailing}
     </View>
   );
 }
@@ -248,7 +126,6 @@ export function useOpenReading() {
 /** Passages as tappable pills that open the reading. */
 export function PassagePills({ passages }: { passages: readonly Passage[] }) {
   const open = useOpenReading();
-  const { palette } = useTheme();
   if (passages.length === 0) return null;
   return (
     <View style={[styles.row, { flexWrap: 'wrap', gap: 6 }]}>
@@ -258,10 +135,10 @@ export function PassagePills({ passages }: { passages: readonly Passage[] }) {
           accessibilityRole="link"
           accessibilityLabel={`Read ${formatPassage(p)}`}
           onPress={() => open(p)}
-          style={[styles.row, { gap: 4, backgroundColor: palette.cardAlt, borderRadius: radius.pill, paddingHorizontal: 10, paddingVertical: 4 }]}
+          style={({ pressed }) => [styles.row, { gap: space.xs, backgroundColor: palette.track, borderRadius: radius.round, paddingHorizontal: space.md, paddingVertical: space.xs }, pressed && styles.pressed]}
         >
-          <Icon name="book" size={12} color="inkSoft" />
-          <T variant="caption" color="inkSoft" style={{ fontWeight: '700' }}>{formatPassage(p)}</T>
+          <Icon name="book" size={12} color="accent" />
+          <T variant="captionStrong">{formatPassage(p)}</T>
         </Pressable>
       ))}
     </View>
@@ -273,7 +150,6 @@ export function ReactionPicker({ reactions, me, onPick }: {
   me: string;
   onPick: (emoji: string | null) => void;
 }) {
-  const { palette } = useTheme();
   const mine = reactions[me] ?? null;
   return (
     <View style={[styles.row, { gap: 6, flexWrap: 'wrap' }]}>
@@ -293,14 +169,14 @@ export function ReactionPicker({ reactions, me, onPick }: {
             style={{
               flexDirection: 'row',
               alignItems: 'center',
-              paddingHorizontal: 10,
-              paddingVertical: 5,
-              borderRadius: radius.pill,
-              backgroundColor: selected ? palette.lamp : palette.cardAlt,
+              minHeight: 34,
+              paddingHorizontal: space.md,
+              borderRadius: radius.round,
+              backgroundColor: selected ? palette.accent : palette.track,
             }}
           >
             <T>{emoji}</T>
-            {count > 0 ? <T variant="caption" color={selected ? 'onLamp' : 'inkSoft'} style={{ marginLeft: 4 }}>{count}</T> : null}
+            {count > 0 ? <T variant="caption" color={selected ? 'onAccent' : 'textSecondary'} style={{ marginLeft: 4 }}>{count}</T> : null}
           </Pressable>
         );
       })}
@@ -318,7 +194,7 @@ export function ReactionBar({ db, checkIn, groupId, me }: { db: Firestore; check
   );
 }
 
-export function CheckInCard({ db, checkIn, groupId, me, today, nameOf, photoOf, showComments = true, groupName }: {
+export function CheckInCard({ db, checkIn, groupId, me, today, nameOf, photoOf, showComments = true, groupName, flat }: {
   db: Firestore;
   checkIn: CheckIn;
   groupId: string;
@@ -328,14 +204,17 @@ export function CheckInCard({ db, checkIn, groupId, me, today, nameOf, photoOf, 
   photoOf?: (uid: string) => string | null;
   showComments?: boolean;
   groupName?: string;
+  /** Inside another card: no card of its own, a line above instead. */
+  flat?: boolean;
 }) {
   const name = checkIn.uid === me ? 'You' : nameOf(checkIn.uid);
   const comments = checkIn.commentCount ?? 0;
+  const Frame = flat ? FlatFrame : Card;
   return (
-    <Card>
+    <Frame>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={`Open ${name}'s check-in`}
+        accessibilityLabel={`Open ${name}'s quiet time`}
         onPress={() => router.push(`/group/${groupId}/checkin/${checkIn.id}`)}
         disabled={!showComments}
       >
@@ -345,7 +224,7 @@ export function CheckInCard({ db, checkIn, groupId, me, today, nameOf, photoOf, 
           </Pressable>
           <View style={{ flex: 1 }}>
             <T variant="bodyStrong">{name}</T>
-            <T variant="caption" color="inkSoft">
+            <T variant="caption" color="textSecondary">
               {relativeDay(checkIn.day, today)}{groupName ? ` · ${groupName}` : ''}
             </T>
           </View>
@@ -363,14 +242,17 @@ export function CheckInCard({ db, checkIn, groupId, me, today, nameOf, photoOf, 
           onPress={() => router.push(`/group/${groupId}/checkin/${checkIn.id}`)}
           style={[styles.row, { marginTop: space.md, gap: 6 }]}
         >
-          <Icon name="bubble.left" size={16} color="inkSoft" />
-          <T variant="caption" color="inkSoft">
+          <Icon name="bubble.left" size={16} color="textSecondary" />
+          <T variant="caption" color="textSecondary">
             {comments === 0 ? 'Comment' : comments === 1 ? '1 comment' : `${comments} comments`}
           </T>
         </Pressable>
       ) : null}
-    </Card>
+    </Frame>
   );
 }
 
-export { Pill };
+function FlatFrame({ children }: { children: React.ReactNode }) {
+  return <View style={{ paddingVertical: space.lg, borderTopWidth: 1, borderTopColor: palette.border }}>{children}</View>;
+}
+

@@ -234,6 +234,41 @@ test('pinned groups are yours alone and hold at most three', async () => {
   await assertFails(setDoc(doc(dbFor(env, owner), 'users', member, 'settings', 'main'), { pinnedGroups: [] }));
 });
 
+test('profile color and favorite verse: only your own, in range, short', async () => {
+  const mine = doc(dbFor(env, member), 'users', member);
+  await assertSucceeds(updateDoc(mine, { color: 4, verse: 'John 15:5' }));
+  await assertSucceeds(updateDoc(mine, { color: null, verse: null }));
+  await assertFails(updateDoc(mine, { color: 5 }));
+  await assertFails(updateDoc(mine, { color: -1 }));
+  await assertFails(updateDoc(mine, { color: 1.5 }));
+  await assertFails(updateDoc(mine, { verse: 'x'.repeat(121) }));
+  await assertFails(updateDoc(doc(dbFor(env, owner), 'users', member), { color: 1 }));
+});
+
+test('lifetime reading stats are yours alone and stay small', async () => {
+  const stats = (uid: string, of = member) => doc(dbFor(env, uid), 'users', of, 'settings', 'stats');
+  await assertSucceeds(setDoc(stats(member), { chapters: 'ff00', longestStreak: 12 }));
+  await assertSucceeds(getDoc(stats(member)));
+  await assertFails(setDoc(stats(member), { chapters: 'f'.repeat(301), longestStreak: 1 }));
+  await assertFails(setDoc(stats(member), { chapters: 'ff', longestStreak: -1 }));
+  await assertFails(setDoc(stats(member), { chapters: 'ff', longestStreak: 1, books: 3 }));
+  await assertFails(setDoc(stats(member), { pinnedGroups: [] }));
+  await assertFails(getDoc(stats(owner)));
+  await assertFails(setDoc(stats(owner), { chapters: '', longestStreak: 0 }));
+  await assertSucceeds(deleteDoc(stats(member)));
+});
+
+test('only admins set this week\'s passage, and it must be a passage', async () => {
+  const groupAs = (uid: string) => doc(dbFor(env, uid), 'groups', group.id);
+  const weekPassage = { week: day, passage: { book: 'John', from: 15, to: 15 } };
+  await assertFails(updateDoc(groupAs(member), { weekPassage }));
+  await assertFails(updateDoc(groupAs(owner), { weekPassage: { week: 'monday', passage: weekPassage.passage } }));
+  await assertFails(updateDoc(groupAs(owner), { weekPassage: { ...weekPassage, note: 'hi' } }));
+  await assertFails(updateDoc(groupAs(owner), { weekPassage: { week: day, passage: { book: 'John', from: '15', to: 15 } } }));
+  await assertSucceeds(updateDoc(groupAs(owner), { weekPassage }));
+  await assertSucceeds(updateDoc(groupAs(owner), { weekPassage: null }));
+});
+
 test('a username is claimed together with your profile, taken once, and the old one freed', async () => {
   const db = dbFor(env, outsider);
   const claim = (name: string, old?: string) => {

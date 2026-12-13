@@ -1,5 +1,5 @@
 // The sheet for choosing what you read at check-in: a book tile, then chapters, then verses if you like.
-// Also the "What did you read?" card that opens it, used by Check in and Log QT.
+// Also the Passage card that opens it, used by Check in and Log quiet time.
 import { useState } from 'react';
 import { Modal, Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -19,8 +19,8 @@ import {
   type Passage,
 } from './domain/passages.ts';
 import { planStatus } from './domain/plans.ts';
-import { margin, radius, space } from './theme.ts';
-import { Button, Card, Icon, T, styles, useTheme } from './ui.tsx';
+import { margin, palette, radius, space } from './theme.ts';
+import { Button, Card, Icon, T, styles } from './ui.tsx';
 
 const GAP = space.sm;
 
@@ -33,7 +33,6 @@ function Tile({ label, accessibilityLabel, width, selected, marked, onPress }: {
   marked?: boolean;
   onPress: () => void;
 }) {
-  const { palette } = useTheme();
   return (
     <Pressable
       accessibilityRole="button"
@@ -43,16 +42,16 @@ function Tile({ label, accessibilityLabel, width, selected, marked, onPress }: {
       style={({ pressed }) => ({
         width,
         height: 46,
-        borderRadius: radius.sm,
+        borderRadius: radius.control,
         alignItems: 'center',
         justifyContent: 'center',
-        backgroundColor: selected ? palette.lamp : palette.card,
+        backgroundColor: selected ? palette.accent : palette.card,
         borderWidth: 2,
-        borderColor: marked && !selected ? palette.lamp : 'transparent',
+        borderColor: marked && !selected ? palette.accent : 'transparent',
         opacity: pressed ? 0.7 : 1,
       })}
     >
-      <T variant="bodyStrong" color={selected ? 'onLamp' : 'ink'} numberOfLines={1} adjustsFontSizeToFit>
+      <T variant="bodyStrong" color={selected ? 'onAccent' : 'textPrimary'} numberOfLines={1} adjustsFontSizeToFit>
         {label}
       </T>
     </Pressable>
@@ -98,7 +97,6 @@ export function PassagePicker({ visible, suggested, onPick, onClose }: {
   onPick: (passage: Passage) => void;
   onClose: () => void;
 }) {
-  const { palette } = useTheme();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const [book, setBook] = useState<Book | null>(null);
@@ -144,7 +142,7 @@ export function PassagePicker({ visible, suggested, onPick, onClose }: {
 
   const testament = (t: Book['testament'], title: string) => (
     <>
-      <T variant="label" color="inkSoft" style={{ marginTop: space.lg, marginBottom: space.sm }}>{title}</T>
+      <T variant="label" color="textSecondary" style={{ marginTop: space.lg, marginBottom: space.sm }}>{title}</T>
       <Grid>
         {BOOKS.filter((b) => b.testament === t).map((b) => (
           <Tile key={b.name} label={b.short} accessibilityLabel={b.name} width={tile(5)} marked={suggested?.book === b.name} onPress={() => openBook(b)} />
@@ -170,7 +168,7 @@ export function PassagePicker({ visible, suggested, onPick, onClose }: {
   } else if (choosingVerses) {
     body = (
       <>
-        <T variant="caption" color="inkSoft" style={{ marginBottom: space.md }}>
+        <T variant="caption" color="textSecondary" style={{ marginBottom: space.md }}>
           Tap a verse. Tap a second one to add the verses between.
         </T>
         <NumberGrid
@@ -197,7 +195,7 @@ export function PassagePicker({ visible, suggested, onPick, onClose }: {
     const single = chapters && chapters.from === chapters.to;
     body = (
       <>
-        <T variant="caption" color="inkSoft" style={{ marginBottom: space.md }}>
+        <T variant="caption" color="textSecondary" style={{ marginBottom: space.md }}>
           Tap a chapter. Tap a second one to add the chapters between.
         </T>
         <NumberGrid
@@ -226,12 +224,12 @@ export function PassagePicker({ visible, suggested, onPick, onClose }: {
 
   return (
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={close}>
-      <View style={{ flex: 1, backgroundColor: palette.paper }}>
+      <View style={{ flex: 1, backgroundColor: palette.background }}>
         <View style={[styles.row, { paddingHorizontal: margin, paddingVertical: space.lg }]}>
           <View style={{ flex: 1, alignItems: 'flex-start' }}>
             <Pressable accessibilityRole="button" hitSlop={10} onPress={book ? back : close} style={[styles.row, { gap: 2 }]}>
-              {book ? <Icon name="chevron.left" size={16} color="lampText" /> : null}
-              <T variant="bodyStrong" color="lampText">{backLabel}</T>
+              {book ? <Icon name="chevron.left" size={16} color="accent" /> : null}
+              <T variant="bodyStrong" color="accent">{backLabel}</T>
             </Pressable>
           </View>
           <T variant="bodyStrong">{title}</T>
@@ -241,7 +239,7 @@ export function PassagePicker({ visible, suggested, onPick, onClose }: {
         <ScrollView contentContainerStyle={{ paddingHorizontal: margin, paddingBottom: space.xl }}>{body}</ScrollView>
 
         {footer ? (
-          <View style={{ paddingHorizontal: margin, paddingTop: space.md, paddingBottom: insets.bottom + space.sm, borderTopWidth: 1, borderTopColor: palette.divider }}>
+          <View style={{ paddingHorizontal: margin, paddingTop: space.md, paddingBottom: insets.bottom + space.sm, borderTopWidth: 1, borderTopColor: palette.border }}>
             {footer}
           </View>
         ) : null}
@@ -263,7 +261,7 @@ export function suggestedReading(groups: readonly MyGroup[], myCheckIns: readonl
 }
 
 /**
- * "What did you read?": the passages so far, each removable, and a button that opens the picker.
+ * The Passage card: the passages so far, each removable, and a button that opens the picker.
  * The picker outlines the chapter after the last passage, or `suggested` when there is none.
  */
 export function PassageEditor({ passages, onChange, suggested }: {
@@ -275,21 +273,21 @@ export function PassageEditor({ passages, onChange, suggested }: {
   const last = passages[passages.length - 1];
   return (
     <Card>
-      <T variant="bodyStrong">What did you read?</T>
+      <T variant="label">Passage</T>
       {passages.map((p, i) => (
         <View key={`${p.book}${p.from}${i}`} style={[styles.row, { justifyContent: 'space-between', paddingVertical: space.sm }]}>
-          <T variant="heading" color="lampText">{formatPassage(p)}</T>
+          <T variant="heading" color="accent">{formatPassage(p)}</T>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={`Remove ${formatPassage(p)}`}
             hitSlop={10}
             onPress={() => onChange(passages.filter((_, j) => j !== i))}
           >
-            <Icon name="xmark.circle.fill" size={22} color="inkFaint" />
+            <Icon name="xmark.circle.fill" size={22} color="iconInactive" />
           </Pressable>
         </View>
       ))}
-      {passages.length === 0 ? <T color="inkSoft" style={{ marginTop: space.sm }}>Your check-in counts with or without a passage.</T> : null}
+      {passages.length === 0 ? <T color="textSecondary" style={{ marginTop: space.sm }}>Your quiet time counts with or without one.</T> : null}
       {passages.length < LIMITS.passages ? (
         <Button
           label={passages.length ? 'Add another passage' : 'Add a passage'}

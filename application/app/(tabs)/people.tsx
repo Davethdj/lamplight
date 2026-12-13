@@ -1,64 +1,52 @@
+// People: your profile, your groups, and your friends at a glance.
 import { Pressable, View } from 'react-native';
 import { router } from 'expo-router';
-import { AddGroupCard, GroupCard, chooseAddGroup } from '../../src/components.tsx';
+import { EmptyGroupsCard, GroupCard, useAddGroupSheet } from '../../src/components.tsx';
 import { FriendsStrip, PersonRow } from '../../src/Friends.tsx';
 import { useReady } from '../../src/session.tsx';
-import { space } from '../../src/theme.ts';
-import { Button, Card, Icon, Screen, SectionTitle, T, styles } from '../../src/ui.tsx';
+import { sizes, space } from '../../src/theme.ts';
+import { Button, Card, IconButton, Screen, SectionTitle, T, styles } from '../../src/ui.tsx';
 
 export default function People() {
-  const { me, friends, incoming, groups, groupDays, memberCounts, today, todayCheckIn, nameOf, photoOf } = useReady();
+  const { me, friends, incoming, groups, groupDays, memberCounts, today, todayCheckIn } = useReady();
+  const addGroup = useAddGroupSheet();
 
   return (
     <Screen>
       <View style={[styles.row, { justifyContent: 'space-between' }]}>
-        <T variant="title">People</T>
-        <Pressable accessibilityRole="button" accessibilityLabel="Activity" onPress={() => router.push('/activity')} hitSlop={12} style={{ padding: space.sm }}>
-          <Icon name="bell" size={24} color="inkSoft" />
-        </Pressable>
+        <T variant="title" accessibilityRole="header">People</T>
+        <IconButton icon="bell" label="Activity" onPress={() => router.push('/activity')} />
       </View>
-      <Card>
-        <PersonRow uid={me} subtitle="Your profile" onPress={() => router.push(`/person/${me}`)} />
+      <Card style={{ paddingVertical: space.md }}>
+        <PersonRow uid={me} onPress={() => router.push(`/person/${me}`)} />
       </Card>
 
-      <SectionTitle
-        action={
-          <Pressable accessibilityRole="button" accessibilityLabel="Join or create a group" onPress={chooseAddGroup} hitSlop={12}>
-            <Icon name="plus" size={22} color="lampText" />
-          </Pressable>
-        }
-      >
-        Your groups
-      </SectionTitle>
+      <SectionTitle action={<IconButton icon="plus" label="Join or create a group" onPress={addGroup.open} />}>Your groups</SectionTitle>
       {groups.length === 0 ? (
-        <AddGroupCard />
+        <EmptyGroupsCard onPress={addGroup.open} />
       ) : (
         groups.map((g) => (
-          <GroupCard key={g.id} group={g} days={groupDays[g.id] ?? {}} count={memberCounts[g.id] ?? null} today={today} read={todayCheckIn !== null} nameOf={nameOf} photoOf={photoOf} />
+          <GroupCard key={g.id} group={g} days={groupDays[g.id] ?? {}} count={memberCounts[g.id] ?? null} today={today} read={todayCheckIn !== null} />
         ))
       )}
 
       <SectionTitle
+        badge={incoming.length > 0 ? <T variant="captionStrong" color="accent">{incoming.length} new</T> : undefined}
         action={
-          <Pressable accessibilityRole="button" accessibilityLabel="See all friends" onPress={() => router.push('/friends')} hitSlop={8}>
-            <T variant="bodyStrong" color="lampText">See all</T>
+          <Pressable accessibilityRole="button" accessibilityLabel="See all friends" onPress={() => router.push('/friends')} hitSlop={8} style={({ pressed }) => [{ minHeight: sizes.touch, justifyContent: 'center' }, pressed && styles.pressed]}>
+            <T variant="captionStrong" color="accent">See all</T>
           </Pressable>
         }
       >
         Friends
       </SectionTitle>
-      {incoming.length > 0 ? (
-        <Pressable accessibilityRole="button" onPress={() => router.push('/friends')} style={{ marginBottom: space.sm }}>
-          <T variant="bodyStrong" color="lampText">
-            {incoming.length === 1 ? `${nameOf(incoming[0])} wants to be friends` : `${incoming.length} friend requests`}
-          </T>
-        </Pressable>
-      ) : null}
       {friends.length === 0 ? (
         <Button label="Add a friend" icon="person.badge.plus" kind="secondary" onPress={() => router.push('/add-friend')} />
       ) : (
         <FriendsStrip />
       )}
+      <View style={{ height: space.lg }} />
+      {addGroup.sheet}
     </Screen>
   );
 }

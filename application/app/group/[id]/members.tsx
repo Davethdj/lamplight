@@ -22,6 +22,7 @@ import { readersLine } from '../../../src/components.tsx';
 import { canManage, type Role } from '../../../src/domain/groups.ts';
 import { useGroupToday, useReady } from '../../../src/session.tsx';
 import { space } from '../../../src/theme.ts';
+import { StatusAvatar } from '../../../src/progress.tsx';
 import { Avatar, Button, Card, Field, Row, Screen, SectionTitle, Segmented, T } from '../../../src/ui.tsx';
 
 type Filter = 'all' | 'waiting';
@@ -265,7 +266,7 @@ export default function Members() {
         ]}
         onChange={changeFilter}
       />
-      <T variant="caption" color="inkSoft" style={{ marginTop: space.sm }}>{readersLine(readers.length, count)}</T>
+      <T variant="caption" color="textSecondary" style={{ marginTop: space.sm }}>{readersLine(readers.length, count)}</T>
       <Field
         label="Find by name"
         value={search}
@@ -279,13 +280,13 @@ export default function Members() {
       <Card>
         {error ? (
           <>
-            <T color="inkSoft">{error}</T>
+            <T color="textSecondary">{error}</T>
             <Button label="Try again" kind="quiet" onPress={() => void load(null)} style={{ alignSelf: 'flex-start' }} />
           </>
         ) : members === null ? (
-          <T color="inkSoft">Loading members…</T>
+          <T color="textSecondary">Loading members…</T>
         ) : shown.length === 0 ? (
-          <T color="inkSoft">{emptyText}</T>
+          <T color="textSecondary">{emptyText}</T>
         ) : (
           shown.map((m) => {
             const read = readSet.has(m.uid);
@@ -294,7 +295,7 @@ export default function Members() {
             return (
               <Row
                 key={m.uid}
-                leading={<Avatar uid={m.uid} name={m.name} size={36} done={read} photo={photoOf(m.uid)} />}
+                leading={<StatusAvatar uid={m.uid} name={m.name} size={36} done={read} photo={photoOf(m.uid)} />}
                 title={m.uid === me ? `${m.name} (you)` : m.name}
                 subtitle={roleLabel(group, m)}
                 onPress={m.uid === me ? undefined : () => (admin ? manage(m) : router.push(`/person/${m.uid}`))}
@@ -325,7 +326,7 @@ export default function Members() {
         />
       ) : null}
       {filter === 'waiting' ? (
-        <T variant="caption" color="inkFaint" style={{ marginTop: space.sm }}>
+        <T variant="caption" color="iconInactive" style={{ marginTop: space.sm }}>
           A nudge shows in their Activity. One a day from you to each person.
         </T>
       ) : null}

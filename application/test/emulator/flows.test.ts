@@ -6,6 +6,7 @@ import { doc, getDoc, serverTimestamp, setDoc } from 'firebase/firestore';
 import { addDays } from '../../src/domain/dates.ts';
 import { groupStreak, weekInsights } from '../../src/domain/groups.ts';
 import { PLAN_PRESETS, planFromPreset } from '../../src/domain/plans.ts';
+import { decodeChapters, readingTotals } from '../../src/domain/reading.ts';
 import { createProfile, getProfile, getProfiles, lookupUsername, renameProfile, setProfilePhoto, setUsername } from '../../src/backend/profiles.ts';
 import {
   acceptFriend,
@@ -347,7 +348,7 @@ test('friends see each other’s check-ins; undo removes them', async () => {
   assert.equal((await friendsCheckInsOn(dbFor(env, b), [a], day))[a], null);
 });
 
-test('Log QT adds photos to a day, up to three, and the group copy follows', async () => {
+test('logging a quiet time adds photos to a day, up to three, and the group copy follows', async () => {
   const owner = people[12];
   const group = await createGroup(dbFor(env, owner), me(owner), { name: 'Photo days', description: '' }, seeded(57));
   const day = addDays(today, 9);
@@ -369,6 +370,27 @@ test('Log QT adds photos to a day, up to three, and the group copy follows', asy
   assert.deepEqual((await getMyCheckIn(dbFor(env, owner), owner, old))?.photos, ['Yw==']);
 });
 
+test('logging counts toward lifetime reading and the longest streak, and keeps both', async () => {
+  // Someone new, so no earlier test's reading counts.
+  const reader = 'lifetime-reader';
+  await createProfile(dbFor(env, reader), reader, 'Lee', seeded(70));
+  const stats = async () => {
+    const data = (await getDoc(doc(dbFor(env, reader), 'users', reader, 'settings', 'stats'))).data()!;
+    return { ...readingTotals(decodeChapters(String(data.chapters))), longest: Number(data.longestStreak) };
+  };
+  const start = addDays(today, -20);
+  for (let i = 0; i < 3; i += 1) {
+    await checkIn(dbFor(env, reader), reader, { day: addDays(start, i), passages: [{ book: 'Jude', from: 1, to: 1 }, { book: 'John', from: i + 1, to: i + 1 }], note: null, photos: [] }, []);
+  }
+  assert.deepEqual(await stats(), { chapters: 4, books: 1, share: 4 / 1189, longest: 3 });
+  // A gap breaks the current streak; the longest stays, and earlier chapters stay read.
+  await checkIn(dbFor(env, reader), reader, { day: today, passages: [{ book: 'John', from: 21, to: 21 }], note: null, photos: [] }, []);
+  assert.equal((await getProfile(dbFor(env, reader), reader))!.streak.count, 1);
+  assert.deepEqual(await stats(), { chapters: 5, books: 1, share: 5 / 1189, longest: 3 });
+  await undoCheckIn(dbFor(env, reader), reader, addDays(start, 2), []);
+  assert.equal((await stats()).chapters, 5, 'undoing a day keeps what was already counted');
+});
+
 test('an owner who leaves hands the group on; deleting an account clears its data', async () => {
   const [owner, other] = [people[43], people[44]];
   const group = await createGroup(dbFor(env, owner), me(owner), { name: 'Pair' }, seeded(21));
@@ -385,7 +407,10 @@ test('an owner who leaves hands the group on; deleting an account clears its dat
   await sendMessage(dbFor(env, other), other, group.id, 'See you tomorrow');
   await addPrayer(dbFor(env, other), other, group.id, 'Exams');
   const code = (await getProfile(dbFor(env, other), other))!.friendCode;
+  const statsOf = (uid: string) => getDoc(doc(dbFor(env, uid), 'users', uid, 'settings', 'stats'));
+  assert.ok((await statsOf(other)).exists(), 'logging counted lifetime reading');
   await deleteMyData(dbFor(env, other), other);
+  assert.ok(!(await statsOf(other)).exists(), 'deleting the account removes it');
 
   const page = await once<CheckIn[]>((cb) => watchGroupFeed(dbFor(env, owner), group.id, (items) => cb(items)));
   assert.deepEqual(page.map((c) => c.uid), [owner]);

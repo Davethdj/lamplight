@@ -1,12 +1,12 @@
 {
   "expo": {
-    "name": "Lamplight",
+    "name": "Wellspring",
     "slug": "lamplight",
     "version": "0.1.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "scheme": "lamplight",
-    "userInterfaceStyle": "automatic",
+    "userInterfaceStyle": "light",
     "ios": {
       "supportsTablet": false,
       "bundleIdentifier": "com.nmapaye.lamplight",
@@ -77,15 +77,15 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "Lamplight uses your photos when you add one to a check-in.",
-          "cameraPermission": "Lamplight uses the camera when you take a photo for a check-in.",
+          "photosPermission": "Wellspring uses your photos when you add one to your quiet time.",
+          "cameraPermission": "Wellspring uses the camera to take photos of your quiet time.",
           "microphonePermission": false
         }
       ],
       [
         "expo-camera",
         {
-          "cameraPermission": "Lamplight uses the camera when you take a photo for a check-in.",
+          "cameraPermission": "Wellspring uses the camera to take photos of your quiet time.",
           "microphonePermission": false,
           "recordAudioAndroid": false,
           "barcodeScannerEnabled": false
@@ -94,11 +94,10 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#FAF6EF",
+          "backgroundColor": "#F3F8F5",
           "image": "./assets/splash-icon.png",
           "imageWidth": 120,
-          "resizeMode": "contain",
-          "dark": { "backgroundColor": "#11131F", "image": "./assets/splash-icon.png" }
+          "resizeMode": "contain"
         }
       ],
       "@bacons/apple-targets",
