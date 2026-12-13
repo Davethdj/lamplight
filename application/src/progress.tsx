@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { Animated, Easing, Pressable, View, type StyleProp, type ViewStyle } from 'react-native';
 import { Avatar, Icon, T, styles } from './ui.tsx';
-import { futureOpacity, gradients, linearGradient, motion, palette, radius, sizes, space, type Palette } from './theme.ts';
+import { futureOpacity, gradients, linearGradient, motion, palette, radius, sizes, space } from './theme.ts';
 
 // One shimmer, shared, so every gold outline on screen catches the light together. It runs while
 // any is shown.
@@ -139,34 +139,25 @@ export function GroupProgressBar({ share, mine, style }: { share: number; mine: 
   );
 }
 
-/** A day number centered on a `size` square whose top left is `left` across from the box it's in. */
-function DayLabel({ label, strong, size, left = 0, rotate = 0, color }: {
-  label: string;
-  strong?: boolean;
-  size: number;
-  left?: number;
-  rotate?: number;
-  color: keyof Palette;
-}) {
+/**
+ * A day number centered over its circle, whole and in the text color: it reads on the track
+ * (13:1) and on the completion color (4.8:1), where white would be 3.3:1.
+ */
+function DayLabel({ label, strong, size }: { label: string; strong?: boolean; size: number }) {
   return (
-    <View style={{ position: 'absolute', top: 0, left, width: size, height: size, alignItems: 'center', justifyContent: 'center', transform: [{ rotate: `${rotate}deg` }] }}>
-      <T variant={strong ? 'captionStrong' : 'caption'} color={color}>{label}</T>
+    <View style={{ position: 'absolute', top: 0, left: 0, width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
+      <T variant={strong ? 'captionStrong' : 'caption'} color="textPrimary">{label}</T>
     </View>
   );
 }
 
-/**
- * One half of a slice: a half disc turned `degrees` clockwise, seen through the `side` half. The
- * label inside it is turned back upright and shows only over the done part.
- */
-function Half({ side, degrees, size, label }: { side: 'right' | 'left'; degrees: number; size: number; label?: { text: string; strong?: boolean } }) {
+/** One half of a slice: a half disc turned `degrees` clockwise, seen through the `side` half. */
+function Half({ side, degrees, size }: { side: 'right' | 'left'; degrees: number; size: number }) {
   const half = size / 2;
   return (
     <View style={{ position: 'absolute', top: 0, left: side === 'right' ? half : 0, width: half, height: size, overflow: 'hidden' }}>
       <View style={{ position: 'absolute', top: 0, left: side === 'right' ? -half : 0, width: size, height: size, transform: [{ rotate: `${degrees}deg` }] }}>
-        <View style={{ position: 'absolute', top: 0, left: side === 'right' ? 0 : half, width: half, height: size, overflow: 'hidden', backgroundColor: palette.complete }}>
-          {label ? <DayLabel label={label.text} strong={label.strong} size={size} left={side === 'right' ? 0 : -half} rotate={-degrees} color="onComplete" /> : null}
-        </View>
+        <View style={{ position: 'absolute', top: 0, left: side === 'right' ? 0 : half, width: half, height: size, backgroundColor: palette.complete }} />
       </View>
     </View>
   );
@@ -175,20 +166,18 @@ function Half({ side, degrees, size, label }: { side: 'right' | 'left'; degrees:
 /** The share as a slice of the completion color, from the top, over the solid track. */
 function Slice({ share, size, label, strong }: { share: number; size: number; label?: string; strong?: boolean }) {
   const degrees = share * 360;
-  const onDone = label === undefined ? undefined : { text: label, strong };
   return (
     <View style={{ width: size, height: size, borderRadius: radius.round, overflow: 'hidden', backgroundColor: palette.track }}>
-      {label !== undefined ? <DayLabel label={label} strong={strong} size={size} color="textPrimary" /> : null}
-      {share > 0 && share <= 0.5 ? <Half side="right" degrees={degrees} size={size} label={onDone} /> : null}
+      {share > 0 && share <= 0.5 ? <Half side="right" degrees={degrees} size={size} /> : null}
       {share > 0.5 ? (
         <>
           {/* Past half, the right half is whole. It reaches a hair past the middle so no seam shows. */}
-          <View style={{ position: 'absolute', top: 0, left: size / 2 - 0.5, width: size / 2 + 0.5, height: size, overflow: 'hidden', backgroundColor: palette.complete }}>
-            {label !== undefined ? <DayLabel label={label} strong={strong} size={size} left={-(size / 2 - 0.5)} color="onComplete" /> : null}
-          </View>
-          <Half side="left" degrees={degrees - 180} size={size} label={onDone} />
+          <View style={{ position: 'absolute', top: 0, left: size / 2 - 0.5, width: size / 2 + 0.5, height: size, backgroundColor: palette.complete }} />
+          <Half side="left" degrees={degrees - 180} size={size} />
         </>
       ) : null}
+      {/* Over the slice, so the edge never cuts through a number. */}
+      {label !== undefined ? <DayLabel label={label} strong={strong} size={size} /> : null}
     </View>
   );
 }
@@ -201,7 +190,7 @@ function Slice({ share, size, label, strong }: { share: number; size: number; la
 export function DayCircle({ share, size, label, strong, future, onPress, accessibilityLabel }: {
   share: number;
   size: number;
-  /** A day number, light over the done part and dark over the track. */
+  /** A day number, in the text color over both the track and the done part. */
   label?: string;
   strong?: boolean;
   future?: boolean;
@@ -213,7 +202,7 @@ export function DayCircle({ share, size, label, strong, future, onPress, accessi
   const body = full ? (
     <StatusRing done width={sizes.ring}>
       <View style={{ width: size - sizes.ring * 2, height: size - sizes.ring * 2, borderRadius: radius.round, backgroundColor: palette.complete, alignItems: 'center', justifyContent: 'center' }}>
-        {label !== undefined ? <T variant={strong ? 'captionStrong' : 'caption'} color="onComplete">{label}</T> : null}
+        {label !== undefined ? <T variant={strong ? 'captionStrong' : 'caption'} color="textPrimary">{label}</T> : null}
       </View>
     </StatusRing>
   ) : (

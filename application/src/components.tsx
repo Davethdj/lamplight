@@ -1,11 +1,11 @@
 // Pieces that more than one screen uses: a group's card, the empty groups card and the sheet to
 // join or create a group, a QT's card, reading links and the reaction bar.
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { router } from 'expo-router';
 import type { Firestore } from 'firebase/firestore';
 import * as Haptics from 'expo-haptics';
-import { react } from './backend/checkins.ts';
+import { countCommentsBy, react } from './backend/checkins.ts';
 import type { MyGroup } from './backend/groups.ts';
 import { REACTIONS, type CheckIn } from './backend/types.ts';
 import { relativeDay, type DayKey } from './domain/dates.ts';
@@ -14,6 +14,7 @@ import { formatPassage, type Passage } from './domain/passages.ts';
 import { countsByDay, type ReadersByDay } from './backend/days.ts';
 import { act } from './act.ts';
 import { GroupAvatar, GroupProgressBar, Streak } from './progress.tsx';
+import { useReady } from './session.tsx';
 import { BottomSheet, useAfterClose } from './sheets.tsx';
 import { palette, radius, sizes, space } from './theme.ts';
 import { Avatar, Button, Card, Icon, Photos, T, styles } from './ui.tsx';
@@ -208,7 +209,6 @@ export function CheckInCard({ db, checkIn, groupId, me, today, nameOf, photoOf, 
   flat?: boolean;
 }) {
   const name = checkIn.uid === me ? 'You' : nameOf(checkIn.uid);
-  const comments = checkIn.commentCount ?? 0;
   const Frame = flat ? FlatFrame : Card;
   return (
     <Frame>
@@ -236,19 +236,51 @@ export function CheckInCard({ db, checkIn, groupId, me, today, nameOf, photoOf, 
       <View style={{ marginTop: space.md }}>
         <ReactionBar db={db} checkIn={checkIn} groupId={groupId} me={me} />
       </View>
-      {showComments ? (
-        <Pressable
-          accessibilityRole="button"
-          onPress={() => router.push(`/group/${groupId}/checkin/${checkIn.id}`)}
-          style={[styles.row, { marginTop: space.md, gap: 6 }]}
-        >
-          <Icon name="bubble.left" size={16} color="textSecondary" />
-          <T variant="caption" color="textSecondary">
-            {comments === 0 ? 'Comment' : comments === 1 ? '1 comment' : `${comments} comments`}
-          </T>
-        </Pressable>
-      ) : null}
+      {showComments ? <CommentLink db={db} checkIn={checkIn} groupId={groupId} /> : null}
     </Frame>
+  );
+}
+
+/** Comments by blocked people on each quiet time, keyed by group, quiet time, comment count and who's blocked. */
+const blockedComments = new Map<string, number>();
+
+/**
+ * "3 comments" under a quiet time. Comments by people you blocked aren't counted, as the quiet
+ * time's page doesn't show them; until the server has counted those, it says "Comments".
+ */
+function CommentLink({ db, checkIn, groupId }: { db: Firestore; checkIn: CheckIn; groupId: string }) {
+  const { blocked } = useReady();
+  const total = checkIn.commentCount ?? 0;
+  const blockedIds = [...blocked].sort().join(',');
+  const needsCount = total > 0 && blockedIds !== '';
+  const key = `${groupId}/${checkIn.id}/${total}/${blockedIds}`;
+  const [, setCounted] = useState<string | null>(null);
+  useEffect(() => {
+    if (!needsCount || blockedComments.has(key)) return;
+    let live = true;
+    countCommentsBy(db, groupId, checkIn.id, blockedIds.split(','))
+      .then((n) => {
+        blockedComments.set(key, n);
+        if (live) setCounted(key);
+      })
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [db, groupId, checkIn.id, key, needsCount, blockedIds]);
+  const hidden = needsCount ? blockedComments.get(key) : 0;
+  const comments = hidden === undefined ? null : Math.max(0, total - hidden);
+  return (
+    <Pressable
+      accessibilityRole="button"
+      onPress={() => router.push(`/group/${groupId}/checkin/${checkIn.id}`)}
+      style={[styles.row, { marginTop: space.md, gap: 6 }]}
+    >
+      <Icon name="bubble.left" size={16} color="textSecondary" />
+      <T variant="caption" color="textSecondary">
+        {comments === null ? 'Comments' : comments === 0 ? 'Comment' : comments === 1 ? '1 comment' : `${comments} comments`}
+      </T>
+    </Pressable>
   );
 }
 

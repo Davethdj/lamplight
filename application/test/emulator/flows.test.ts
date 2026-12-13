@@ -43,6 +43,7 @@ import {
   addComment,
   checkIn,
   checkInsBetween,
+  countCommentsBy,
   friendsCheckInsOn,
   getGroupCheckIn,
   getMyCheckIn,
@@ -249,6 +250,11 @@ test('a challenge group grows past forty people, reads together and keeps a grou
   const reacted = (await getGroupCheckIn(dbFor(env, owner), group.id, ownerToday.id))!;
   assert.deepEqual(reacted.reactions, { [people[3]]: '🙏' });
   assert.equal(reacted.commentCount, 1);
+  // Comments by blocked people come off the count, counted in groups of 30.
+  const ownerDb = dbFor(env, owner);
+  assert.equal(await countCommentsBy(ownerDb, group.id, ownerToday.id, [people[5]]), 1);
+  assert.equal(await countCommentsBy(ownerDb, group.id, ownerToday.id, [people[6]]), 0);
+  assert.equal(await countCommentsBy(ownerDb, group.id, ownerToday.id, people.slice(6, 40).concat(people[5])), 1);
 
   // The chat takes text, photos and reactions.
   await sendMessage(dbFor(env, people[7]), people[7], group.id, 'Luke 2 hit hard today');

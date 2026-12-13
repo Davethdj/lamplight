@@ -346,6 +346,21 @@ export async function deleteComment(db: Firestore, groupId: string, checkInId: s
   await batch.commit();
 }
 
+/**
+ * How many comments on a quiet time these people wrote, counted on the server without reading
+ * the comments: one count per 30 people. The feed takes them off `commentCount` for people you
+ * blocked.
+ */
+export async function countCommentsBy(db: Firestore, groupId: string, checkInId: string, uids: readonly string[]): Promise<number> {
+  const comments = collection(db, 'groups', groupId, 'checkins', checkInId, 'comments');
+  let total = 0;
+  for (let i = 0; i < uids.length; i += 30) {
+    const snap = await getCountFromServer(query(comments, where('uid', 'in', uids.slice(i, i + 30))));
+    total += snap.data().count;
+  }
+  return total;
+}
+
 /** Every comment you wrote, anywhere, as group, check-in and comment ids. */
 export async function myComments(db: Firestore, me: string): Promise<{ groupId: string; checkInId: string; id: string }[]> {
   const snap = await getDocs(query(collectionGroup(db, 'comments'), where('uid', '==', me)));
