@@ -55,5 +55,10 @@
     "eslint-config-expo": "^58.0.4",
     "firebase-tools": "^15.38.1",
     "typescript": "~6.0.3"
+  },
+  "overrides": {
+    "css-select": {
+      "css-what": "8.1.0"
+    }
   }
 }
