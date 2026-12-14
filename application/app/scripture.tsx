@@ -5,6 +5,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { act, messageFor } from '../src/act.ts';
 import { BOOKS, makePassage, nextPassage, type Book } from '../src/domain/passages.ts';
 import { readChapter, SCRIPTURE_EDITIONS, type ScriptureEdition } from '../src/scripture.ts';
+import { ScripturePicker } from '../src/ScripturePicker.tsx';
 import { savePrefs, usePrefs } from '../src/prefs.ts';
 import { useSession } from '../src/session.tsx';
 import { palette, space } from '../src/theme.ts';
@@ -58,7 +59,7 @@ function Chapter({ book, chapter, edition, previous, next, choose, chooseEdition
   const [markError, setMarkError] = useState<string>();
   const [selectedVerse, setSelectedVerse] = useState<[number, string]>();
   const name = `${book.name} ${chapter}`;
-  const { title, abbreviation } = SCRIPTURE_EDITIONS[edition];
+  const { abbreviation } = SCRIPTURE_EDITIONS[edition];
   const storageKey = `lamplight:scripture:${edition}:${name}`;
 
   useEffect(() => {
@@ -104,11 +105,12 @@ function Chapter({ book, chapter, edition, previous, next, choose, chooseEdition
       // Starts below the see-through header, as Screen does.
       contentInsetAdjustmentBehavior="automatic"
       ListHeaderComponent={
-        <View>
-          <T variant="heading">{name}</T>
-          <Button label={title} kind="quiet" onPress={chooseEdition} />
+        <View style={{ marginBottom: space.sm }}>
+          <View style={[styles.row, { justifyContent: 'space-between', flexWrap: 'wrap', gap: space.sm }]}>
+            <Button label={name} icon="book.closed" kind="secondary" onPress={choose} style={{ paddingHorizontal: space.lg }} />
+            <Button label={abbreviation} kind="quiet" onPress={chooseEdition} style={{ paddingHorizontal: space.md }} />
+          </View>
           {markError ? <T color="textSecondary">{markError}</T> : null}
-          <Button label="Choose book and chapter" kind="secondary" onPress={choose} />
         </View>
       }
       renderItem={({ item }) => {
@@ -160,8 +162,6 @@ export default function ScriptureScreen() {
   const setEdition = (next: ScriptureEdition) => void savePrefs({ translation: next });
   const [choosingEdition, setChoosingEdition] = useState(false);
   const [choosing, setChoosing] = useState(params.choose === '1');
-  const [selectedBook, setSelectedBook] = useState<string>();
-  const [search, setSearch] = useState('');
   const bookIndex = BOOKS.findIndex((book) => book.name === location.book);
   const book = BOOKS[bookIndex];
   const chapter = location.from;
@@ -193,44 +193,16 @@ export default function ScriptureScreen() {
   }
 
   if (choosing) {
-    const selected = BOOKS.find((entry) => entry.name === selectedBook);
     return (
-      <Screen padTop={false}>
-        {selected ? (
-          <>
-            <Button label="All books" kind="quiet" onPress={() => setSelectedBook(undefined)} />
-            <Card>
-              <T variant="heading">{selected.name}</T>
-              <View style={[styles.row, { gap: space.xs, flexWrap: 'wrap' }]}>
-                {Array.from({ length: selected.chapters }, (_, index) => index + 1).map((number) => (
-                  <Pressable
-                    key={number}
-                    accessibilityRole="button"
-                    accessibilityLabel={`${selected.name}, chapter ${number}`}
-                    style={{ minWidth: 40, minHeight: 44, justifyContent: 'center', alignItems: 'center' }}
-                    onPress={() => {
-                      setLocation({ book: selected.name, from: number, to: number });
-                      setChoosing(false);
-                    }}
-                  >
-                    <T color="accent">{number}</T>
-                  </Pressable>
-                ))}
-              </View>
-            </Card>
-          </>
-        ) : (
-          <>
-            <Field label="Find a book" value={search} onChangeText={setSearch} autoCorrect={false} />
-            <Button label="Back to chapter" kind="quiet" onPress={() => setChoosing(false)} />
-            {BOOKS.filter((entry) => entry.name.toLowerCase().includes(search.trim().toLowerCase())).map((entry) => (
-              <Card key={entry.name} onPress={() => setSelectedBook(entry.name)}>
-                <T variant="bodyStrong">{entry.name}</T>
-              </Card>
-            ))}
-          </>
-        )}
-      </Screen>
+      <ScripturePicker
+        currentBook={book.name}
+        currentChapter={chapter}
+        onSelect={(nextBook, nextChapter) => {
+          setLocation({ book: nextBook, from: nextChapter, to: nextChapter });
+          setChoosing(false);
+        }}
+        onDismiss={() => setChoosing(false)}
+      />
     );
   }
 
@@ -242,7 +214,7 @@ export default function ScriptureScreen() {
       edition={edition}
       previous={bookIndex === 0 && chapter === 1 ? undefined : previousChapter}
       next={bookIndex === BOOKS.length - 1 && chapter === book.chapters ? undefined : () => setLocation(nextPassage(location))}
-      choose={() => { setSearch(''); setSelectedBook(undefined); setChoosing(true); }}
+      choose={() => setChoosing(true)}
       chooseEdition={() => setChoosingEdition(true)}
     />
   );
