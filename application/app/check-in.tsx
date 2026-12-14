@@ -10,8 +10,11 @@ import { choosePhoto } from '../src/photo.ts';
 import { dataUri } from '../src/phonePhotos.ts';
 import { logQuietTime, PHOTO_NOTICE, photosToEdit, takeBackQuietTime, type EditPhoto } from '../src/quietTime.ts';
 import { useReady } from '../src/session.tsx';
-import { palette, radius, space } from '../src/theme.ts';
-import { Button, Card, Field, Icon, Photo, Screen, SectionTitle, Segmented, T, styles } from '../src/ui.tsx';
+import { palette, space } from '../src/theme.ts';
+import { Button, Card, Field, GlassFill, Icon, Photo, Screen, SectionTitle, Segmented, T, styles } from '../src/ui.tsx';
+
+/** The remove button on a photo. */
+const REMOVE = 24;
 
 export default function CheckInScreen() {
   const { db, me, today, myCheckIns, groups } = useReady();
@@ -143,8 +146,9 @@ export default function CheckInScreen() {
                 accessibilityLabel={`Remove photo ${i + 1}`}
                 hitSlop={8}
                 onPress={() => setPhotos((list) => list.filter((_, j) => j !== i))}
-                style={{ position: 'absolute', top: space.xs, right: space.xs, backgroundColor: palette.scrim, borderRadius: radius.round, padding: 6 }}
+                style={{ position: 'absolute', top: space.xs, right: space.xs, borderRadius: REMOVE / 2, width: REMOVE, height: REMOVE, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}
               >
+                <GlassFill corner={REMOVE / 2} dark interactive tint={palette.scrim} fallback={palette.scrim} />
                 <Icon name="xmark" size={12} color="surface" />
               </Pressable>
             </View>

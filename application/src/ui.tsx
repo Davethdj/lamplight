@@ -21,7 +21,7 @@ import {
 } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { BlurView } from 'expo-blur';
-import { GlassView, isLiquidGlassAvailable } from 'expo-glass-effect';
+import { GlassView, isGlassEffectAPIAvailable, isLiquidGlassAvailable } from 'expo-glass-effect';
 import { SymbolView, type SymbolViewProps } from 'expo-symbols';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { avatarHue, initials } from './domain/groups.ts';
@@ -38,16 +38,54 @@ export function PageBackground() {
 }
 
 /**
- * Translucent glass with a thin light border, `height` tall. Round ends unless `corner` is given.
- * Where Liquid Glass isn't available, a frosted fill stands in.
+ * Whether the system draws Liquid Glass (iOS 26 and later). Where it doesn't, a frosted fill
+ * stands in. Some iOS 26 betas lack the API and crash on it, hence the second check.
  */
+export const liquidGlass = isLiquidGlassAvailable() && isGlassEffectAPIAvailable();
+
+/**
+ * Glass filling its parent, which clips to `corner`. Light glass for the app's surfaces; `dark`
+ * for controls over a photo or the camera. `interactive` glass answers a touch, for buttons.
+ * Glass doesn't draw under a partly transparent parent, so keep its parents opaque and fade it
+ * with `shown`, which brings the glass in or out.
+ */
+export function GlassFill({ corner, dark, interactive, tint, fallback, shown = true }: {
+  corner: number;
+  dark?: boolean;
+  interactive?: boolean;
+  /** Mixed into the glass, to keep text on it readable. */
+  tint?: string;
+  /** The fill where Liquid Glass isn't available. */
+  fallback?: string;
+  shown?: boolean;
+}) {
+  if (!liquidGlass) {
+    const fill = fallback ?? (dark ? palette.cameraControl : palette.sheet);
+    return (
+      <>
+        {dark ? null : <BlurView intensity={40} tint="light" style={StyleSheet.absoluteFill} />}
+        <View style={[StyleSheet.absoluteFill, { backgroundColor: fill }]} />
+      </>
+    );
+  }
+  return (
+    <GlassView
+      glassEffectStyle={{ style: shown ? 'regular' : 'none', animate: true, animationDuration: motion.sheet / 1000 }}
+      colorScheme={dark ? 'dark' : 'light'}
+      tintColor={tint}
+      isInteractive={interactive}
+      style={[StyleSheet.absoluteFill, { borderRadius: corner }]}
+    />
+  );
+}
+
+/** Translucent glass with a thin light border, `height` tall. Round ends unless `corner` is given. */
 export function Glass({ height, corner, style, children }: {
   height: number;
   corner?: number;
   style?: StyleProp<ViewStyle>;
   children: React.ReactNode;
 }) {
-  const glass = isLiquidGlassAvailable();
   const round = corner ?? height / 2;
   return (
     <View
@@ -59,18 +97,13 @@ export function Glass({ height, corner, style, children }: {
           borderWidth: 1,
           borderColor: palette.border,
           overflow: 'hidden',
-          backgroundColor: glass ? 'transparent' : palette.sheet,
           alignItems: 'center',
           justifyContent: 'center',
         },
         style,
       ]}
     >
-      {glass ? (
-        <GlassView glassEffectStyle="regular" style={[StyleSheet.absoluteFill, { borderRadius: round }]} />
-      ) : (
-        <BlurView intensity={40} tint="light" style={StyleSheet.absoluteFill} />
-      )}
+      <GlassFill corner={round} />
       {children}
     </View>
   );
@@ -176,7 +209,7 @@ export function Icon({ name, size = sizes.icon, color = 'textPrimary' }: { name:
   return <SymbolView name={name} size={size} tintColor={palette[color]} resizeMode="scaleAspectFit" style={{ width: size, height: size }} />;
 }
 
-/** A round 44 pt button with one icon. `filled` sits on a card-like disc, for use over content. */
+/** A round 44 pt button with one icon. `filled` sits on a glass disc, for use over content. */
 export function IconButton({ icon, label, onPress, color = 'accent', filled, size = sizes.iconButton, style, disabled }: {
   icon: IconName;
   /** What it does, for VoiceOver. */
@@ -188,6 +221,9 @@ export function IconButton({ icon, label, onPress, color = 'accent', filled, siz
   style?: StyleProp<ViewStyle>;
   disabled?: boolean;
 }) {
+  // Glass doesn't draw under a faded parent: a glass button fades only its icon, and the glass
+  // itself answers a press.
+  const glass = filled && liquidGlass;
   return (
     <Pressable
       accessibilityRole="button"
@@ -205,22 +241,28 @@ export function IconButton({ icon, label, onPress, color = 'accent', filled, siz
           borderRadius: radius.round,
           alignItems: 'center',
           justifyContent: 'center',
-          backgroundColor: filled ? palette.surface : 'transparent',
+          overflow: filled ? 'hidden' : 'visible',
           borderWidth: filled ? 1 : 0,
           borderColor: palette.border,
-          opacity: disabled ? 0.4 : 1,
+          opacity: disabled && !glass ? 0.4 : 1,
         },
-        pressed && styles.pressed,
+        pressed && !glass && styles.pressed,
         style,
       ]}
     >
-      <Icon name={icon} size={Math.round(size * 0.48)} color={color} />
+      {filled ? <GlassFill corner={size / 2} interactive fallback={palette.surface} /> : null}
+      <View style={{ opacity: disabled && glass ? 0.4 : 1 }}>
+        <Icon name={icon} size={Math.round(size * 0.48)} color={color} />
+      </View>
     </Pressable>
   );
 }
 
-/** primary: accent fill, white text. secondary: white with a border. quiet: accent text only. */
-type ButtonKind = 'primary' | 'secondary' | 'quiet' | 'danger';
+/**
+ * primary: accent fill, white text. secondary: white with a border. glass: glass with a border,
+ * for buttons on the page rather than in a card. quiet: accent text only.
+ */
+type ButtonKind = 'primary' | 'secondary' | 'glass' | 'quiet' | 'danger';
 
 export function Button({
   label,
@@ -242,6 +284,8 @@ export function Button({
   const fill = kind === 'primary' ? palette.accent : kind === 'secondary' ? palette.surface : 'transparent';
   const text: Tone = kind === 'primary' ? 'onAccent' : kind === 'danger' ? 'danger' : 'accent';
   const off = disabled || busy;
+  // As with IconButton, glass fades its label rather than itself.
+  const glass = kind === 'glass' && liquidGlass;
   return (
     <Pressable
       accessibilityRole="button"
@@ -254,17 +298,19 @@ export function Button({
       }}
       style={({ pressed }) => [
         styles.button,
-        { backgroundColor: fill, opacity: off ? 0.5 : 1 },
-        kind === 'secondary' ? styles.buttonBorder : null,
+        { backgroundColor: fill, opacity: off && !glass ? 0.5 : 1 },
+        kind === 'secondary' || kind === 'glass' ? styles.buttonBorder : null,
+        kind === 'glass' ? { overflow: 'hidden' } : null,
         kind === 'quiet' || kind === 'danger' ? styles.buttonQuiet : null,
-        pressed && styles.pressed,
+        pressed && !glass && styles.pressed,
         style,
       ]}
     >
+      {kind === 'glass' ? <GlassFill corner={radius.control} interactive fallback={palette.surface} /> : null}
       {busy ? (
         <ActivityIndicator color={palette[text]} />
       ) : (
-        <View style={[styles.row, { gap: space.sm }]}>
+        <View style={[styles.row, { gap: space.sm, opacity: off && glass ? 0.5 : 1 }]}>
           {icon ? <Icon name={icon} size={18} color={text} /> : null}
           <T variant="bodyStrong" color={text}>{label}</T>
         </View>

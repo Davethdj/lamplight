@@ -1,5 +1,6 @@
 // Surfaces over a page: a bottom sheet that slides up, and a pop-out that floats in the middle.
-// Both are white over the blur, above a soft green overlay. Tap outside or swipe down to close.
+// Both are glass, frosted white where Liquid Glass isn't available, above a soft green overlay.
+// Tap outside or swipe down to close.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -15,10 +16,9 @@ import {
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
-import { BlurView } from 'expo-blur';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { margin, motion, palette, radius, space } from './theme.ts';
-import { IconButton, T, styles } from './ui.tsx';
+import { GlassFill, IconButton, T, liquidGlass, styles } from './ui.tsx';
 
 const ease = Easing.out(Easing.cubic);
 /** A swipe down this far, or this fast (points per ms), closes it. */
@@ -60,6 +60,8 @@ export function useAfterClose(): { after: (fn: () => void) => void; onDismiss: (
 function useSurface(openKey: unknown, onClose: () => void) {
   const [progress] = useState(() => new Animated.Value(0));
   const [drag] = useState(() => new Animated.Value(0));
+  // Whether its glass is in: from when the system has shown it until it starts closing.
+  const [shown, setShown] = useState(false);
   const closing = useRef(false);
   const swipe = useRef({ y: 0, lastY: 0, lastT: 0, speed: 0 });
   // How far the contents are scrolled; a swipe down while scrolled scrolls them instead.
@@ -78,6 +80,7 @@ function useSurface(openKey: unknown, onClose: () => void) {
   const close = useCallback(() => {
     if (closing.current) return;
     closing.current = true;
+    setShown(false);
     Animated.timing(progress, { toValue: 0, duration: motion.fade, easing: ease, useNativeDriver: true }).start(() => onClose());
   }, [progress, onClose]);
 
@@ -116,7 +119,7 @@ function useSurface(openKey: unknown, onClose: () => void) {
     },
     onResponderTerminate: settle,
   };
-  return { open, progress, drag, close, scrolled, responders };
+  return { open, progress, drag, close, scrolled, responders, shown, onShow: () => setShown(true) };
 }
 
 /** The dimmed page behind a sheet or pop-out; tapping it closes. */
@@ -125,16 +128,6 @@ function Overlay({ progress, onPress }: { progress: Animated.Value; onPress: () 
     <Animated.View style={[StyleSheet.absoluteFill, { opacity: progress, backgroundColor: palette.overlay }]}>
       <Pressable accessibilityLabel="Close" style={StyleSheet.absoluteFill} onPress={onPress} />
     </Animated.View>
-  );
-}
-
-/** White over the blur, inside a rounded surface. */
-function SheetFill() {
-  return (
-    <>
-      <BlurView intensity={40} tint="light" style={StyleSheet.absoluteFill} />
-      <View style={[StyleSheet.absoluteFill, { backgroundColor: palette.sheet }]} />
-    </>
   );
 }
 
@@ -215,7 +208,7 @@ export function BottomSheet({ openKey, onClose, title, titleVariant = 'heading',
           transform: [{ translateY: Animated.add(progress.interpolate({ inputRange: [0, 1], outputRange: [height, 0] }), drag) }],
         }}
       >
-        <SheetFill />
+        <GlassFill corner={radius.card} tint={palette.sheetTint} />
         <Grabber />
         {title ? (
           <View style={[styles.row, { justifyContent: 'space-between', gap: space.md, paddingHorizontal: space.xl, paddingTop: space.md, paddingBottom: space.sm }]}>
@@ -255,10 +248,10 @@ export function PopOut({ openKey, onClose, title, maxHeight, footer, onDismiss, 
   children: React.ReactNode;
 }) {
   const { height } = useWindowDimensions();
-  const { open, progress, drag, close, scrolled, responders } = useSurface(openKey, onClose);
+  const { open, progress, drag, close, scrolled, responders, shown, onShow } = useSurface(openKey, onClose);
   const tallest = Math.min(maxHeight ?? Infinity, height * 0.7);
   return (
-    <Modal visible={open} transparent animationType="none" onRequestClose={close} onDismiss={onDismiss}>
+    <Modal visible={open} transparent animationType="none" onRequestClose={close} onShow={onShow} onDismiss={onDismiss}>
       <Overlay progress={progress} onPress={close} />
       <View style={{ flex: 1, justifyContent: 'center', paddingHorizontal: margin, pointerEvents: 'box-none' }}>
         <Animated.View
@@ -269,22 +262,26 @@ export function PopOut({ openKey, onClose, title, maxHeight, footer, onDismiss, 
             borderWidth: 1,
             borderColor: palette.border,
             overflow: 'hidden',
-            opacity: progress,
+            // Glass doesn't draw under a fading parent; it comes in with `shown`, and the
+            // contents fade on their own.
+            opacity: liquidGlass ? 1 : progress,
             transform: [
               { translateY: Animated.add(progress.interpolate({ inputRange: [0, 1], outputRange: [24, 0] }), drag) },
               { scale: progress.interpolate({ inputRange: [0, 1], outputRange: [0.96, 1] }) },
             ],
           }}
         >
-          <SheetFill />
-          <View style={[styles.row, { justifyContent: 'space-between', paddingLeft: space.xl, paddingRight: space.sm, paddingTop: space.sm }]}>
-            <T variant="heading">{title}</T>
-            <IconButton icon="xmark" label="Close" color="textSecondary" onPress={close} />
-          </View>
-          <SurfaceScroll tallest={tallest} scrolledRef={scrolled} contentStyle={{ paddingHorizontal: space.lg, paddingBottom: space.lg }}>
-            {children}
-          </SurfaceScroll>
-          {footer}
+          <GlassFill corner={radius.card} tint={palette.sheetTint} shown={shown} />
+          <Animated.View style={{ flexShrink: 1, opacity: liquidGlass ? progress : 1 }}>
+            <View style={[styles.row, { justifyContent: 'space-between', paddingLeft: space.xl, paddingRight: space.sm, paddingTop: space.sm }]}>
+              <T variant="heading">{title}</T>
+              <IconButton icon="xmark" label="Close" color="textSecondary" onPress={close} />
+            </View>
+            <SurfaceScroll tallest={tallest} scrolledRef={scrolled} contentStyle={{ paddingHorizontal: space.lg, paddingBottom: space.lg }}>
+              {children}
+            </SurfaceScroll>
+            {footer}
+          </Animated.View>
         </Animated.View>
       </View>
     </Modal>

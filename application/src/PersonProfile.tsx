@@ -18,8 +18,8 @@ import { ProfileStats } from './ProfileStats.tsx';
 import { StatusAvatar, Streak } from './progress.tsx';
 import { firstName, useSafety } from './safety.tsx';
 import { useReady } from './session.tsx';
-import { palette, radius, space } from './theme.ts';
-import { Button, Card, IconButton, Screen, SectionTitle, T, styles } from './ui.tsx';
+import { space } from './theme.ts';
+import { Button, Card, Glass, IconButton, Screen, SectionTitle, T, styles } from './ui.tsx';
 
 const FACE = 112;
 const PILL = 32;
@@ -30,9 +30,9 @@ function BigFace({ uid, name, photo, done, streak }: { uid: string; name: string
     <View style={{ marginBottom: PILL / 2, alignSelf: 'center' }}>
       <StatusAvatar uid={uid} name={name} size={FACE} photo={photo} done={done} />
       <View style={{ position: 'absolute', left: 0, right: 0, bottom: -PILL / 2, alignItems: 'center', pointerEvents: 'none' }}>
-        <View style={{ height: PILL, justifyContent: 'center', paddingHorizontal: space.md, borderRadius: radius.round, backgroundColor: palette.surface, borderWidth: 1, borderColor: palette.border }}>
+        <Glass height={PILL} style={{ paddingHorizontal: space.md }}>
           <Streak count={streak} />
-        </View>
+        </Glass>
       </View>
     </View>
   );
@@ -61,7 +61,7 @@ function MyHeader() {
       <BigFace uid={me} name={name} photo={photoOf(me)} done={todayCheckIn !== null} streak={liveStreak(profile?.streak, today)} />
       <Names name={name} username={profile?.username} verse={profile?.verse} />
       <View style={[styles.row, { gap: space.sm, marginTop: space.lg }]}>
-        <Button label="Share" icon="square.and.arrow.up" kind="secondary" disabled={!profile} onPress={share} style={{ minHeight: 44, paddingHorizontal: space.lg }} />
+        <Button label="Share" icon="square.and.arrow.up" kind="glass" disabled={!profile} onPress={share} style={{ minHeight: 44, paddingHorizontal: space.lg }} />
         <IconButton icon="pencil" label="Edit profile" filled onPress={() => router.push('/edit-profile')} />
       </View>
     </View>

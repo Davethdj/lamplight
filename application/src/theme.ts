@@ -26,8 +26,10 @@ export type Palette = {
   border: string;
   /** Fields and secondary buttons. */
   surface: string;
-  /** Bottom sheets and pop-outs, over `overlay`. */
+  /** Bottom sheets and pop-outs where Liquid Glass isn't available, over `overlay`. */
   sheet: string;
+  /** Mixed into the glass of sheets and pop-outs, so text on them stays readable. */
+  sheetTint: string;
   overlay: string;
   /** Behind small controls laid over a photo. */
   scrim: string;
@@ -54,6 +56,7 @@ export const palette: Palette = {
   border: 'rgba(11,38,32,0.08)',
   surface: '#FFFFFF',
   sheet: 'rgba(255,255,255,0.94)',
+  sheetTint: 'rgba(255,255,255,0.3)',
   overlay: 'rgba(18,48,42,0.18)',
   scrim: 'rgba(11,38,32,0.55)',
   danger: '#B4412F',
