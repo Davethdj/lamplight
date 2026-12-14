@@ -50,15 +50,26 @@ export type Member = {
 
 export type JoinRequest = { uid: string; name: string; createdAt: Timestamp | null };
 
-/** One person's check-in for one day. A copy lives in each group they share it with. */
+/**
+ * One person's check-in for one day. A copy lives in each group they share it with. Its photos
+ * are documents of their own (photos/{0|1|2} under the check-in), so reading check-ins never
+ * downloads photos.
+ */
 export type CheckIn = {
   id: string;
   uid: string;
   day: DayKey;
   passages: Passage[];
   note: string | null;
-  /** Up to LIMITS.photos small JPEGs as base64, in the order they were added. */
-  photos: string[];
+  /** How many photos it has, up to LIMITS.photos. */
+  photoCount: number;
+  /**
+   * When its newest photos were posted. Others see a photo for LIMITS.photoDays after it was posted;
+   * null once the photos have left the server (the poster keeps them on their phone).
+   */
+  photosPostedAt: Timestamp | null;
+  /** Photos kept inside the check-in itself, as base64 JPEG, by builds before photos had their own documents. */
+  inlinePhotos: string[];
   createdAt: Timestamp | null;
   /** Present on group copies. */
   groupId?: string;
@@ -66,11 +77,15 @@ export type CheckIn = {
   commentCount?: number;
 };
 
+/** A photo for a check-in, as base64 JPEG. `slot` marks one the check-in already has, in that slot. */
+export type PhotoInput = { base64: string; slot?: number };
+
 export type CheckInInput = {
   day: DayKey;
   passages: Passage[];
   note: string | null;
-  photos: string[];
+  /** The photos it should have, in order. */
+  photos: PhotoInput[];
 };
 
 export type Friendship = {
@@ -119,13 +134,12 @@ export const LIMITS = {
   message: 1000,
   prayer: 500,
   passages: 6,
-  /**
-   * Base64 characters per photo: a 900 px JPEG at medium quality is well under this. Three of
-   * them still fit one Firestore document (1 MiB) with the passages and note.
-   */
+  /** Base64 characters per photo: a 900 px JPEG at medium quality is well under this. */
   photo: 300_000,
   /** Photos on one day's check-in. */
   photos: 3,
+  /** Days others can see a photo after it was posted. Then it leaves the server. */
+  photoDays: 7,
   /** Base64 characters for a profile or group picture (about 160 px square). */
   avatar: 40_000,
   /** People you can block. */

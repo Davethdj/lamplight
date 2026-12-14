@@ -4,14 +4,16 @@ import { useEffect, useState } from 'react';
 import { Alert, Image, Pressable, View } from 'react-native';
 import { Stack, router } from 'expo-router';
 import { act, confirm } from '../src/act.ts';
-import { checkIn, getMyCheckIn, groupsWithCheckIn } from '../src/backend/checkins.ts';
+import { getMyCheckIn, groupsWithCheckIn } from '../src/backend/checkins.ts';
 import { LIMITS, type CheckIn } from '../src/backend/types.ts';
 import { logDraft, takeMorePhotos, type LogDraft } from '../src/capture.ts';
 import type { Passage } from '../src/domain/passages.ts';
 import { PassageEditor, suggestedReading } from '../src/PassagePicker.tsx';
+import { dataUri } from '../src/phonePhotos.ts';
+import { logQuietTime, PHOTO_NOTICE, photosToEdit, photoTotal } from '../src/quietTime.ts';
 import { useReady } from '../src/session.tsx';
 import { palette, radius, space } from '../src/theme.ts';
-import { Button, Field, Icon, IconButton, Screen, styles } from '../src/ui.tsx';
+import { Button, Field, Icon, IconButton, Screen, T, styles } from '../src/ui.tsx';
 
 const THUMB = 76;
 
@@ -21,7 +23,7 @@ function Thumbnails({ photos, canAdd, onAdd, onDelete }: { photos: readonly stri
     <View style={[styles.row, { gap: space.sm, flexWrap: 'wrap' }]}>
       {photos.map((p, i) => (
         <Pressable key={`${i}-${p.length}`} accessibilityRole="button" accessibilityLabel={`Photo ${i + 1}. Delete`} onPress={() => onDelete(i)}>
-          <Image source={{ uri: `data:image/jpeg;base64,${p}` }} style={{ width: THUMB, height: THUMB, borderRadius: radius.control }} />
+          <Image source={{ uri: dataUri(p) }} style={{ width: THUMB, height: THUMB, borderRadius: radius.control }} />
         </Pressable>
       ))}
       {canAdd ? (
@@ -54,7 +56,7 @@ function LogQt({ start }: { start: LogDraft }) {
   const { db, me, groups, myCheckIns } = useReady();
   const existing: CheckIn | null = start.existing;
   // Adding to today's entry leaves room only for the photos it doesn't have yet.
-  const room = start.mode === 'add' && existing ? LIMITS.photos - existing.photos.length : LIMITS.photos;
+  const room = start.mode === 'add' && existing ? LIMITS.photos - photoTotal(existing) : LIMITS.photos;
   const [photos, setPhotos] = useState<string[]>(start.photos.slice(0, room));
   const [passages, setPassages] = useState<Passage[]>(existing?.passages ?? []);
   const [note, setNote] = useState(existing?.note ?? '');
@@ -79,12 +81,13 @@ function LogQt({ start }: { start: LogDraft }) {
       const groupIds = groups.map((g) => g.id);
       // Read the entry fresh: it may have changed since the camera opened.
       const latest = await getMyCheckIn(db, me, start.day);
-      const kept = start.mode === 'add' ? (latest?.photos ?? []) : [];
+      const kept = start.mode === 'add' ? await photosToEdit(db, me, latest) : [];
       const shareWith = latest ? await groupsWithCheckIn(db, me, start.day, groupIds) : groupIds;
-      await checkIn(
+      const taken = photos.map((p) => ({ uri: dataUri(p) }));
+      await logQuietTime(
         db,
         me,
-        { day: start.day, passages, note: note.trim() || null, photos: [...kept, ...photos].slice(0, LIMITS.photos) },
+        { day: start.day, passages, note: note.trim() || null, photos: [...kept, ...taken].slice(0, LIMITS.photos) },
         shareWith,
       );
       router.back();
@@ -94,6 +97,7 @@ function LogQt({ start }: { start: LogDraft }) {
     <Screen padTop={false}>
       <Stack.Screen options={{ headerLeft: () => <IconButton icon="chevron.left" label="Back" onPress={close} /> }} />
       <Thumbnails photos={photos} canAdd={photos.length < room} onAdd={addPhotos} onDelete={remove} />
+      <T variant="caption" color="textSecondary" style={{ marginTop: space.sm }}>{PHOTO_NOTICE}</T>
       <PassageEditor passages={passages} onChange={setPassages} suggested={suggestion} />
       <Field
         label="What stood out to you?"

@@ -69,19 +69,56 @@ decide who can read and write.
 
 The Spark plan allows 50,000 document reads and 20,000 writes a day and 1 GiB of storage, and
 for Hosting 10 GB of files and 360 MB of downloads a day; the website is under 1 MB.
-A check-in costs a few writes per group it is shared with, and opening a group reads at most
-two weeks of its check-ins (12 people x 14 days). Photos are stored as small JPEGs inside the
-check-in, because Firebase Storage needs the paid Blaze plan: up to three per check-in, each at
-most 300,000 base64 characters, so a check-in stays under Firestore's 1 MiB document limit.
-Check-ins saved before the photo list hold a single `photo`; the app reads it as a list of one.
+A check-in costs a few writes per group it is shared with, plus one per photo in each place,
+and opening a group reads at most two weeks of its check-ins (12 people x 14 days).
+
+### Photos
+
+Firebase Storage needs the paid Blaze plan, so photos are small JPEGs in Firestore: up to three
+per check-in, each at most 300,000 base64 characters. Each photo is a document of its own,
+`photos/{0|1|2}` under the check-in and under each group copy, so lists, streaks, Activity and
+calendars read check-ins without photos. The app reads a photo only when it scrolls into view.
+
+Others see a photo for 7 days after it was posted. The rules enforce that: a photo's `postedAt`
+must be the time of the write (`request.time`), and nobody can read it once
+`postedAt + 7 days` has passed. The app can't write `request.time + 7 days` exactly, so the
+rules compare against `postedAt` rather than storing an expiry. Editing a quiet time keeps the
+photos it already had as they were; new photos start their 7 days when they're added. A copy
+shared with a group joined later keeps the original `postedAt`, and goes without photos whose
+days are over.
+
+Firestore's TTL deletes and Cloud Functions both need billing, so the app removes photos
+itself: when it opens (at most once an hour after that), it finds your check-ins whose
+`photosPostedAt` is over 7 days old, in any group, including ones you left, deletes their
+photo documents by id and clears `photosPostedAt`. That query needs the `checkins`
+collection-group index on `uid` and `photosPostedAt` in `firebase/firestore.indexes.json`;
+deploy it with the rules (step 4 above). Until the index is built, the query fails and nothing
+is removed, but the rules still hide the photos on time. A photo stays on the server past its
+days until its poster opens the app again.
+
+Your own photos are also saved in the app's documents folder on the phone you posted from
+(`photos/{uid}/{day}/`), so you keep seeing them after their 7 days. iPhone backups include
+that folder. It doesn't sync between devices, and deleting the app without a backup loses it.
+
+Sizing: someone who posts one photo a day to two groups keeps about 21 photos on the server at
+a time (7 days x 3 copies), roughly 3 MB, so 1 GiB is enough for about 300 such people.
+
+Check-ins from builds before photo documents kept photos inside the check-in, as `photos` (a
+list) or `photo` (one); the app still shows them, and they stay until the check-in is deleted.
+The rules no longer accept new photos inside a check-in, so an older build can still log a
+quiet time, but not one with photos.
 
 ## Data layout
 
 ```
 users/{uid}                        name, friend code, username, personal streak, profile color
                                    (0-4, or null for one picked from the uid), favorite verse
-users/{uid}/checkins/{day}         your check-in for a day: passages, note, up to 3 photos;
-                                   you and your friends read it
+users/{uid}/checkins/{day}         your check-in for a day: passages, note, `photoCount` and
+                                   `photosPostedAt` (when the newest photos were posted; removed
+                                   once they're deleted); you and your friends read it
+users/{uid}/checkins/{day}/photos/{0|1|2}
+                                   one photo: base64 JPEG, `uid`, `postedAt`; readable by you
+                                   and your friends for 7 days after `postedAt`
 users/{uid}/settings/main          the up to 3 groups you pinned to Main, and the people you
                                    blocked (up to 500); only you read it
 users/{uid}/settings/stats         your lifetime reading: every chapter you've logged (a hex
@@ -96,7 +133,10 @@ groups/{gid}                       name, owner, invite code, join mode, reading 
 groups/{gid}/members/{uid}         one per member, any number: name, role, how they joined
 groups/{gid}/days/{day}            who read on a day, for the week, calendar and group streak
 groupCodes/{code}                  invite code -> group id
-groups/{gid}/checkins/{uid_day}    a member's check-in as shared with the group
+groups/{gid}/checkins/{uid_day}    a member's check-in as shared with the group, with the same
+                                   photo record
+groups/{gid}/checkins/{id}/photos/{0|1|2}
+                                   the group copy's photos; members read them for 7 days
 groups/{gid}/readingWeeks/{day}    member-visible weekly goal and optional stake, set by the owner
 groups/{gid}/checkins/{id}/comments
 groups/{gid}/messages

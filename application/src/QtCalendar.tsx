@@ -10,7 +10,8 @@ import { addDays, addMonths, monthOf, parseDayKey, type DayKey, type MonthKey } 
 import { MonthCalendar } from './MonthCalendar.tsx';
 import { MY_CHECKIN_DAYS, useReady } from './session.tsx';
 import { palette, space } from './theme.ts';
-import { Button, Photos, T } from './ui.tsx';
+import { CheckInPhotos } from './CheckInPhotos.tsx';
+import { Button, T } from './ui.tsx';
 
 const longDate = (day: DayKey) => parseDayKey(day).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
 
@@ -71,7 +72,7 @@ export function QtCalendar({ heading = 'Your QT calendar', style }: { heading?: 
           <T variant="bodyStrong">{longDate(picked.day)}</T>
           {picked.passages.length ? <PassagePills passages={picked.passages} /> : null}
           {picked.note ? <T color="textSecondary">{picked.note}</T> : null}
-          <Photos photos={picked.photos} height={200} />
+          <CheckInPhotos checkIn={picked} height={200} />
         </View>
       ) : null}
 

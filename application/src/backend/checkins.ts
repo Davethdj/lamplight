@@ -2,6 +2,11 @@
 // (friends see it); each group you share it with gets a copy in groups/{gid}/checkins, plus a
 // mark in groups/{gid}/days/{day}.readers, written in the same batch. The day documents are how
 // a group of any size knows who read without loading every check-in.
+//
+// Photos are documents of their own under each check-in, photos/{0|1|2}, so lists, streaks and
+// calendars read check-ins without them. Others can read a photo for LIMITS.photoDays after it
+// was posted. Then the poster's app deletes it (clearExpiredPhotos) and shows them the copy it
+// kept on their phone.
 import {
   collection,
   collectionGroup,
@@ -17,10 +22,13 @@ import {
   query,
   serverTimestamp,
   startAfter,
+  Timestamp,
   updateDoc,
   where,
   writeBatch,
+  type DocumentReference,
   type DocumentSnapshot,
+  type FieldValue,
   type Firestore,
   type DocumentData,
   type QueryDocumentSnapshot,
@@ -32,7 +40,19 @@ import { groupCheckInId } from '../domain/groups.ts';
 import type { Passage } from '../domain/passages.ts';
 import { streakFromDays, type Streak } from '../domain/streaks.ts';
 import { addToMyStats } from './settings.ts';
-import { AppError, LIMITS, refuseBlockedLanguage, type CheckIn, type CheckInInput, type Comment, type Group } from './types.ts';
+import {
+  AppError,
+  isPermissionError,
+  LIMITS,
+  refuseBlockedLanguage,
+  type CheckIn,
+  type CheckInInput,
+  type Comment,
+  type Group,
+  type PhotoInput,
+} from './types.ts';
+
+const DAY_MS = 86_400_000;
 
 function readPassages(data: Record<string, unknown>): Passage[] {
   if (Array.isArray(data.passages)) return data.passages as Passage[];
@@ -41,10 +61,15 @@ function readPassages(data: Record<string, unknown>): Passage[] {
   return [];
 }
 
-function readPhotos(data: Record<string, unknown>): string[] {
+/** Photos kept inside the check-in by builds before photos had their own documents. */
+function readInlinePhotos(data: Record<string, unknown>): string[] {
   if (Array.isArray(data.photos)) return data.photos.filter((p): p is string => typeof p === 'string');
   // Check-ins before multiple photos stored one.
   return typeof data.photo === 'string' ? [data.photo] : [];
+}
+
+function isTimestamp(v: unknown): v is Timestamp {
+  return typeof v === 'object' && v !== null && typeof (v as Timestamp).toMillis === 'function';
 }
 
 export function toCheckIn(id: string, data: Record<string, unknown>): CheckIn {
@@ -54,7 +79,9 @@ export function toCheckIn(id: string, data: Record<string, unknown>): CheckIn {
     day: String(data.day ?? ''),
     passages: readPassages(data),
     note: typeof data.note === 'string' ? data.note : null,
-    photos: readPhotos(data),
+    photoCount: typeof data.photoCount === 'number' ? data.photoCount : 0,
+    photosPostedAt: isTimestamp(data.photosPostedAt) ? data.photosPostedAt : null,
+    inlinePhotos: readInlinePhotos(data),
     createdAt: (data.createdAt as CheckIn['createdAt']) ?? null,
     groupId: typeof data.groupId === 'string' ? data.groupId : undefined,
     reactions: (data.reactions as Record<string, string>) ?? {},
@@ -65,7 +92,7 @@ export function toCheckIn(id: string, data: Record<string, unknown>): CheckIn {
 export function cleanCheckIn(input: CheckInInput): CheckInInput {
   const note = input.note?.trim() ? input.note.trim().slice(0, LIMITS.note) : null;
   if (input.photos.length > LIMITS.photos) throw new AppError(`A quiet time holds up to ${LIMITS.photos} photos.`);
-  if (input.photos.some((p) => p.length > LIMITS.photo)) throw new AppError('That photo is too large. Try another.');
+  if (input.photos.some((p) => p.base64.length > LIMITS.photo)) throw new AppError('That photo is too large. Try another.');
   const passages = input.passages.slice(0, LIMITS.passages);
   if (passages.length === 0 && !note && input.photos.length === 0) throw new AppError('Add a photo, a passage or a note to check in.');
   refuseBlockedLanguage(note);
@@ -84,35 +111,92 @@ function unmarkRead(batch: WriteBatch, db: Firestore, me: string, groupId: strin
   batch.set(dayRef(db, groupId, day), { readers: { [me]: deleteField() } }, { merge: true });
 }
 
+/** Whether others can still see a check-in's photos: within LIMITS.photoDays of their posting. */
+export function photosShared(c: Pick<CheckIn, 'photoCount' | 'photosPostedAt'>, now = Date.now()): boolean {
+  return c.photoCount > 0 && c.photosPostedAt !== null && now < c.photosPostedAt.toMillis() + LIMITS.photoDays * DAY_MS;
+}
+
+/** Where a check-in lives: someone's own copy, or a group's. */
+export function checkInRef(db: Firestore, c: Pick<CheckIn, 'id' | 'uid' | 'groupId'>): DocumentReference {
+  return c.groupId ? doc(db, 'groups', c.groupId, 'checkins', c.id) : doc(db, 'users', c.uid, 'checkins', c.id);
+}
+
+function photoRef(checkIn: DocumentReference, slot: number): DocumentReference {
+  return doc(checkIn, 'photos', String(slot));
+}
+
+/** How many photo slots of a stored check-in hold a document: all its photos, until they're cleared. */
+function storedPhotos(data: DocumentData | undefined): number {
+  return data?.photosPostedAt ? Math.min(Number(data.photoCount ?? 0), LIMITS.photos) : 0;
+}
+
+function deletePhotos(batch: WriteBatch, ref: DocumentReference, data: DocumentData | undefined) {
+  for (let i = 0; i < storedPhotos(data); i += 1) batch.delete(photoRef(ref, i));
+}
+
+type PhotoRecord = { photoCount: number; photosPostedAt?: FieldValue | Timestamp };
+
+/**
+ * Puts `photos` in a check-in's photo slots, in `batch`. A photo already in its slot stays as it
+ * is; the others are posted now, so their days start again. Slots past the last photo are
+ * deleted. `before` is the check-in as stored. Returns its new photo record.
+ */
+function putPhotos(batch: WriteBatch, ref: DocumentReference, me: string, photos: readonly PhotoInput[], before: DocumentData | undefined): PhotoRecord {
+  const stored = storedPhotos(before);
+  let posted = false;
+  photos.forEach((p, i) => {
+    if (p.slot === i && i < stored) return;
+    batch.set(photoRef(ref, i), { uid: me, data: p.base64, postedAt: serverTimestamp() });
+    posted = true;
+  });
+  for (let i = photos.length; i < stored; i += 1) batch.delete(photoRef(ref, i));
+  if (posted) return { photoCount: photos.length, photosPostedAt: serverTimestamp() };
+  if (photos.length > 0) return { photoCount: photos.length, photosPostedAt: before?.photosPostedAt as Timestamp };
+  return { photoCount: 0 };
+}
+
 /**
  * Checks you in for a day (today, or yesterday if you forgot): your own record plus a copy and
- * a reader mark in each group. Then recomputes your streak.
+ * a reader mark in each group, each with its photos. Then recomputes your streak.
  */
 export async function checkIn(db: Firestore, me: string, raw: CheckInInput, groupIds: readonly string[]): Promise<Streak> {
   const input = cleanCheckIn(raw);
-  const fields = { passages: input.passages, note: input.note, photos: input.photos };
+  const text = { passages: input.passages, note: input.note };
+  const mine = doc(db, 'users', me, 'checkins', input.day);
   const batch = writeBatch(db);
-  batch.set(doc(db, 'users', me, 'checkins', input.day), { uid: me, day: input.day, ...fields, createdAt: serverTimestamp() });
+  const record = putPhotos(batch, mine, me, input.photos, (await getDoc(mine)).data());
+  batch.set(mine, { uid: me, day: input.day, ...text, ...record, createdAt: serverTimestamp() });
+  await batch.commit();
+  // One write per group, so the rules' document reads per write stay few however many groups.
   for (const gid of groupIds) {
     const ref = doc(db, 'groups', gid, 'checkins', groupCheckInId(me, input.day));
     const existing = await getDoc(ref);
+    const write = writeBatch(db);
+    const copy = putPhotos(write, ref, me, input.photos, existing.data());
     if (existing.exists()) {
-      // `photo` held the one photo before check-ins took several.
-      batch.update(ref, { ...fields, photo: deleteField() });
+      write.update(ref, {
+        ...text,
+        photoCount: copy.photoCount,
+        photosPostedAt: copy.photosPostedAt ?? deleteField(),
+        // Builds before photo documents kept photos here: `photo` held one, `photos` up to three.
+        photo: deleteField(),
+        photos: deleteField(),
+      });
     } else {
-      batch.set(ref, {
+      write.set(ref, {
         uid: me,
         day: input.day,
-        ...fields,
+        ...text,
+        ...copy,
         createdAt: serverTimestamp(),
         groupId: gid,
         reactions: {},
         commentCount: 0,
       });
-      markRead(batch, db, me, gid, input.day);
+      markRead(write, db, me, gid, input.day);
     }
+    await write.commit();
   }
-  await batch.commit();
   return refreshMyStreak(db, me, input.day);
 }
 
@@ -132,7 +216,7 @@ export async function refreshMyStreak(db: Firestore, me: string, today: DayKey):
   return streak;
 }
 
-/** Deletes a group copy and its comments, and takes your reader mark off that day. */
+/** Deletes a group copy with its photos and comments, and takes your reader mark off that day. */
 async function removeGroupCopy(db: Firestore, me: string, groupId: string, day: DayKey): Promise<void> {
   const ref = doc(db, 'groups', groupId, 'checkins', groupCheckInId(me, day));
   const snap = await getDoc(ref);
@@ -144,42 +228,102 @@ async function removeGroupCopy(db: Firestore, me: string, groupId: string, day: 
     await b.commit();
   }
   const batch = writeBatch(db);
+  deletePhotos(batch, ref, snap.data());
   batch.delete(ref);
   unmarkRead(batch, db, me, groupId, day);
   await batch.commit();
 }
 
-/** Takes back a check-in for a day, everywhere it was shared. */
+/** Takes back a check-in for a day, with its photos, everywhere it was shared. */
 export async function undoCheckIn(db: Firestore, me: string, day: DayKey, groupIds: readonly string[]): Promise<Streak> {
   for (const gid of groupIds) await removeGroupCopy(db, me, gid, day);
+  const mine = doc(db, 'users', me, 'checkins', day);
   const batch = writeBatch(db);
-  batch.delete(doc(db, 'users', me, 'checkins', day));
+  deletePhotos(batch, mine, (await getDoc(mine)).data());
+  batch.delete(mine);
   await batch.commit();
   return refreshMyStreak(db, me, day);
 }
 
-/** Copies a day's check-in into a group you just joined, so the group sees you read. */
+/**
+ * Copies a day's check-in into a group you just joined, so the group sees you read. Its photos
+ * go along while others can still see them, with the time they were first posted, so they
+ * leave the group when they leave everywhere else.
+ */
 export async function shareCheckInWithGroup(db: Firestore, me: string, day: DayKey, groupId: string): Promise<boolean> {
-  const mine = await getDoc(doc(db, 'users', me, 'checkins', day));
+  const mineRef = doc(db, 'users', me, 'checkins', day);
+  const mine = await getDoc(mineRef);
   if (!mine.exists()) return false;
   const c = toCheckIn(mine.id, mine.data());
   const ref = doc(db, 'groups', groupId, 'checkins', groupCheckInId(me, day));
   if ((await getDoc(ref)).exists()) return false;
+  const found = photosShared(c)
+    ? await Promise.all(Array.from({ length: c.photoCount }, (_, i) => getDoc(photoRef(mineRef, i)).catch(() => null)))
+    : [];
+  const photos = found.filter((p): p is DocumentSnapshot<DocumentData> => p?.exists() === true);
   const batch = writeBatch(db);
   batch.set(ref, {
     uid: me,
     day,
     passages: c.passages,
     note: c.note,
-    photos: c.photos,
+    photoCount: c.photoCount,
+    ...(photos.length ? { photosPostedAt: c.photosPostedAt } : {}),
     createdAt: serverTimestamp(),
     groupId,
     reactions: {},
     commentCount: 0,
   });
+  for (const p of photos) batch.set(doc(ref, 'photos', p.id), { uid: me, data: p.data()!.data, postedAt: p.data()!.postedAt });
   markRead(batch, db, me, groupId, day);
   await batch.commit();
   return true;
+}
+
+/**
+ * A check-in's photos as base64, one document read each. A photo whose days are over, or that
+ * is gone, is null.
+ */
+export async function getCheckInPhotos(db: Firestore, c: Pick<CheckIn, 'id' | 'uid' | 'groupId' | 'photoCount'>): Promise<(string | null)[]> {
+  const ref = checkInRef(db, c);
+  return Promise.all(
+    Array.from({ length: Math.min(c.photoCount, LIMITS.photos) }, async (_, i) => {
+      try {
+        const data = (await getDoc(photoRef(ref, i))).data()?.data;
+        return typeof data === 'string' ? data : null;
+      } catch (e) {
+        if (isPermissionError(e)) return null;
+        throw e;
+      }
+    }),
+  );
+}
+
+/**
+ * Deletes the photos of your check-ins posted before `before`, yours and the group copies, in
+ * any group, even one you left, and clears their photo record. Returns how many check-ins it
+ * cleared.
+ */
+export async function clearPhotosPostedBefore(db: Firestore, me: string, before: Timestamp): Promise<number> {
+  const snap = await getDocs(
+    query(collectionGroup(db, 'checkins'), where('uid', '==', me), where('photosPostedAt', '<', before)),
+  );
+  for (const d of snap.docs) {
+    const batch = writeBatch(db);
+    deletePhotos(batch, d.ref, d.data());
+    batch.update(d.ref, { photosPostedAt: deleteField() });
+    await batch.commit();
+  }
+  return snap.size;
+}
+
+/**
+ * Deletes your photos whose LIMITS.photoDays are over, when the app opens. The free plan has no
+ * scheduled deletes, so this is how they leave the server; the rules already stop anyone
+ * reading them once their days are over.
+ */
+export function clearExpiredPhotos(db: Firestore, me: string, now = Date.now()): Promise<number> {
+  return clearPhotosPostedBefore(db, me, Timestamp.fromMillis(now - LIMITS.photoDays * DAY_MS));
 }
 
 /** The groups in `groupIds` that already hold your check-in for `day`. */

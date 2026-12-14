@@ -25,6 +25,7 @@ import { GlassView, isLiquidGlassAvailable } from 'expo-glass-effect';
 import { SymbolView, type SymbolViewProps } from 'expo-symbols';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { avatarHue, initials } from './domain/groups.ts';
+import { reportScroll } from './onScreen.ts';
 import { useProfileColor } from './session.tsx';
 import { glows, margin, motion, palette, profileColors, radius, sizes, space, typography, type Palette, type TypeVariant } from './theme.ts';
 
@@ -90,6 +91,7 @@ export function Screen({
   contentStyle,
   scrollY,
   background = true,
+  onScroll,
   ...rest
 }: {
   children: React.ReactNode;
@@ -117,6 +119,11 @@ export function Screen({
     contentContainerStyle: [pad, contentStyle],
     keyboardShouldPersistTaps: 'handled' as const,
   };
+  // Photos on the page load as they scroll into view.
+  const scrolled: ScrollViewProps['onScroll'] = (e) => {
+    reportScroll();
+    onScroll?.(e);
+  };
   return (
     <View style={{ flex: 1 }}>
       {background ? <PageBackground /> : null}
@@ -124,13 +131,13 @@ export function Screen({
         <Animated.ScrollView
           {...common}
           scrollEventThrottle={16}
-          onScroll={Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], { useNativeDriver: true })}
+          onScroll={Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], { useNativeDriver: true, listener: scrolled })}
           {...rest}
         >
           {children}
         </Animated.ScrollView>
       ) : (
-        <ScrollView {...common} {...rest}>
+        <ScrollView {...common} scrollEventThrottle={100} onScroll={scrolled} {...rest}>
           {children}
         </ScrollView>
       )}
@@ -440,11 +447,12 @@ export function Segmented<V extends string>({ value, options, onChange }: {
   );
 }
 
-export function Photo({ base64, height = 220 }: { base64: string; height?: number }) {
+/** A photo from a file on the phone or a data URI. */
+export function Photo({ uri, height = 220 }: { uri: string; height?: number }) {
   return (
     <Image
       accessibilityLabel="Quiet time photo"
-      source={{ uri: `data:image/jpeg;base64,${base64}` }}
+      source={{ uri }}
       style={{ width: '100%', height, borderRadius: radius.control }}
       resizeMode="cover"
     />
@@ -452,14 +460,14 @@ export function Photo({ base64, height = 220 }: { base64: string; height?: numbe
 }
 
 /** A QT's photos: one fills the width; more sit side by side. */
-export function Photos({ photos, height = 220 }: { photos: readonly string[]; height?: number }) {
-  if (photos.length === 0) return null;
-  if (photos.length === 1) return <Photo base64={photos[0]} height={height} />;
+export function Photos({ uris, height = 220 }: { uris: readonly string[]; height?: number }) {
+  if (uris.length === 0) return null;
+  if (uris.length === 1) return <Photo uri={uris[0]} height={height} />;
   return (
     <View style={{ flexDirection: 'row', gap: space.xs }}>
-      {photos.map((p, i) => (
+      {uris.map((uri, i) => (
         <View key={i} style={{ flex: 1 }}>
-          <Photo base64={p} height={Math.round(height * 0.75)} />
+          <Photo uri={uri} height={Math.round(height * 0.75)} />
         </View>
       ))}
     </View>

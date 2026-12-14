@@ -1,9 +1,25 @@
 // What the security rules refuse. The happy paths are in flows.test.ts.
 import { after, before, test } from 'node:test';
 import { assertFails, assertSucceeds, type RulesTestEnvironment } from '@firebase/rules-unit-testing';
-import { collection, deleteDoc, deleteField, doc, getDoc, getDocs, query, serverTimestamp, setDoc, updateDoc, where, writeBatch } from 'firebase/firestore';
+import {
+  collection,
+  collectionGroup,
+  deleteDoc,
+  deleteField,
+  doc,
+  getDoc,
+  getDocs,
+  query,
+  serverTimestamp,
+  setDoc,
+  Timestamp,
+  updateDoc,
+  where,
+  writeBatch,
+} from 'firebase/firestore';
 import { createProfile } from '../../src/backend/profiles.ts';
-import { createGroup, joinGroupByCode } from '../../src/backend/groups.ts';
+import { acceptFriend, requestFriend } from '../../src/backend/friends.ts';
+import { createGroup, joinGroupByCode, leaveGroup } from '../../src/backend/groups.ts';
 import { checkIn, checkInHistory } from '../../src/backend/checkins.ts';
 import type { Group } from '../../src/backend/types.ts';
 import { dbFor, seeded, startEnv } from './env.ts';
@@ -12,6 +28,9 @@ let env: RulesTestEnvironment;
 let group: Group;
 const [owner, member, outsider] = ['owner', 'member', 'outsider'];
 const day = '2026-12-07';
+const DAY_MS = 86_400_000;
+/** A posting time whose 7 days are over. */
+const longAgo = () => Timestamp.fromMillis(Date.now() - 7 * DAY_MS - 60_000);
 
 function memberFields(uid: string, role: string, via: string, extra: Record<string, unknown> = {}) {
   return { uid, name: uid, sortName: uid, role, via, joinedAt: serverTimestamp(), ...extra };
@@ -118,15 +137,133 @@ test('a check-in holds at most six passages', async () => {
   );
 });
 
-test('a check-in holds up to three photos of a bounded size', async () => {
+test('photos are documents of their own; older builds still log, but not photos inside the check-in', async () => {
   const ref = doc(dbFor(env, member), 'users', member, 'checkins', '2026-12-09');
-  const base = { uid: member, day: '2026-12-09', passages: [], note: null, createdAt: serverTimestamp() };
-  await assertSucceeds(setDoc(ref, { ...base, photos: ['a', 'b', 'c'] }));
-  await assertFails(setDoc(ref, { ...base, photos: ['a', 'b', 'c', 'd'] }));
-  await assertFails(setDoc(ref, { ...base, photos: ['a', 'x'.repeat(300001)] }));
-  await assertFails(setDoc(ref, { ...base, photos: ['a', 7] }));
-  // Check-ins written before the list kept one photo.
-  await assertSucceeds(setDoc(ref, { ...base, photo: 'a' }));
+  const base = { uid: member, day: '2026-12-09', passages: [], note: 'x', createdAt: serverTimestamp() };
+  await assertSucceeds(setDoc(ref, { ...base, photos: [] }));
+  await assertSucceeds(setDoc(ref, { ...base, photo: null }));
+  await assertFails(setDoc(ref, { ...base, photos: ['a'] }));
+  await assertFails(setDoc(ref, { ...base, photo: 'a' }));
+});
+
+test('a photo is posted now by the check-in’s owner, in a slot below its count, at most 300,000 characters', async () => {
+  const db = dbFor(env, member);
+  const date = '2026-12-11';
+  const ref = doc(db, 'users', member, 'checkins', date);
+  const good = { uid: member, data: 'YQ==', postedAt: serverTimestamp() };
+  const post = (n: string, photo: Record<string, unknown>, count = 2, postedAt: unknown = serverTimestamp()) => {
+    const batch = writeBatch(db);
+    batch.set(ref, { uid: member, day: date, passages: [], note: null, photoCount: count, photosPostedAt: postedAt, createdAt: serverTimestamp() });
+    batch.set(doc(ref, 'photos', n), photo);
+    return batch.commit();
+  };
+  await assertSucceeds(post('0', good));
+  await assertSucceeds(post('1', good));
+  await assertFails(post('2', good)); // past the count
+  await assertFails(post('3', good, 3)); // three slots
+  await assertFails(post('0', good, 4)); // three photos at most
+  await assertFails(post('1', { ...good, postedAt: Timestamp.fromMillis(Date.now() + 30 * DAY_MS) })); // posted later
+  await assertFails(post('1', { ...good, postedAt: longAgo() })); // posted earlier
+  await assertFails(post('1', good, 2, Timestamp.fromMillis(Date.now() + 30 * DAY_MS))); // a record of its own choosing
+  await assertFails(post('1', { ...good, data: 'x'.repeat(300001) }));
+  await assertFails(post('1', { ...good, data: '' }));
+  await assertFails(post('1', { ...good, uid: owner }));
+  await assertFails(post('1', { ...good, caption: 'hi' }));
+  // Nobody posts on someone else's check-in.
+  await assertFails(setDoc(doc(dbFor(env, owner), 'users', member, 'checkins', date, 'photos', '1'), { ...good, uid: owner }));
+  await assertFails(setDoc(doc(dbFor(env, owner), 'groups', group.id, 'checkins', `${member}_${day}`, 'photos', '0'), { ...good, uid: owner }));
+});
+
+test('photos: readable by whoever reads the check-in, for 7 days after posting', async () => {
+  const [poster, friend, stranger] = ['photo-poster', 'photo-friend', 'photo-stranger'];
+  for (const [i, uid] of [poster, friend, stranger].entries()) await createProfile(dbFor(env, uid), uid, uid, seeded(i + 80));
+  await requestFriend(dbFor(env, poster), poster, friend);
+  await acceptFriend(dbFor(env, friend), friend, poster);
+  const crew = await createGroup(dbFor(env, poster), { uid: poster, name: poster }, { name: 'Photos' }, seeded(85));
+  await joinGroupByCode(dbFor(env, member), { uid: member, name: member }, crew.inviteCode);
+  const date = '2026-12-10';
+  await checkIn(dbFor(env, poster), poster, { day: date, passages: [], note: null, photos: [{ base64: 'YQ==' }] }, [crew.id]);
+  const own = (uid: string) => doc(dbFor(env, uid), 'users', poster, 'checkins', date, 'photos', '0');
+  const shared = (uid: string) => doc(dbFor(env, uid), 'groups', crew.id, 'checkins', `${poster}_${date}`, 'photos', '0');
+  await assertSucceeds(getDoc(own(poster)));
+  await assertSucceeds(getDoc(own(friend)));
+  await assertFails(getDoc(own(stranger)));
+  await assertSucceeds(getDoc(shared(member)));
+  await assertFails(getDoc(shared(friend))); // a friend outside the group
+  await assertFails(getDoc(shared(stranger)));
+  // Nobody lists photos: they're read one by one, by id.
+  await assertFails(getDocs(collection(dbFor(env, stranger), 'users', poster, 'checkins', date, 'photos')));
+
+  // Once 7 days have passed, nobody reads them, the poster included; their phone has a copy.
+  await env.withSecurityRulesDisabled(async (context) => {
+    const db = context.firestore();
+    await updateDoc(doc(db, 'users', poster, 'checkins', date, 'photos', '0'), { postedAt: longAgo() });
+    await updateDoc(doc(db, 'groups', crew.id, 'checkins', `${poster}_${date}`, 'photos', '0'), { postedAt: longAgo() });
+  });
+  for (const uid of [poster, friend]) await assertFails(getDoc(own(uid)));
+  for (const uid of [poster, member]) await assertFails(getDoc(shared(uid)));
+  // The check-in itself stays readable.
+  await assertSucceeds(getDoc(doc(dbFor(env, friend), 'users', poster, 'checkins', date)));
+
+  // Your own check-ins can be found anywhere, for clearing photos; nobody else's.
+  await assertSucceeds(getDocs(query(collectionGroup(dbFor(env, poster), 'checkins'), where('uid', '==', poster))));
+  await assertFails(getDocs(query(collectionGroup(dbFor(env, friend), 'checkins'), where('uid', '==', poster))));
+});
+
+test('a photo shared after joining keeps its posting time, and only while others can see it', async () => {
+  const db = dbFor(env, member);
+  const share = (date: string, postedAt: unknown) => {
+    const copy = doc(db, 'groups', group.id, 'checkins', `${member}_${date}`);
+    const batch = writeBatch(db);
+    batch.set(copy, {
+      uid: member, day: date, passages: [], note: null, photoCount: 1, photosPostedAt: postedAt,
+      createdAt: serverTimestamp(), groupId: group.id, reactions: {}, commentCount: 0,
+    });
+    batch.set(doc(copy, 'photos', '0'), { uid: member, data: 'YQ==', postedAt });
+    return batch.commit();
+  };
+  const postedOn = async (date: string) => {
+    await checkIn(db, member, { day: date, passages: [], note: null, photos: [{ base64: 'YQ==' }] }, []);
+    return (await getDoc(doc(db, 'users', member, 'checkins', date, 'photos', '0'))).data()!.postedAt as Timestamp;
+  };
+  const postedAt = await postedOn('2026-12-12');
+  await assertFails(share('2026-12-12', Timestamp.fromMillis(postedAt.toMillis() - 60_000))); // another time
+  await assertSucceeds(share('2026-12-12', postedAt));
+
+  // Past its 7 days, it isn't shared any more.
+  await postedOn('2026-12-13');
+  const old = longAgo();
+  await env.withSecurityRulesDisabled(async (context) => {
+    await updateDoc(doc(context.firestore(), 'users', member, 'checkins', '2026-12-13'), { photosPostedAt: old });
+    await updateDoc(doc(context.firestore(), 'users', member, 'checkins', '2026-12-13', 'photos', '0'), { postedAt: old });
+  });
+  await assertFails(share('2026-12-13', old));
+});
+
+test('photos: the poster deletes them any time, also after leaving; admins in their group; nobody else', async () => {
+  const [poster, admin] = ['delete-poster', 'delete-admin'];
+  for (const [i, uid] of [poster, admin].entries()) await createProfile(dbFor(env, uid), uid, uid, seeded(i + 90));
+  const crew = await createGroup(dbFor(env, admin), { uid: admin, name: admin }, { name: 'Deletes' }, seeded(95));
+  for (const uid of [poster, member]) await joinGroupByCode(dbFor(env, uid), { uid, name: uid }, crew.inviteCode);
+  const date = '2026-12-14';
+  const photos = [{ base64: 'YQ==' }, { base64: 'Yg==' }];
+  await checkIn(dbFor(env, poster), poster, { day: date, passages: [], note: 'x', photos }, [crew.id]);
+  const copy = (uid: string) => doc(dbFor(env, uid), 'groups', crew.id, 'checkins', `${poster}_${date}`);
+  const photo = (uid: string, n: string) => doc(copy(uid), 'photos', n);
+
+  await assertFails(deleteDoc(doc(dbFor(env, member), 'users', poster, 'checkins', date, 'photos', '0')));
+  await assertFails(deleteDoc(photo(member, '0')));
+  await assertSucceeds(deleteDoc(photo(admin, '0')));
+  await assertSucceeds(deleteDoc(doc(dbFor(env, poster), 'users', poster, 'checkins', date, 'photos', '0')));
+
+  // After leaving, the poster still deletes their photos there and clears the record, nothing else.
+  await leaveGroup(dbFor(env, poster), poster, { ...crew, ownerId: admin });
+  await assertFails(getDoc(photo(poster, '1')));
+  await assertSucceeds(deleteDoc(photo(poster, '1')));
+  await assertFails(updateDoc(copy(poster), { note: 'changed' }));
+  await assertFails(updateDoc(copy(poster), { photosPostedAt: serverTimestamp() }));
+  await assertSucceeds(updateDoc(copy(poster), { photosPostedAt: deleteField() }));
+  await assertFails(updateDoc(copy(member), { photoCount: 0 }));
 });
 
 test('joining takes the current code; nobody adds strangers or makes themselves admin', async () => {

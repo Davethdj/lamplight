@@ -9,7 +9,9 @@ import { isDayKey, parseDayKey } from '../src/domain/dates.ts';
 import { formatPassages } from '../src/domain/passages.ts';
 import { useReady } from '../src/session.tsx';
 import { space } from '../src/theme.ts';
-import { Button, Card, Photos, T } from '../src/ui.tsx';
+import { CheckInPhotos } from '../src/CheckInPhotos.tsx';
+import { reportScroll } from '../src/onScreen.ts';
+import { Button, Card, T } from '../src/ui.tsx';
 
 function HistoryList({ groupId }: { groupId?: string }) {
   const { db, me, today, blocked, nameOf, loadProfiles } = useReady();
@@ -65,6 +67,9 @@ function HistoryList({ groupId }: { groupId?: string }) {
       contentContainerStyle={{ paddingHorizontal: space.lg, paddingTop: space.md, paddingBottom: space.xl }}
       // Starts below the see-through header, as Screen does.
       contentInsetAdjustmentBehavior="automatic"
+      // Photos load as they scroll into view.
+      onScroll={reportScroll}
+      scrollEventThrottle={100}
       onRefresh={loaded ? () => void load(null) : undefined}
       refreshing={refreshing}
       ListEmptyComponent={error ? undefined : <T color="textSecondary">{loaded ? 'No quiet times yet.' : 'Loading history…'}</T>}
@@ -79,7 +84,7 @@ function HistoryList({ groupId }: { groupId?: string }) {
             <Card>
               {item.passages.length ? <T variant="heading">{formatPassages(item.passages)}</T> : null}
               {item.note ? <T>{item.note}</T> : null}
-              <Photos photos={item.photos} />
+              <CheckInPhotos checkIn={item} />
             </Card>
           )}
         </View>

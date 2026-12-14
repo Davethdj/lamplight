@@ -351,6 +351,12 @@ export async function deleteGroup(db: Firestore, me: string, group: Group): Prom
     if (page.empty) break;
     for (const c of page.docs) {
       if (Number(c.data().commentCount ?? 0) > 0) await deleteEvery(db, [...g, 'checkins', c.id, 'comments']);
+      // Photos still on the server, deleted by id: nobody can list them past their days.
+      if (c.data().photosPostedAt) {
+        const photos = writeBatch(db);
+        for (let i = 0; i < Math.min(Number(c.data().photoCount ?? 0), LIMITS.photos); i += 1) photos.delete(doc(c.ref, 'photos', String(i)));
+        await photos.commit();
+      }
     }
     const batch = writeBatch(db);
     page.docs.forEach((d) => batch.delete(d.ref));
