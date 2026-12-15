@@ -16,6 +16,16 @@ import { useReady } from '../src/session.tsx';
 import { palette, sizes, space } from '../src/theme.ts';
 import { Button, Card, Divider, Icon, Row, Screen, SectionTitle, T, ToggleRow, styles } from '../src/ui.tsx';
 
+/** Deletes the account, and says what's left to do if Apple's side couldn't be removed. */
+async function removeAccount() {
+  const { appleRevoked } = await deleteAccount();
+  if (appleRevoked) return;
+  Alert.alert(
+    'Your account is deleted',
+    'Wellspring may still be listed under Sign in with Apple. To remove it, open the Settings app, tap your name, then Sign in with Apple.',
+  );
+}
+
 export default function Settings() {
   const { profile, today, myCheckIns, groups, blocked } = useReady();
   const [prefs, setPrefs] = useState<ReminderPrefs | null>(null);
@@ -173,7 +183,7 @@ export default function Settings() {
             'Delete your account?',
             'This removes your profile, quiet times, comments, messages and friends, and takes you out of every group. Apple asks you to sign in once more to confirm.',
             'Delete',
-            () => act(deleteAccount, setBusy),
+            () => act(removeAccount, setBusy),
           )
         }
         style={{ marginTop: space.lg }}

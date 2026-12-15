@@ -29,8 +29,9 @@ Signing in to Firebase and accepting its terms are yours to do.
    first: the **Services ID**, and under **OAuth code flow configuration** the **Apple Team ID**,
    **Key ID** and **private key**. Make the Services ID and a Sign in with Apple key under
    Certificates, Identifiers & Profiles on developer.apple.com. Paste the key into Firebase only,
-   never into the repository. The app doesn't report a failed revoke, so check it: delete a test
-   account, then see that Wellspring is gone from iPhone Settings > your name > Sign in with Apple.
+   never into the repository. Check it by deleting a test account on an iPhone: Wellspring should
+   be gone from Settings > your name > Sign in with Apple. If the revoke failed, the app says
+   that Wellspring may still be listed there.
 3. **Build > Firestore Database > Create database.** Pick a location near your testers
    (for example `nam5 (United States)`) and start in **production mode**.
 4. Put the data rules and indexes in place, from `application/`:
@@ -50,8 +51,11 @@ Signing in to Firebase and accepting its terms are yours to do.
    `Wellspring`; leave its hosting box unticked (step 6 sets up Hosting). Firebase shows a
    `firebaseConfig` block. Copy `application/.env.example` to `application/.env` and fill in
    the six values from it. (The iPhone app uses the JavaScript SDK, which reads the web app's
-   settings.) Add `EXPO_PUBLIC_SUPPORT_EMAIL` too: Settings shows it as Contact us, and the
+   settings.) Put `EXPO_PUBLIC_SUPPORT_EMAIL` in it too: Settings shows it as Contact us, and the
    website and policies list it. App Review looks for a way to reach you.
+
+   Then add an **iOS app** on the same screen with bundle id `com.nmapaye.lamplight`, which
+   Firebase's Sign in with Apple guide asks for. Skip the file and code it offers.
 6. **The website.** Firebase Hosting serves it free on the Spark plan:
    - `/`: the support page (contact, how to report, block and delete an account)
    - `/terms` and `/privacy`: the Terms of Use and Privacy Policy, the same text the app shows
