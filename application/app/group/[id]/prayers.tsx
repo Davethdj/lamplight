@@ -1,6 +1,7 @@
 // A group's prayer requests. Anyone in the group adds one or marks that they're praying; the
 // person who asked marks it answered or archives it, and admins can delete any request. Anyone
-// can report someone else's request; requests from people you blocked are left out.
+// can report someone else's request or block who posted it; requests from people you blocked are
+// left out.
 import { useEffect, useState } from 'react';
 import { Alert, View } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
@@ -8,7 +9,7 @@ import { act } from '../../../src/act.ts';
 import { addPrayer, deletePrayer, setPrayerStatus, setPraying, watchPrayers } from '../../../src/backend/prayers.ts';
 import { LIMITS, type Prayer } from '../../../src/backend/types.ts';
 import { canManage } from '../../../src/domain/groups.ts';
-import { useSafety } from '../../../src/safety.tsx';
+import { firstName, useSafety } from '../../../src/safety.tsx';
 import { useReady } from '../../../src/session.tsx';
 import { space } from '../../../src/theme.ts';
 import { Avatar, Button, Card, Chip, Field, Screen, SectionTitle, T, styles } from '../../../src/ui.tsx';
@@ -64,6 +65,7 @@ export default function Prayers() {
         text: 'Report',
         onPress: () => safety.report({ kind: 'prayer', about: p.uid, path: `groups/${group.id}/prayers/${p.id}`, text: p.text }),
       });
+      options.push({ text: `Block ${firstName(nameOf(p.uid))}`, style: 'destructive', onPress: () => safety.block(p.uid) });
     }
     if (mine || admin) {
       options.push({ text: 'Delete', style: 'destructive', onPress: () => void act(() => deletePrayer(db, group.id, p.id)) });

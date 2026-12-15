@@ -155,8 +155,14 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     if (!db || !me) return;
     return onSnapshot(
       doc(db, 'users', me),
-      (snap) => setProfile(snap.exists() ? toProfile(snap.id, snap.data()) : null),
-      () => setProfile(null),
+      (snap) => {
+        // Offline, the cache is empty on a fresh launch: that says nothing about whether you have
+        // a profile, so wait for the server rather than ask for your name again.
+        if (!snap.exists() && snap.metadata.fromCache) return;
+        setProfile(snap.exists() ? toProfile(snap.id, snap.data()) : null);
+      },
+      // Keep a profile that already loaded; only a first read that fails asks for a name.
+      () => setProfile((current) => current ?? null),
     );
   }, [db, me]);
 

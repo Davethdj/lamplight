@@ -513,11 +513,12 @@ service cloud.firestore {
       allow create: if signedIn()
         && request.resource.data.keys().hasOnly(['reporter', 'kind', 'about', 'path', 'reason', 'text', 'createdAt'])
         && request.resource.data.reporter == me()
-        && request.resource.data.kind in ['message', 'prayer', 'checkin', 'comment', 'profile']
+        && request.resource.data.kind in ['message', 'prayer', 'checkin', 'comment', 'profile', 'group']
         && shortText(request.resource.data.about, 128)
         && request.resource.data.about != me()
         && shortText(request.resource.data.path, 300)
-        && request.resource.data.reason in ['offensive', 'harassment', 'spam', 'other']
+        // "blocked" is filed by the app when someone blocks another person.
+        && request.resource.data.reason in ['offensive', 'harassment', 'spam', 'other', 'blocked']
         && optionalText(request.resource.data.text, 1000)
         && request.resource.data.createdAt == request.time;
     }

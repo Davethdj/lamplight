@@ -564,14 +564,24 @@ export function Empty({ title, body, children }: { title: string; body?: string;
   );
 }
 
+/** A spinner. When it has been spinning a few seconds it says a connection is needed. */
 export function Loading() {
+  const [slow, setSlow] = React.useState(false);
+  React.useEffect(() => {
+    const timer = setTimeout(() => setSlow(true), SLOW_LOAD);
+    return () => clearTimeout(timer);
+  }, []);
   return (
-    <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
+    <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: margin, gap: space.md }}>
       <PageBackground />
       <ActivityIndicator color={palette.accent} />
+      {slow ? <T color="textSecondary" align="center">Still loading. Wellspring needs an internet connection for this.</T> : null}
     </View>
   );
 }
+
+/** When Loading starts to say it needs a connection, in ms. */
+const SLOW_LOAD = 5000;
 
 export const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center' },

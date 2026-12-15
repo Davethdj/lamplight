@@ -1,17 +1,18 @@
 // The group chat: text and photos, with one reaction per person on each message. Long-press a
-// message to react, to report someone else's, or to delete it if it's yours or you're an admin.
+// message to react, to report or block whoever sent it, or to delete it if it's yours or you're an
+// admin. Tapping someone's face opens their profile.
 // Messages from people you blocked are left out. Only the newest messages are watched; "Show
 // earlier messages" widens the window a page at a time.
 import { useEffect, useState } from 'react';
 import { FlatList, Image, KeyboardAvoidingView, Platform, Pressable, View } from 'react-native';
-import { useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import { act, confirm } from '../../../src/act.ts';
 import { MESSAGE_PAGE, deleteMessage, reactToMessage, sendMessage, watchMessages } from '../../../src/backend/messages.ts';
 import { LIMITS, REACTIONS, type Message } from '../../../src/backend/types.ts';
 import { ReactionPicker } from '../../../src/components.tsx';
 import { canManage } from '../../../src/domain/groups.ts';
-import { useSafety } from '../../../src/safety.tsx';
+import { firstName, useSafety } from '../../../src/safety.tsx';
 import { useReady } from '../../../src/session.tsx';
 import { margin, palette, radius, space } from '../../../src/theme.ts';
 import { Composer } from '../../../src/Composer.tsx';
@@ -81,18 +82,23 @@ export default function Chat() {
           onPress={open ? () => setPicking(null) : undefined}
           accessibilityActions={[
             { name: 'react', label: 'React' },
-            ...(mine ? [] : [{ name: 'report', label: 'Report' }]),
+            ...(mine ? [] : [{ name: 'report', label: 'Report' }, { name: 'block', label: `Block ${firstName(name)}` }]),
             ...(canDelete ? [{ name: 'delete', label: 'Delete' }] : []),
           ]}
           onAccessibilityAction={(e) => {
             const action = e.nativeEvent.actionName;
             if (action === 'delete') remove(m);
             else if (action === 'report') report(m);
+            else if (action === 'block') safety.block(m.uid);
             else setPicking(m.id);
           }}
           style={[styles.row, { alignItems: 'flex-end', gap: space.sm, justifyContent: mine ? 'flex-end' : 'flex-start' }]}
         >
-          {!mine ? <Avatar uid={m.uid} name={name} size={AVATAR} photo={photoOf(m.uid)} /> : null}
+          {!mine ? (
+            <Pressable accessibilityRole="button" accessibilityLabel={`${name}’s profile`} onPress={() => router.push(`/person/${m.uid}`)}>
+              <Avatar uid={m.uid} name={name} size={AVATAR} photo={photoOf(m.uid)} />
+            </Pressable>
+          ) : null}
           <View
             style={{
               // A photo needs a set width; text alone sizes the bubble.
@@ -124,6 +130,7 @@ export default function Chat() {
           <View style={[below, { gap: space.xs, alignItems: mine ? 'flex-end' : 'flex-start' }]}>
             <ReactionPicker reactions={m.reactions} me={me} onPick={(emoji) => react(m, emoji)} />
             {!mine ? <Button label="Report message" kind="quiet" onPress={() => report(m)} /> : null}
+            {!mine ? <Button label={`Block ${firstName(name)}`} kind="danger" onPress={() => { setPicking(null); safety.block(m.uid); }} /> : null}
             {canDelete ? <Button label="Delete message" kind="danger" onPress={() => remove(m)} /> : null}
           </View>
         ) : tally.length > 0 ? (

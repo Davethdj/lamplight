@@ -63,7 +63,7 @@ import { reactToMessage, sendMessage, watchMessages } from '../../src/backend/me
 import { addPrayer, setPrayerStatus, setPraying, watchPrayers } from '../../src/backend/prayers.ts';
 import { sendNudge, watchMyNudges } from '../../src/backend/nudges.ts';
 import { deleteMyData } from '../../src/backend/account.ts';
-import { sendReport } from '../../src/backend/reports.ts';
+import { recordBlock, sendReport } from '../../src/backend/reports.ts';
 import { blockPerson, unblockPerson, watchBlocked } from '../../src/backend/settings.ts';
 import type { CheckIn, Friendship, JoinRequest, Message, Nudge, Prayer } from '../../src/backend/types.ts';
 import { dbFor, seeded, startEnv } from './env.ts';
@@ -499,7 +499,7 @@ test('a quiet time shared with a group joined later takes its photos while they 
   assert.ok(!(await storedPhotos(poster)).some((p) => p.path.includes(older) && p.path.startsWith('groups/')));
 });
 
-test('blocking ends a friendship and stays private; unblocking clears it; reports are sent as you', async () => {
+test('blocking ends a friendship and stays private; unblocking clears it; reports and blocks are sent as you', async () => {
   // People of their own, so no other test's friendships count.
   const [blocker, other] = ['blocker', 'blocked-person'];
   await createProfile(dbFor(env, blocker), blocker, 'Bea', seeded(71));
@@ -518,15 +518,15 @@ test('blocking ends a friendship and stays private; unblocking clears it; report
   assert.deepEqual(await blockedNow(), []);
 
   await sendReport(db, blocker, { kind: 'profile', about: other, path: `users/${other}`, text: 'Otto' }, 'spam');
+  await recordBlock(db, blocker, other);
   let sent: Record<string, unknown>[] = [];
   await env.withSecurityRulesDisabled(async (context) => {
     const snap = await getDocs(query(collection(context.firestore(), 'reports'), where('reporter', '==', blocker)));
     sent = snap.docs.map((d) => d.data());
   });
-  assert.equal(sent.length, 1);
-  assert.equal(sent[0].about, other);
-  assert.equal(sent[0].reason, 'spam');
-  assert.equal(sent[0].kind, 'profile');
+  assert.equal(sent.length, 2);
+  assert.ok(sent.every((r) => r.about === other && r.kind === 'profile'));
+  assert.deepEqual(sent.map((r) => r.reason).sort(), ['blocked', 'spam']);
 });
 
 test('logging counts toward lifetime reading and the longest streak, and keeps both', async () => {

@@ -44,7 +44,8 @@ export function firebase(): Backend {
     auth = getAuth(app);
   }
   const db = initializeFirestore(app, { ignoreUndefinedProperties: true });
-  if (emulatorHost && fresh) {
+  // Only a development build talks to the emulators, whatever .env says.
+  if (isLocalSandbox && fresh) {
     connectAuthEmulator(auth, `http://${emulatorHost}:9099`, { disableWarnings: true });
     connectFirestoreEmulator(db, emulatorHost, 8080);
   }

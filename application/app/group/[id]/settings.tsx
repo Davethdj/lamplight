@@ -8,6 +8,7 @@ import { findBook } from '../../../src/domain/passages.ts';
 import { PLAN_PRESETS, planEndDay, planFromPreset, type Plan } from '../../../src/domain/plans.ts';
 import { shortDate } from '../../../src/domain/dates.ts';
 import { pickAvatar } from '../../../src/photo.ts';
+import { useSafety } from '../../../src/safety.tsx';
 import { useReady } from '../../../src/session.tsx';
 import { space } from '../../../src/theme.ts';
 import { Avatar, Button, Card, Field, Icon, Row, Screen, SectionTitle, Segmented, T, styles } from '../../../src/ui.tsx';
@@ -19,6 +20,7 @@ export default function GroupSettings() {
   const [name, setName] = useState(group?.name ?? '');
   const [description, setDescription] = useState(group?.description ?? '');
   const [busy, setBusy] = useState<string | null>(null);
+  const safety = useSafety();
   if (!group) return null;
   const owner = group.ownerId === me;
   const admin = canManage({ me, ownerId: group.ownerId, role: group.myRole });
@@ -51,6 +53,7 @@ export default function GroupSettings() {
 
   return (
     <Screen padTop={false}>
+      {safety.sheet}
       <View style={{ alignItems: 'center', gap: space.sm }}>
         <Avatar uid={group.id} name={group.name} photo={group.photo} size={84} />
         {admin ? (
@@ -133,6 +136,20 @@ export default function GroupSettings() {
       </Card>
 
       <View style={{ marginTop: space.xl, gap: space.sm }}>
+        {owner ? null : (
+          <Button
+            label="Report this group"
+            kind="quiet"
+            onPress={() =>
+              safety.report({
+                kind: 'group',
+                about: group.ownerId,
+                path: `groups/${group.id}`,
+                text: [group.name, group.description].filter(Boolean).join('\n'),
+              })
+            }
+          />
+        )}
         <Button label="Leave group" kind="danger" busy={busy === 'leave'} onPress={leave} />
         {owner ? (
           <Button

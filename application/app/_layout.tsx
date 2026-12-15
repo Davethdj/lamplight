@@ -12,6 +12,9 @@ import { palette, typography } from '../src/theme.ts';
 
 SplashScreen.preventAutoHideAsync().catch(() => undefined);
 
+/** How long the splash can stay up while the app loads, in ms. */
+const SPLASH_WAIT = 4000;
+
 function useReminderTaps(ready: boolean) {
   const last = Notifications.useLastNotificationResponse();
   useEffect(() => {
@@ -32,6 +35,12 @@ function RootStack() {
   useEffect(() => {
     if (status !== 'loading' && fontsReady) SplashScreen.hideAsync().catch(() => undefined);
   }, [status, fontsReady]);
+  // Without a connection, loading can take a while: after a few seconds the loading screen, which
+  // says so, replaces the splash.
+  useEffect(() => {
+    const timer = setTimeout(() => SplashScreen.hideAsync().catch(() => undefined), SPLASH_WAIT);
+    return () => clearTimeout(timer);
+  }, []);
 
   if (!fontsReady) return null;
 

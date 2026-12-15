@@ -130,7 +130,8 @@ function storedPhotos(data: DocumentData | undefined): number {
   return data?.photosPostedAt ? Math.min(Number(data.photoCount ?? 0), LIMITS.photos) : 0;
 }
 
-function deletePhotos(batch: WriteBatch, ref: DocumentReference, data: DocumentData | undefined) {
+/** Deletes, in `batch`, the photo slots of the check-in at `ref` whose stored data is `data`. */
+export function deletePhotos(batch: WriteBatch, ref: DocumentReference, data: DocumentData | undefined) {
   for (let i = 0; i < storedPhotos(data); i += 1) batch.delete(photoRef(ref, i));
 }
 

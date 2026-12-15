@@ -78,21 +78,22 @@
       "expo-router",
       "expo-apple-authentication",
       "./plugins/withoutPushEntitlement.js",
+      "./plugins/withReleaseEnvCheck.js",
       "expo-notifications",
       "@react-native-community/datetimepicker",
       [
         "expo-image-picker",
         {
-          "photosPermission": "Wellspring uses your photos when you add one to your quiet time.",
-          "cameraPermission": "Wellspring uses the camera to take photos of your quiet time.",
-          "microphonePermission": false
+          "photosPermission": "Wellspring opens your photos when you choose one for your quiet time, group chat, profile or group.",
+          "cameraPermission": "Wellspring uses the camera to take photos for your quiet time, group chat, profile or group.",
+          "microphonePermission": "Wellspring doesn't record sound. The camera only takes photos."
         }
       ],
       [
         "expo-camera",
         {
-          "cameraPermission": "Wellspring uses the camera to take photos of your quiet time.",
-          "microphonePermission": false,
+          "cameraPermission": "Wellspring uses the camera to take photos for your quiet time, group chat, profile or group.",
+          "microphonePermission": "Wellspring doesn't record sound. The camera only takes photos.",
           "recordAudioAndroid": false,
           "barcodeScannerEnabled": false
         }

@@ -94,7 +94,9 @@ photo documents by id and clears `photosPostedAt`. That query needs the `checkin
 collection-group index on `uid` and `photosPostedAt` in `firebase/firestore.indexes.json`;
 deploy it with the rules (step 4 above). Until the index is built, the query fails and nothing
 is removed, but the rules still hide the photos on time. A photo stays on the server past its
-days until its poster opens the app again.
+days until its poster opens the app again. Deleting your account uses the same query; without
+the index it still deletes your account, removing photos check-in by check-in, but misses photos
+in groups you already left.
 
 Your own photos are also saved in the app's documents folder on the phone you posted from
 (`photos/{uid}/{day}/`), so you keep seeing them after their 7 days. iPhone backups include

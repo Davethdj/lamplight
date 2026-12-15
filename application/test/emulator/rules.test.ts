@@ -384,7 +384,7 @@ test('your blocked list is yours alone, never holds you and has room for 500', a
   await assertSucceeds(setDoc(mine, { pinnedGroups: [], blocked: [] }));
 });
 
-test('reports: sent as yourself about someone else; the app never reads or changes them', async () => {
+test('reports: sent as yourself about someone else, including blocks; the app never reads or changes them', async () => {
   const db = dbFor(env, member);
   const report = { reporter: member, kind: 'message', about: owner, path: `groups/${group.id}/messages/m1`, reason: 'offensive', text: 'Words', createdAt: serverTimestamp() };
   const ref = doc(collection(db, 'reports'));
@@ -397,7 +397,9 @@ test('reports: sent as yourself about someone else; the app never reads or chang
   await assertFails(setDoc(fresh(), { ...report, reporter: outsider }));
   await assertFails(setDoc(fresh(), { ...report, about: member }));
   await assertFails(setDoc(fresh(), { ...report, reason: 'boring' }));
-  await assertFails(setDoc(fresh(), { ...report, kind: 'group' }));
+  await assertSucceeds(setDoc(fresh(), { ...report, kind: 'group', path: `groups/${group.id}` }));
+  await assertSucceeds(setDoc(fresh(), { ...report, kind: 'profile', reason: 'blocked', text: '' }));
+  await assertFails(setDoc(fresh(), { ...report, kind: 'reading' }));
   await assertFails(setDoc(fresh(), { ...report, text: 'x'.repeat(1001) }));
   await assertFails(setDoc(fresh(), { ...report, path: '' }));
   await assertFails(setDoc(fresh(), { ...report, seen: true }));

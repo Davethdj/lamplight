@@ -1,5 +1,5 @@
 import { collection, deleteDoc, doc, getDocs, query, Timestamp, where, writeBatch, type Firestore } from 'firebase/firestore';
-import { clearPhotosPostedBefore, deleteComment, myComments, removeGroupCopy } from './checkins.ts';
+import { clearPhotosPostedBefore, deleteComment, deletePhotos, myComments, removeGroupCopy } from './checkins.ts';
 import { getMyGroups, leaveGroup } from './groups.ts';
 import { myMessages } from './messages.ts';
 import { clearMyNudges } from './nudges.ts';
@@ -14,7 +14,13 @@ import { deleteSettings } from './settings.ts';
  * sign-in account itself, and the photos kept on the phone, are deleted by the caller afterwards.
  */
 export async function deleteMyData(db: Firestore, me: string): Promise<void> {
-  await clearPhotosPostedBefore(db, me, Timestamp.fromMillis(Date.UTC(9999, 0)));
+  try {
+    await clearPhotosPostedBefore(db, me, Timestamp.fromMillis(Date.UTC(9999, 0)));
+  } catch (failure) {
+    // That query needs the photosPostedAt index. Until it's deployed, the photos are deleted below
+    // with each check-in instead, which only misses ones left in groups you already left.
+    if ((failure as { code?: string }).code !== 'failed-precondition') throw failure;
+  }
   for (const c of await myComments(db, me)) {
     await deleteComment(db, c.groupId, c.checkInId, c.id).catch(() => undefined);
   }
@@ -27,9 +33,13 @@ export async function deleteMyData(db: Firestore, me: string): Promise<void> {
     await leaveGroup(db, me, g);
   }
   const own = await getDocs(collection(db, 'users', me, 'checkins'));
-  for (let i = 0; i < own.docs.length; i += 400) {
+  // Up to LIMITS.photos photos and the check-in itself: well under a batch's 500 writes.
+  for (let i = 0; i < own.docs.length; i += 100) {
     const batch = writeBatch(db);
-    own.docs.slice(i, i + 400).forEach((d) => batch.delete(d.ref));
+    own.docs.slice(i, i + 100).forEach((d) => {
+      deletePhotos(batch, d.ref, d.data());
+      batch.delete(d.ref);
+    });
     await batch.commit();
   }
   await clearMyNudges(db, me);
