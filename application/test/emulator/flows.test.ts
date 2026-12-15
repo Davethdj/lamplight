@@ -32,6 +32,7 @@ import {
   membersPage,
   newInviteCode,
   removeMember,
+  saveReadingGoal,
   setRole,
   transferOwnership,
   updateGroup,
@@ -130,6 +131,29 @@ async function postPhotosAt(uid: string, at: Timestamp) {
     const photos = await getDocs(query(collectionGroup(db, 'photos'), where('uid', '==', uid)));
     for (const p of photos.docs) await updateDoc(p.ref, { postedAt: at });
   });
+}
+
+/**
+ * Everything of someone's still stored anywhere, read past the rules: their profile, settings and
+ * nudges, and every document carrying their uid, or their mark on a group's day. Paths, sorted.
+ */
+async function leftovers(uid: string): Promise<string[]> {
+  const found: string[] = [];
+  await env.withSecurityRulesDisabled(async (context) => {
+    const db = context.firestore();
+    const queries = [
+      ...['checkins', 'photos', 'comments', 'messages', 'prayers', 'requests', 'members'].map((group) =>
+        query(collectionGroup(db, group), where('uid', '==', uid)),
+      ),
+      query(collectionGroup(db, 'nudges'), where('from', '==', uid)),
+      query(collectionGroup(db, 'days'), where(`readers.${uid}`, '==', true)),
+      collection(db, 'users', uid, 'nudges'),
+      collection(db, 'users', uid, 'settings'),
+    ];
+    for (const q of queries) found.push(...(await getDocs(q)).docs.map((d) => d.ref.path));
+    if ((await getDoc(doc(db, 'users', uid))).exists()) found.push(`users/${uid}`);
+  });
+  return [...new Set(found)].sort();
 }
 
 const DAY_MS = 86_400_000;
@@ -591,4 +615,73 @@ test('an owner who leaves hands the group on; deleting an account clears its dat
   assert.equal(await lookupGroupCode(dbFor(env, owner), group.inviteCode), null);
   assert.ok(!(await getMyGroups(dbFor(env, owner), owner)).some((x) => x.id === group.id));
   void groupCheckInsPage;
+});
+
+test('deleting an account leaves nothing of yours in groups you left or were removed from', async () => {
+  const [owner, person, member, approver] = ['gone-owner', 'gone-person', 'gone-member', 'gone-approver'];
+  for (const [i, uid] of [owner, person, member, approver].entries()) await createProfile(dbFor(env, uid), uid, uid, seeded(i + 130));
+  const as = (uid: string) => dbFor(env, uid);
+  const join = (uid: string, code: string) => joinGroupByCode(as(uid), { uid, name: uid }, code);
+  const day = addDays(today, 40);
+  const later = addDays(today, 41);
+  const photos = [{ base64: 'YQ==' }];
+
+  // A group they left: a quiet time with a photo, comments both ways, a message, a prayer request
+  // and a nudge each way.
+  const left = await createGroup(as(owner), { uid: owner, name: owner }, { name: 'Left' }, seeded(135));
+  for (const uid of [person, member]) await join(uid, left.inviteCode);
+  await checkIn(as(owner), owner, { day, passages: [], note: 'owner', photos: [] }, [left.id]);
+  await checkIn(as(person), person, { day, passages: [], note: 'person', photos }, [left.id]);
+  await addComment(as(person), person, left.id, `${owner}_${day}`, 'Amen');
+  await addComment(as(member), member, left.id, `${person}_${day}`, 'Thank you');
+  await sendMessage(as(person), person, left.id, 'Morning');
+  await addPrayer(as(person), person, left.id, 'Exams');
+  assert.ok(await sendNudge(as(person), person, member, left.id, day));
+  assert.ok(await sendNudge(as(member), member, person, left.id, day));
+  await leaveGroup(as(person), person, left);
+
+  // A group an admin removed them from.
+  const removed = await createGroup(as(owner), { uid: owner, name: owner }, { name: 'Removed' }, seeded(136));
+  await join(person, removed.inviteCode);
+  await checkIn(as(person), person, { day: later, passages: [], note: 'later', photos }, [removed.id]);
+  await addComment(as(person), person, removed.id, `${person}_${later}`, 'Note to self');
+  await sendMessage(as(person), person, removed.id, '', 'aGVsbG8=');
+  await addPrayer(as(person), person, removed.id, 'Work');
+  await removeMember(as(owner), removed.id, person);
+
+  // A request still waiting, and a group of their own with a reading goal.
+  const asks = await createGroup(as(approver), { uid: approver, name: approver }, { name: 'Asks', joinMode: 'approval' }, seeded(137));
+  assert.equal((await join(person, asks.inviteCode)).outcome, 'requested');
+  const solo = await createGroup(as(person), { uid: person, name: person }, { name: 'Solo' }, seeded(138));
+  await saveReadingGoal(as(person), solo.id, day, { days: 3, stake: 'Coffee' });
+
+  // Left behind by the first build, whose group deletes kept check-ins and messages, and which
+  // kept no days.
+  await env.withSecurityRulesDisabled(async (context) => {
+    const db = context.firestore();
+    await setDoc(doc(db, 'groups', 'first-build', 'checkins', `${person}_${day}`), { uid: person, day, passage: null, note: 'old', createdAt: serverTimestamp() });
+    await setDoc(doc(db, 'groups', 'first-build', 'messages', 'old'), { uid: person, text: 'old', createdAt: serverTimestamp() });
+  });
+
+  const kinds = (paths: string[]) => [...new Set(paths.map((p) => p.split('/').at(-2)))].sort();
+  assert.deepEqual(kinds(await leftovers(person)), [
+    'checkins', 'comments', 'days', 'members', 'messages', 'nudges', 'photos', 'prayers', 'requests', 'settings', 'users',
+  ]);
+  await deleteMyData(as(person), person);
+  assert.deepEqual(await leftovers(person), []);
+
+  // Their own group went with them, reading goal and all.
+  let goals = -1;
+  await env.withSecurityRulesDisabled(async (context) => {
+    goals = (await getDocs(collection(context.firestore(), 'groups', solo.id, 'readingWeeks'))).size;
+  });
+  assert.equal(goals, 0);
+  // Everyone else's posts stay. Only members move a comment count, so one deleted from outside
+  // the group leaves it one too high.
+  const ownerCopy = (await getGroupCheckIn(as(owner), left.id, `${owner}_${day}`))!;
+  assert.equal(ownerCopy.commentCount, 1);
+  assert.equal(await countCommentsBy(as(owner), left.id, ownerCopy.id, [person]), 0);
+  const days = await once<ReadersByDay>((cb) => watchDays(as(owner), left.id, day, cb));
+  assert.deepEqual(days[day], [owner]);
+  assert.equal(await getProfile(as(owner), person), null);
 });

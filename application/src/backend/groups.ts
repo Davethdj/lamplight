@@ -550,3 +550,13 @@ export async function syncMyName(db: Firestore, me: string, name: string, groupI
     await updateDoc(doc(db, 'groups', gid, 'members', me), { name, sortName: sortName(name) }).catch(() => undefined);
   }
 }
+
+/** Your join requests waiting in any group, found by uid. Each carries your name. */
+export function myJoinRequests(db: Firestore, me: string) {
+  return query(collectionGroup(db, 'requests'), where('uid', '==', me));
+}
+
+/** Deletes the group's weekly reading goals. Admins only, before the group itself goes. */
+export async function deleteReadingWeeks(db: Firestore, groupId: string): Promise<void> {
+  await deleteEvery(db, ['groups', groupId, 'readingWeeks']);
+}

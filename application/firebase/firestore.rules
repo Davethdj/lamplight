@@ -14,7 +14,8 @@ rules_version = '2';
 //                                        poster's app deletes it (the free plan has no TTL)
 //   users/{uid}/settings/{main|stats}    your pinned groups and the people you blocked, and your
 //                                        lifetime reading; only you
-//   users/{uid}/nudges/{from_day}        a group member's reminder to read today
+//   users/{uid}/nudges/{from_day}        a group member's reminder to read today; the recipient and
+//                                        the sender delete it
 //   friendCodes/{code}                   code -> uid, for adding a friend
 //   usernames/{name}                     username -> uid, so each is taken once
 //   friendships/{a_b}                    a friend request or friendship between two people
@@ -28,8 +29,13 @@ rules_version = '2';
 //                                        its comments
 //   groups/{gid}/messages/{mid}          the group chat
 //   groups/{gid}/prayers/{pid}           the group prayer list
+//   groups/{gid}/readingWeeks/{day}      the week's reading goal and stake, set by admins
 //   reports/{rid}                        a report of a post or profile; written from the app,
 //                                        read only in the Firebase console
+//
+// Whoever wrote a group check-in copy, comment, chat message, prayer request or join request, or
+// sent a nudge, finds it with a collection-group query and deletes it, also after leaving the
+// group or being removed from it, so deleting an account leaves nothing of theirs behind.
 
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -188,9 +194,11 @@ service cloud.firestore {
         }
       }
 
-      // Create-only, so one nudge per sender per day. Both people must share the group.
+      // Create-only, so one nudge per sender per day. Both people must share the group. The
+      // sender deletes the ones they sent, with their account.
       match /nudges/{nid} {
-        allow read, delete: if signedIn() && me() == uid;
+        allow read: if signedIn() && me() == uid;
+        allow delete: if signedIn() && (me() == uid || resource.data.from == me());
         allow create: if signedIn() && me() != uid
           && request.resource.data.keys().hasOnly(['from', 'groupId', 'day', 'createdAt'])
           && request.resource.data.from == me()
@@ -250,6 +258,20 @@ service cloud.firestore {
     match /{path=**}/checkins/{cid} {
       allow read: if signedIn() && resource.data.uid == me();
     }
+    // Your chat messages, prayer requests and join requests in any group, and the nudges you
+    // sent, also where you're no longer a member, for deleting your account.
+    match /{path=**}/messages/{mid} {
+      allow read: if signedIn() && resource.data.uid == me();
+    }
+    match /{path=**}/prayers/{pid} {
+      allow read: if signedIn() && resource.data.uid == me();
+    }
+    match /{path=**}/requests/{rid} {
+      allow read: if signedIn() && resource.data.uid == me();
+    }
+    match /{path=**}/nudges/{nid} {
+      allow read: if signedIn() && resource.data.from == me();
+    }
 
     // Groups -----------------------------------------------------------------------------
     // The code's name and join mode let someone with the code see which group they're joining.
@@ -308,9 +330,10 @@ service cloud.firestore {
 
       allow delete: if signedIn() && resource.data.ownerId == me();
 
-      // The week's reading goal. Admins set it.
+      // The week's reading goal. Admins set it, and delete it with the group.
       match /readingWeeks/{weekStart} {
         allow read: if isMember(gid);
+        allow delete: if isAdmin(gid);
         allow create, update: if isAdmin(gid)
           && isDay(weekStart)
           && request.resource.data.keys().hasOnly(['days', 'stake'])
@@ -382,6 +405,7 @@ service cloud.firestore {
           && request.resource.data.code == groupDoc(gid).inviteCode
           && !exists(memberPath(gid, me()))
           && request.resource.data.createdAt == request.time;
+        // You withdraw yours, a member or not; admins decline.
         allow delete: if signedIn() && (uid == me() || isAdmin(gid));
       }
 
@@ -396,6 +420,16 @@ service cloud.firestore {
               ? (request.resource.data.readers[me()] == true
                  && existsAfter(/databases/$(database)/documents/groups/$(gid)/checkins/$(me() + '_' + day)))
               : !existsAfter(/databases/$(database)/documents/groups/$(gid)/checkins/$(me() + '_' + day)));
+        // After leaving, you still take your own mark off, with your check-in. The first build
+        // kept no days and its group deletes left check-ins behind, so in a group that's gone the
+        // day may be missing; then the write leaves an empty one.
+        allow create, update: if signedIn() && isDay(day)
+          && (resource != null || !exists(groupPath(gid)))
+          && request.resource.data.keys().hasOnly(['readers'])
+          && request.resource.data.get('readers', {}) is map
+          && ownKeyOnly(request.resource.data.get('readers', {}), resource == null ? {} : resource.data.get('readers', {}))
+          && !(me() in request.resource.data.get('readers', {}))
+          && !existsAfter(/databases/$(database)/documents/groups/$(gid)/checkins/$(me() + '_' + day));
         allow delete: if isAdmin(gid);
 
       }
@@ -429,7 +463,8 @@ service cloud.firestore {
                   || request.resource.data.commentCount == resource.data.commentCount - 1))
           ))
         );
-        allow delete: if isMember(gid) && (resource.data.uid == me() || isAdmin(gid));
+        // The poster, also after leaving, or an admin.
+        allow delete: if signedIn() && (resource.data.uid == me() || isAdmin(gid));
 
         // Members read a photo for 7 days after it was posted. It's posted now, or, in a copy
         // shared after joining, keeps the time it was posted on your own check-in.
@@ -457,10 +492,11 @@ service cloud.firestore {
             && shortText(request.resource.data.text, 500)
             && (!('replyTo' in request.resource.data) || isThread(request.resource.data.replyTo))
             && request.resource.data.createdAt == request.time;
-          // The writer, the check-in's owner, or an admin.
-          allow delete: if isMember(gid) && (resource.data.uid == me()
-            || get(/databases/$(database)/documents/groups/$(gid)/checkins/$(cid)).data.uid == me()
-            || isAdmin(gid));
+          // The writer, also after leaving; the check-in's owner; or an admin. Only members move
+          // the check-in's comment count, so a comment deleted after leaving leaves it one too high.
+          allow delete: if signedIn() && (resource.data.uid == me()
+            || (isMember(gid) && (get(/databases/$(database)/documents/groups/$(gid)/checkins/$(cid)).data.uid == me()
+              || isAdmin(gid))));
         }
       }
 
@@ -478,7 +514,8 @@ service cloud.firestore {
           && changed().hasOnly(['reactions'])
           && ownKeyOnly(request.resource.data.reactions, resource.data.reactions)
           && (!(me() in request.resource.data.reactions) || shortText(request.resource.data.reactions[me()], 8));
-        allow delete: if isMember(gid) && (resource.data.uid == me() || isAdmin(gid));
+        // The writer, also after leaving, or an admin.
+        allow delete: if signedIn() && (resource.data.uid == me() || isAdmin(gid));
       }
 
       match /prayers/{pid} {
@@ -502,7 +539,8 @@ service cloud.firestore {
             && request.resource.data.status in ['open', 'answered', 'archived']
             && request.resource.data.updatedAt == request.time)
         );
-        allow delete: if isMember(gid) && (resource.data.uid == me() || isAdmin(gid));
+        // Whoever asked, also after leaving, or an admin.
+        allow delete: if signedIn() && (resource.data.uid == me() || isAdmin(gid));
       }
     }
 
