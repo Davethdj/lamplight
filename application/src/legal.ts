@@ -7,7 +7,7 @@ export type LegalSection = { heading: string; blocks: (string | string[])[] };
 export type LegalDoc = { slug: LegalSlug; title: string; updated: string; intro: string; sections: LegalSection[] };
 export type LegalSlug = 'terms' | 'privacy';
 
-export const LEGAL_UPDATED = 'December 12, 2026';
+export const LEGAL_UPDATED = 'December 14, 2026';
 
 /** The youngest age Wellspring is for. */
 export const MINIMUM_AGE = 13;
@@ -103,7 +103,7 @@ export function privacyPolicy(contact: string | null): LegalDoc {
           [
             'Your account: an identifier from Sign in with Apple, and your name if you share it. Wellspring doesn’t ask Apple for your email address.',
             'Your profile: the name and username you choose, a friend code, your reading streak and the chapters you’ve logged, and the picture, color and favorite verse you add.',
-            'Your quiet times: the day, the passages, your note and up to three photos.',
+            'Your quiet times: the day, the passages, your note and up to three photos. The photos stay on Wellspring’s servers for 7 days after you post them.',
             'What you share with groups and friends: chat messages and photos, comments, reactions, prayer requests, nudges, weekly goals, groups you create and join, and friend requests.',
             'The people you block, and the reports you send, including the words of the post you reported.',
           ],
@@ -115,6 +115,7 @@ export function privacyPolicy(contact: string | null): LegalDoc {
           [
             'Your name, username, picture, color, favorite verse and streak: people signed in to Wellspring, so friends and groups can find you.',
             'Your quiet times: you and your friends, and the members of the groups you share them with.',
+            'Quiet-time photos: the same people, for 7 days after you post them. Then no one else can see them, and the app deletes them from the servers the next time you open it.',
             'Group chat, comments and prayer requests: the members of that group.',
             'Your blocked list and lifetime reading: only you.',
             'Reports: only the Wellspring team.',
@@ -126,6 +127,7 @@ export function privacyPolicy(contact: string | null): LegalDoc {
         heading: 'On your iPhone only',
         blocks: [
           'Bible highlights and notes, reminder times and your app settings stay on your iPhone. Reminders are local notifications; Wellspring doesn’t use push notifications. The Home Screen widget reads your streak and your groups’ progress from the app.',
+          'Your quiet-time photos are also kept in the app on the iPhone you posted them from, so you can still see them after their 7 days. iPhone backups include them. They don’t sync to your other devices, and deleting the app without a backup deletes them.',
         ],
       },
       {
@@ -137,7 +139,7 @@ export function privacyPolicy(contact: string | null): LegalDoc {
       {
         heading: 'Deleting your data',
         blocks: [
-          'Settings > Delete account removes your profile, quiet times, comments, chat messages, prayer requests, nudges, friendships, blocked list, friend code, username and sign-in account, takes you out of your groups and ends Wellspring’s access to your Apple ID. A group you own passes to another member, or is deleted if you’re its only member.',
+          'Settings > Delete account removes your profile, quiet times and their photos (on the servers, and in the app on the iPhone you delete it from), comments, chat messages, prayer requests, nudges, friendships, blocked list, friend code, username and sign-in account, takes you out of your groups and ends Wellspring’s access to your Apple ID. A group you own passes to another member, or is deleted if you’re its only member.',
           'Reactions and “praying” marks you left on other people’s posts stay, without your name. Reports stay so the Wellspring team can act on them.',
         ],
       },

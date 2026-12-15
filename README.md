@@ -13,6 +13,7 @@ what they read and what stood out to them, and their groups see it right away.
 - **The camera** in the middle of the tab bar opens straight to the viewfinder: take several
   photos (or choose from the library), optionally with a selfie after each, then add the passage
   and what stood out to you. If today already has an entry, you choose to add to it or replace it.
+  Friends and groups see the photos for 7 days; after that they stay in the app on your iPhone.
 - **Groups** of any size, with the group's week and a monthly calendar (each day a pie of who
   read; tap a day to see who did their QT on it), members outlined in gold once they've read
   today, a group history with reactions and threaded comments, a group chat with reading

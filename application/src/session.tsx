@@ -6,7 +6,7 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 import { AppState } from 'react-native';
 import { onAuthStateChanged, type User } from 'firebase/auth';
 import { doc, onSnapshot, type Firestore } from 'firebase/firestore';
-import { watchGroupFeed, watchMyCheckIns } from './backend/checkins.ts';
+import { clearExpiredPhotos, watchGroupFeed, watchMyCheckIns } from './backend/checkins.ts';
 import { watchDays, type ReadersByDay } from './backend/days.ts';
 import { sortFriendships, watchFriendships } from './backend/friends.ts';
 import { memberCount, watchMyGroups, type MyGroup } from './backend/groups.ts';
@@ -24,6 +24,9 @@ export type SessionStatus = 'unconfigured' | 'loading' | 'signedOut' | 'needsNam
 
 /** How far back each group's day marks are watched, for streaks and the week chart. */
 export const DAYS_WATCHED = 60;
+
+/** How often, at most, the app looks for photos past their days when it comes back. */
+const PHOTO_CLEANUP_MS = 60 * 60 * 1000;
 
 type SessionValue = {
   status: SessionStatus;
@@ -171,6 +174,21 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     ];
     return () => subs.forEach((u) => u());
   }, [db, me, hasProfile, today]);
+
+  // Your photos past their days leave the server. The free plan has no scheduled deletes, so the
+  // app deletes them when it opens; the rules have stopped anyone reading them already.
+  useEffect(() => {
+    if (!db || !me || !hasProfile) return;
+    let last = 0;
+    const clear = () => {
+      if (Date.now() - last < PHOTO_CLEANUP_MS) return;
+      last = Date.now();
+      clearExpiredPhotos(db, me).catch(() => undefined);
+    };
+    clear();
+    const sub = AppState.addEventListener('change', (s) => s === 'active' && clear());
+    return () => sub.remove();
+  }, [db, me, hasProfile]);
 
   const groupKey = groups.map((g) => g.id).join(',');
   useEffect(() => {

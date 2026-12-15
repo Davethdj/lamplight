@@ -12,6 +12,7 @@ import { getMyCheckIn } from '../src/backend/checkins.ts';
 import { LIMITS, type CheckIn } from '../src/backend/types.ts';
 import { deliverPhotos, openLog, type LogDraft } from '../src/capture.ts';
 import { pickPhoto, shrinkPhoto } from '../src/photo.ts';
+import { photoTotal } from '../src/quietTime.ts';
 import { usePrefs } from '../src/prefs.ts';
 import { useReady } from '../src/session.tsx';
 import { BottomSheet, useAfterClose } from '../src/sheets.tsx';
@@ -52,7 +53,7 @@ function EntryExists({ existing, adding, onAdd, onReplace, onCancel, onDismiss }
   onCancel: () => void;
   onDismiss: () => void;
 }) {
-  const room = existing ? LIMITS.photos - existing.photos.length : 0;
+  const room = existing ? LIMITS.photos - photoTotal(existing) : 0;
   return (
     <BottomSheet openKey={existing} onClose={onCancel} onDismiss={onDismiss} title="Today already has an entry" contentStyle={{ paddingHorizontal: space.xl, gap: space.sm }}>
       <Button label="Add to today’s entry" disabled={room <= 0} onPress={onAdd} />
@@ -217,7 +218,7 @@ export default function CameraScreen() {
       <EntryExists
         existing={existing}
         adding={photos.length}
-        onAdd={() => existing && logAfterSheet({ day: today, mode: 'add', existing, photos: photos.slice(0, LIMITS.photos - existing.photos.length) })}
+        onAdd={() => existing && logAfterSheet({ day: today, mode: 'add', existing, photos: photos.slice(0, LIMITS.photos - photoTotal(existing)) })}
         onReplace={() => existing && logAfterSheet({ day: today, mode: 'replace', existing, photos })}
         onCancel={() => setExisting(null)}
         onDismiss={onDismiss}

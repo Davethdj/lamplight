@@ -22,7 +22,7 @@ test('the terms say there is no tolerance for objectionable content, give an age
 
 test('the privacy policy covers what is kept, who sees it and how to delete it', () => {
   const policy = text(privacyPolicy('help@example.com'));
-  for (const phrase of ['no tracking', 'Sign in with Apple', 'Google Firebase', 'Delete account', 'Reports stay', `under ${MINIMUM_AGE}`, 'help@example.com']) {
+  for (const phrase of ['no tracking', 'Sign in with Apple', 'Google Firebase', 'Delete account', 'Reports stay', `under ${MINIMUM_AGE}`, 'help@example.com', 'for 7 days after you post them', 'iPhone backups include them']) {
     assert.ok(policy.includes(phrase), phrase);
   }
 });

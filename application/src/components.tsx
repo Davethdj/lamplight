@@ -17,7 +17,8 @@ import { GroupAvatar, GroupProgressBar, Streak } from './progress.tsx';
 import { useReady } from './session.tsx';
 import { BottomSheet, useAfterClose } from './sheets.tsx';
 import { palette, radius, sizes, space } from './theme.ts';
-import { Avatar, Button, Card, Icon, Photos, T, styles } from './ui.tsx';
+import { CheckInPhotos } from './CheckInPhotos.tsx';
+import { Avatar, Button, Card, Icon, T, styles } from './ui.tsx';
 
 /** "12 of 40 done today", or "Everyone's done today", for VoiceOver. */
 export function readersLine(readers: number, count: number | null): string {
@@ -231,7 +232,7 @@ export function CheckInCard({ db, checkIn, groupId, me, today, nameOf, photoOf, 
         </View>
         {checkIn.passages.length ? <View style={{ marginTop: space.md }}><PassagePills passages={checkIn.passages} /></View> : null}
         {checkIn.note ? <T style={{ marginTop: space.md }}>{checkIn.note}</T> : null}
-        {checkIn.photos.length ? <View style={{ marginTop: space.md }}><Photos photos={checkIn.photos} /></View> : null}
+        <CheckInPhotos checkIn={checkIn} style={{ marginTop: space.md }} />
       </Pressable>
       <View style={{ marginTop: space.md }}>
         <ReactionBar db={db} checkIn={checkIn} groupId={groupId} me={me} />

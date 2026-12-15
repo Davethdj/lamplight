@@ -5,7 +5,13 @@ rules_version = '2';
 //
 //   users/{uid}                          profile: name, friend code, username, streak, picture,
 //                                        profile color, favorite verse
-//   users/{uid}/checkins/{day}           your check-in for a day; you and your friends read it
+//   users/{uid}/checkins/{day}           your check-in for a day; you and your friends read it.
+//                                        Passages, note, and a photo record: how many photos and
+//                                        when the newest were posted
+//   .../checkins/{id}/photos/{0|1|2}     one photo, under your check-in or a group copy: a base64
+//                                        JPEG and when it was posted. Readable by whoever reads
+//                                        the check-in, for 7 days after posting; then the
+//                                        poster's app deletes it (the free plan has no TTL)
 //   users/{uid}/settings/{main|stats}    your pinned groups and the people you blocked, and your
 //                                        lifetime reading; only you
 //   users/{uid}/nudges/{from_day}        a group member's reminder to read today
@@ -18,7 +24,8 @@ rules_version = '2';
 //   groups/{gid}/members/{uid}           one per member, with a role (admin or member)
 //   groups/{gid}/requests/{uid}          a request to join a group that approves new members
 //   groups/{gid}/days/{day}              readers: who checked in that day
-//   groups/{gid}/checkins/{uid_day}      a member's check-in shared with the group, and its comments
+//   groups/{gid}/checkins/{uid_day}      a member's check-in shared with the group, its photos and
+//                                        its comments
 //   groups/{gid}/messages/{mid}          the group chat
 //   groups/{gid}/prayers/{pid}           the group prayer list
 //   reports/{rid}                        a report of a post or profile; written from the app,
@@ -40,12 +47,30 @@ service cloud.firestore {
     function shortText(v, max) { return v is string && v.size() > 0 && v.size() <= max; }
     function optionalText(v, max) { return v is string && v.size() <= max; }
     function optionalImage(v, max) { return v == null || (v is string && v.size() <= max); }
-    // A check-in's photos: up to three, each a base64 JPEG of at most 300,000 characters.
-    function validPhotos(p) {
-      return p is list && p.size() <= 3
-        && (p.size() < 1 || (p[0] is string && p[0].size() <= 300000))
-        && (p.size() < 2 || (p[1] is string && p[1].size() <= 300000))
-        && (p.size() < 3 || (p[2] is string && p[2].size() <= 300000));
+    // Others read a photo for 7 days after it was posted.
+    function fresh(photo) { return request.time < photo.postedAt + duration.value(7, 'd'); }
+    // One of a check-in's up to three photos, in slot 0, 1 or 2 below its count: a base64 JPEG of
+    // at most 300,000 characters, posted by the check-in's owner.
+    function validPhoto(n, checkIn) {
+      let p = request.resource.data;
+      return n in ['0', '1', '2']
+        && p.keys().hasOnly(['uid', 'data', 'postedAt'])
+        && p.uid == me()
+        && p.data is string && p.data.size() > 0 && p.data.size() <= 300000
+        && p.postedAt is timestamp
+        && getAfter(checkIn).data.uid == me()
+        && int(n) < getAfter(checkIn).data.get('photoCount', 0);
+    }
+    // The photo record on a check-in: how many photos, and when the newest were posted: now,
+    // unchanged, or, for a group copy shared later (`shared`), when they were posted on your own
+    // check-in for that day.
+    function validPhotoRecord(d, shared) {
+      let count = d.get('photoCount', 0);
+      let at = d.get('photosPostedAt', null);
+      return count is int && count >= 0 && count <= 3
+        && (at == null || at == request.time
+          || (resource != null && at == resource.data.get('photosPostedAt', null))
+          || (shared && at == get(/databases/$(database)/documents/users/$(me())/checkins/$(d.day)).data.get('photosPostedAt', null)));
     }
     function validStreak(s) {
       return s is map && s.keys().hasOnly(['count', 'lastDay']) && s.count is int && s.count >= 0
@@ -71,13 +96,16 @@ service cloud.firestore {
         || (existsAfter(memberPath(gid, me())) && getAfter(memberPath(gid, me())).data.role == 'admin'));
     }
 
-    function validCheckInFields(d) {
+    // `shared`: a group copy, which may be shared after the check-in was posted.
+    function validCheckInFields(d, shared) {
       return isDay(d.day)
         && d.passages is list && d.passages.size() <= 6
         && (d.note == null || shortText(d.note, 1000))
-        // `photo` is the single photo check-ins held before `photos`.
-        && optionalImage(d.get('photo', null), 400000)
-        && validPhotos(d.get('photos', []));
+        // Builds before photo documents kept photos here, `photos` or one `photo`. They're read
+        // still, but new writes leave them empty.
+        && d.get('photo', null) == null
+        && d.get('photos', []) == []
+        && validPhotoRecord(d, shared);
     }
     // This week's passage: the week's first day and one passage, chosen by an admin.
     function validWeekPassage(w) {
@@ -145,10 +173,19 @@ service cloud.firestore {
       match /checkins/{day} {
         allow read: if signedIn() && (me() == uid || areFriends(me(), uid));
         allow create, update: if signedIn() && me() == uid
-          && request.resource.data.keys().hasOnly(['uid', 'day', 'passages', 'note', 'photo', 'photos', 'createdAt'])
+          && request.resource.data.keys().hasOnly(['uid', 'day', 'passages', 'note', 'photo', 'photos', 'photoCount', 'photosPostedAt', 'createdAt'])
           && request.resource.data.uid == uid && request.resource.data.day == day
-          && validCheckInFields(request.resource.data);
+          && validCheckInFields(request.resource.data, false);
         allow delete: if signedIn() && me() == uid;
+
+        // Posted now, so readable for 7 days. You delete your own whenever you like.
+        match /photos/{n} {
+          allow read: if signedIn() && (me() == uid || areFriends(me(), uid)) && fresh(resource.data);
+          allow create, update: if signedIn() && me() == uid
+            && validPhoto(n, /databases/$(database)/documents/users/$(uid)/checkins/$(day))
+            && request.resource.data.postedAt == request.time;
+          allow delete: if signedIn() && me() == uid;
+        }
       }
 
       // Create-only, so one nudge per sender per day. Both people must share the group.
@@ -206,6 +243,11 @@ service cloud.firestore {
       allow read: if signedIn() && resource.data.uid == me();
     }
     match /{path=**}/comments/{commentId} {
+      allow read: if signedIn() && resource.data.uid == me();
+    }
+    // Your check-ins anywhere, also in groups you left, so your app can find photos past their
+    // 7 days and delete them, and delete them all with your account.
+    match /{path=**}/checkins/{cid} {
       allow read: if signedIn() && resource.data.uid == me();
     }
 
@@ -361,28 +403,46 @@ service cloud.firestore {
       match /checkins/{cid} {
         allow read: if isMember(gid);
         allow create: if isMember(gid)
-          && request.resource.data.keys().hasOnly(['uid', 'day', 'passages', 'note', 'photo', 'photos', 'createdAt', 'groupId', 'reactions', 'commentCount'])
+          && request.resource.data.keys().hasOnly(['uid', 'day', 'passages', 'note', 'photo', 'photos', 'photoCount', 'photosPostedAt', 'createdAt', 'groupId', 'reactions', 'commentCount'])
           && request.resource.data.uid == me()
           && cid == me() + '_' + request.resource.data.day
           && request.resource.data.groupId == gid
           && request.resource.data.reactions == {}
           && request.resource.data.commentCount == 0
-          && validCheckInFields(request.resource.data);
-        allow update: if isMember(gid) && (
-          // Edit your own check-in.
+          && validCheckInFields(request.resource.data, true);
+        allow update: if signedIn() && (
+          // Your app clears the photo record once it deleted the photos, also in a group you left.
           (resource.data.uid == me()
-            && changed().hasOnly(['passages', 'note', 'photo', 'photos'])
-            && validCheckInFields(request.resource.data))
-          // React: only your own key in the reactions map.
-          || (changed().hasOnly(['reactions'])
-            && ownKeyOnly(request.resource.data.reactions, resource.data.reactions)
-            && (!(me() in request.resource.data.reactions) || shortText(request.resource.data.reactions[me()], 8)))
-          // Comment count moves by one with each comment.
-          || (changed().hasOnly(['commentCount'])
-            && (request.resource.data.commentCount == resource.data.commentCount + 1
-                || request.resource.data.commentCount == resource.data.commentCount - 1))
+            && changed().hasOnly(['photosPostedAt']) && !('photosPostedAt' in request.resource.data))
+          || (isMember(gid) && (
+            // Edit your own check-in.
+            (resource.data.uid == me()
+              && changed().hasOnly(['passages', 'note', 'photo', 'photos', 'photoCount', 'photosPostedAt'])
+              && validCheckInFields(request.resource.data, false))
+            // React: only your own key in the reactions map.
+            || (changed().hasOnly(['reactions'])
+              && ownKeyOnly(request.resource.data.reactions, resource.data.reactions)
+              && (!(me() in request.resource.data.reactions) || shortText(request.resource.data.reactions[me()], 8)))
+            // Comment count moves by one with each comment.
+            || (changed().hasOnly(['commentCount'])
+              && (request.resource.data.commentCount == resource.data.commentCount + 1
+                  || request.resource.data.commentCount == resource.data.commentCount - 1))
+          ))
         );
         allow delete: if isMember(gid) && (resource.data.uid == me() || isAdmin(gid));
+
+        // Members read a photo for 7 days after it was posted. It's posted now, or, in a copy
+        // shared after joining, keeps the time it was posted on your own check-in.
+        match /photos/{n} {
+          allow read: if isMember(gid) && fresh(resource.data);
+          allow create, update: if isMember(gid)
+            && validPhoto(n, /databases/$(database)/documents/groups/$(gid)/checkins/$(cid))
+            && (request.resource.data.postedAt == request.time
+              || (request.resource.data.postedAt == get(/databases/$(database)/documents/users/$(me())/checkins/$(getAfter(/databases/$(database)/documents/groups/$(gid)/checkins/$(cid)).data.day)/photos/$(n)).data.postedAt
+                && fresh(request.resource.data)));
+          // Yours, also after you left; an admin's; or one already gone.
+          allow delete: if signedIn() && (resource == null || resource.data.uid == me() || isAdmin(gid));
+        }
 
         match /comments/{commentId} {
           function isThread(parentId) {

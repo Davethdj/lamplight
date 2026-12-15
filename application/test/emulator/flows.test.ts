@@ -2,7 +2,7 @@
 // real security rules. Run with `npm run test:emulator`.
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { collection, doc, getDoc, getDocs, query, serverTimestamp, setDoc, where } from 'firebase/firestore';
+import { collection, collectionGroup, doc, getDoc, getDocs, query, serverTimestamp, setDoc, Timestamp, updateDoc, where } from 'firebase/firestore';
 import { addDays } from '../../src/domain/dates.ts';
 import { groupStreak, weekInsights } from '../../src/domain/groups.ts';
 import { PLAN_PRESETS, planFromPreset } from '../../src/domain/plans.ts';
@@ -43,12 +43,15 @@ import {
   addComment,
   checkIn,
   checkInsBetween,
+  clearExpiredPhotos,
   countCommentsBy,
   friendsCheckInsOn,
+  getCheckInPhotos,
   getGroupCheckIn,
   getMyCheckIn,
   groupCheckInsPage,
   groupsWithCheckIn,
+  photosShared,
   react,
   recentFriendCheckIns,
   shareCheckInWithGroup,
@@ -107,6 +110,31 @@ async function befriend(a: string, b: string) {
   await requestFriend(dbFor(env, a), a, b);
   await acceptFriend(dbFor(env, b), b, a);
 }
+
+/** Someone's photo documents anywhere, read past the rules: path, posting time and data. */
+async function storedPhotos(uid: string): Promise<{ path: string; postedAt: number; data: string }[]> {
+  let found: { path: string; postedAt: number; data: string }[] = [];
+  await env.withSecurityRulesDisabled(async (context) => {
+    const snap = await getDocs(query(collectionGroup(context.firestore(), 'photos'), where('uid', '==', uid)));
+    found = snap.docs.map((d) => ({ path: d.ref.path, postedAt: (d.data().postedAt as Timestamp).toMillis(), data: String(d.data().data) }));
+  });
+  return found.sort((a, b) => a.path.localeCompare(b.path));
+}
+
+/** Moves the posting time of all of someone's photos, and their check-ins' photo records, to `at`. */
+async function postPhotosAt(uid: string, at: Timestamp) {
+  await env.withSecurityRulesDisabled(async (context) => {
+    const db = context.firestore();
+    const checkIns = await getDocs(query(collectionGroup(db, 'checkins'), where('uid', '==', uid)));
+    for (const c of checkIns.docs) if (c.data().photosPostedAt) await updateDoc(c.ref, { photosPostedAt: at });
+    const photos = await getDocs(query(collectionGroup(db, 'photos'), where('uid', '==', uid)));
+    for (const p of photos.docs) await updateDoc(p.ref, { postedAt: at });
+  });
+}
+
+const DAY_MS = 86_400_000;
+/** A posting time whose 7 days are over. */
+const longAgo = () => Timestamp.fromMillis(Date.now() - 7 * DAY_MS - 60_000);
 
 test('profiles get unique friend codes and can carry a picture', async () => {
   const profiles = await getProfiles(dbFor(env, people[0]), people);
@@ -339,11 +367,15 @@ test('friends see each other’s check-ins; undo removes them', async () => {
   const [a, b] = people; // friends from the earlier test
   const day = addDays(today, 5);
   const passages = [{ book: 'Psalms', from: 23, to: 23 }, { book: 'John', from: 3, to: 3, verses: { from: 16, to: 21 } }];
-  await checkIn(dbFor(env, a), a, { day, passages, note: null, photos: ['aGVsbG8=', 'd29ybGQ='] }, []);
+  await checkIn(dbFor(env, a), a, { day, passages, note: null, photos: [{ base64: 'aGVsbG8=' }, { base64: 'd29ybGQ=' }] }, []);
   const seen = await recentFriendCheckIns(dbFor(env, b), a, 5);
   assert.equal(seen[0].day, day);
-  assert.deepEqual(seen[0].photos, ['aGVsbG8=', 'd29ybGQ=']);
   assert.deepEqual(seen[0].passages, passages);
+  // The check-in carries only its photo record; each photo is read on its own.
+  assert.equal(seen[0].photoCount, 2);
+  assert.deepEqual(seen[0].inlinePhotos, []);
+  assert.ok(photosShared(seen[0]));
+  assert.deepEqual(await getCheckInPhotos(dbFor(env, b), seen[0]), ['aGVsbG8=', 'd29ybGQ=']);
   // The Today screen's friends list reads each friend's check-in for the day.
   const onDay = await friendsCheckInsOn(dbFor(env, b), [a], day);
   assert.equal(onDay[a]?.day, day);
@@ -354,28 +386,117 @@ test('friends see each other’s check-ins; undo removes them', async () => {
   const after = await recentFriendCheckIns(dbFor(env, b), a, 5);
   assert.ok(!after.some((c) => c.day === day));
   assert.equal((await friendsCheckInsOn(dbFor(env, b), [a], day))[a], null);
+  assert.ok(!(await storedPhotos(a)).some((p) => p.path.includes(day)), 'undo deletes the photos');
 });
 
 test('logging a quiet time adds photos to a day, up to three, and the group copy follows', async () => {
   const owner = people[12];
-  const group = await createGroup(dbFor(env, owner), me(owner), { name: 'Photo days', description: '' }, seeded(57));
+  const db = dbFor(env, owner);
+  const group = await createGroup(db, me(owner), { name: 'Photo days', description: '' }, seeded(57));
   const day = addDays(today, 9);
-  await checkIn(dbFor(env, owner), owner, { day, passages: [], note: null, photos: ['YQ=='] }, [group.id]);
-  const shared = await groupsWithCheckIn(dbFor(env, owner), owner, day, [group.id]);
+  await checkIn(db, owner, { day, passages: [], note: null, photos: [{ base64: 'YQ==' }] }, [group.id]);
+  const shared = await groupsWithCheckIn(db, owner, day, [group.id]);
   assert.deepEqual(shared, [group.id]);
-  await checkIn(dbFor(env, owner), owner, { day, passages: [], note: null, photos: ['YQ==', 'Yg=='] }, shared);
-  assert.deepEqual((await getMyCheckIn(dbFor(env, owner), owner, day))?.photos, ['YQ==', 'Yg==']);
-  assert.deepEqual((await getGroupCheckIn(dbFor(env, owner), group.id, `${owner}_${day}`))?.photos, ['YQ==', 'Yg==']);
+  const first = await storedPhotos(owner);
+  assert.equal(first.length, 2, 'one photo, on your check-in and the group copy');
+
+  // Adding a photo keeps the one in slot 0 as it was; the new one starts its 7 days now.
+  await checkIn(db, owner, { day, passages: [], note: null, photos: [{ base64: 'YQ==', slot: 0 }, { base64: 'Yg==' }] }, shared);
+  const mine = (await getMyCheckIn(db, owner, day))!;
+  const copy = (await getGroupCheckIn(db, group.id, `${owner}_${day}`))!;
+  assert.equal(mine.photoCount, 2);
+  assert.deepEqual(await getCheckInPhotos(db, mine), ['YQ==', 'Yg==']);
+  assert.deepEqual(await getCheckInPhotos(db, copy), ['YQ==', 'Yg==']);
+  const second = await storedPhotos(owner);
+  assert.equal(second.length, 4);
+  for (const kept of first) assert.equal(second.find((p) => p.path === kept.path)?.postedAt, kept.postedAt);
+  assert.ok(second.filter((p) => p.path.endsWith('/1')).every((p) => p.postedAt > first[0].postedAt));
+  assert.equal(mine.photosPostedAt?.toMillis(), second.find((p) => p.path.startsWith('users/') && p.path.endsWith('/1'))?.postedAt);
+
+  // Replacing them leaves one photo; the second slot is deleted everywhere.
+  await checkIn(db, owner, { day, passages: [], note: 'new photo', photos: [{ base64: 'Yw==' }] }, shared);
+  assert.deepEqual(await getCheckInPhotos(db, (await getGroupCheckIn(db, group.id, `${owner}_${day}`))!), ['Yw==']);
+  assert.deepEqual((await storedPhotos(owner)).map((p) => p.data), ['Yw==', 'Yw==']);
   await assert.rejects(
-    checkIn(dbFor(env, owner), owner, { day, passages: [], note: null, photos: ['a', 'b', 'c', 'd'] }, shared),
+    checkIn(db, owner, { day, passages: [], note: null, photos: ['a', 'b', 'c', 'd'].map((base64) => ({ base64 })) }, shared),
     /up to 3 photos/,
   );
-  await undoCheckIn(dbFor(env, owner), owner, day, [group.id]);
-  assert.deepEqual(await groupsWithCheckIn(dbFor(env, owner), owner, day, [group.id]), []);
-  // A check-in saved before photo lists reads as a list of one.
+  await undoCheckIn(db, owner, day, [group.id]);
+  assert.deepEqual(await groupsWithCheckIn(db, owner, day, [group.id]), []);
+  assert.deepEqual(await storedPhotos(owner), [], 'undo deletes them everywhere');
+
+  // Check-ins from builds before photo documents kept photos inside; they read as they were.
   const old = addDays(today, 10);
-  await setDoc(doc(dbFor(env, owner), 'users', owner, 'checkins', old), { uid: owner, day: old, passages: [], note: null, photo: 'Yw==', createdAt: serverTimestamp() });
-  assert.deepEqual((await getMyCheckIn(dbFor(env, owner), owner, old))?.photos, ['Yw==']);
+  await env.withSecurityRulesDisabled(async (context) => {
+    const raw = context.firestore();
+    await setDoc(doc(raw, 'users', owner, 'checkins', old), { uid: owner, day: old, passages: [], note: null, photo: 'Yw==', createdAt: serverTimestamp() });
+    await setDoc(doc(raw, 'users', owner, 'checkins', addDays(old, 1)), { uid: owner, day: addDays(old, 1), passages: [], note: null, photos: ['YQ==', 'Yg=='], createdAt: serverTimestamp() });
+  });
+  assert.deepEqual((await getMyCheckIn(db, owner, old))?.inlinePhotos, ['Yw==']);
+  assert.deepEqual((await getMyCheckIn(db, owner, addDays(old, 1)))?.inlinePhotos, ['YQ==', 'Yg==']);
+  // Editing one moves its photos into photo documents.
+  await checkIn(db, owner, { day: old, passages: [], note: 'edited', photos: [{ base64: 'Yw==' }] }, []);
+  const edited = (await getMyCheckIn(db, owner, old))!;
+  assert.deepEqual([edited.inlinePhotos, edited.photoCount], [[], 1]);
+});
+
+test('after 7 days photos are hidden from friends and groups, then the poster’s app deletes them', async () => {
+  const [poster, friend, member] = ['expiry-poster', 'expiry-friend', 'expiry-member'];
+  for (const [i, uid] of [poster, friend, member].entries()) await createProfile(dbFor(env, uid), uid, uid, seeded(i + 100));
+  await befriend(poster, friend);
+  const group = await createGroup(dbFor(env, poster), { uid: poster, name: poster }, { name: 'Stays' }, seeded(103));
+  const left = await createGroup(dbFor(env, member), { uid: member, name: member }, { name: 'Left' }, seeded(104));
+  await joinGroupByCode(dbFor(env, member), { uid: member, name: member }, group.inviteCode);
+  await joinGroupByCode(dbFor(env, poster), { uid: poster, name: poster }, left.inviteCode);
+  const day = addDays(today, 20);
+  await checkIn(dbFor(env, poster), poster, { day, passages: [], note: 'Morning', photos: [{ base64: 'YQ==' }] }, [group.id, left.id]);
+  await leaveGroup(dbFor(env, poster), poster, left);
+
+  const friendView = (await friendsCheckInsOn(dbFor(env, friend), [poster], day))[poster]!;
+  const memberView = (await getGroupCheckIn(dbFor(env, member), group.id, `${poster}_${day}`))!;
+  assert.deepEqual(await getCheckInPhotos(dbFor(env, friend), friendView), ['YQ==']);
+  assert.deepEqual(await getCheckInPhotos(dbFor(env, member), memberView), ['YQ==']);
+  assert.equal(await clearExpiredPhotos(dbFor(env, poster), poster), 0, 'nothing past its days yet');
+
+  await postPhotosAt(poster, longAgo());
+  assert.deepEqual(await getCheckInPhotos(dbFor(env, friend), friendView), [null]);
+  assert.deepEqual(await getCheckInPhotos(dbFor(env, member), memberView), [null]);
+  assert.ok(!photosShared((await friendsCheckInsOn(dbFor(env, friend), [poster], day))[poster]!));
+
+  // The poster's app deletes them: on their check-in, in the group, and in the group they left.
+  assert.equal(await clearExpiredPhotos(dbFor(env, poster), poster), 3);
+  assert.deepEqual(await storedPhotos(poster), []);
+  const mine = (await getMyCheckIn(dbFor(env, poster), poster, day))!;
+  assert.deepEqual([mine.note, mine.photoCount, mine.photosPostedAt], ['Morning', 1, null]);
+  assert.equal(await clearExpiredPhotos(dbFor(env, poster), poster), 0);
+  // Their streak still counts the day.
+  assert.equal((await getProfile(dbFor(env, poster), poster))!.streak.lastDay, day);
+});
+
+test('a quiet time shared with a group joined later takes its photos while they last, with their posting time', async () => {
+  const [poster, member] = ['share-poster', 'share-member'];
+  for (const [i, uid] of [poster, member].entries()) await createProfile(dbFor(env, uid), uid, uid, seeded(i + 110));
+  const group = await createGroup(dbFor(env, member), { uid: member, name: member }, { name: 'Later' }, seeded(112));
+  const day = addDays(today, 30);
+  const older = addDays(today, 29);
+  const photos = [{ base64: 'YQ==' }, { base64: 'Yg==' }];
+  await checkIn(dbFor(env, poster), poster, { day: older, passages: [], note: 'older', photos }, []);
+  await postPhotosAt(poster, longAgo());
+  await checkIn(dbFor(env, poster), poster, { day, passages: [], note: 'new', photos }, []);
+  await joinGroupByCode(dbFor(env, poster), { uid: poster, name: poster }, group.inviteCode);
+
+  assert.equal(await shareCheckInWithGroup(dbFor(env, poster), poster, day, group.id), true);
+  const copy = (await getGroupCheckIn(dbFor(env, member), group.id, `${poster}_${day}`))!;
+  assert.deepEqual(await getCheckInPhotos(dbFor(env, member), copy), ['YQ==', 'Yg==']);
+  const posted = (await getMyCheckIn(dbFor(env, poster), poster, day))!.photosPostedAt!.toMillis();
+  assert.equal(copy.photosPostedAt?.toMillis(), posted, 'they leave the group when they leave everywhere');
+  assert.ok((await storedPhotos(poster)).filter((p) => p.path.startsWith('groups/')).every((p) => p.postedAt === posted));
+
+  // A day whose photos are past their 7 days is shared without them.
+  assert.equal(await shareCheckInWithGroup(dbFor(env, poster), poster, older, group.id), true);
+  const olderCopy = (await getGroupCheckIn(dbFor(env, member), group.id, `${poster}_${older}`))!;
+  assert.deepEqual([olderCopy.note, olderCopy.photosPostedAt], ['older', null]);
+  assert.ok(!(await storedPhotos(poster)).some((p) => p.path.includes(older) && p.path.startsWith('groups/')));
 });
 
 test('blocking ends a friendship and stays private; unblocking clears it; reports are sent as you', async () => {
@@ -439,7 +560,7 @@ test('an owner who leaves hands the group on; deleting an account clears its dat
   const handed = { ...group, ownerId: other };
 
   await joinGroupByCode(dbFor(env, owner), me(owner), group.inviteCode);
-  await checkIn(dbFor(env, other), other, { day: today, passages: [], note: 'x', photos: [] }, [group.id]);
+  await checkIn(dbFor(env, other), other, { day: today, passages: [], note: 'x', photos: [{ base64: 'YQ==' }] }, [group.id]);
   await checkIn(dbFor(env, owner), owner, { day: today, passages: [], note: 'y', photos: [] }, [group.id]);
   await addComment(dbFor(env, other), other, group.id, `${owner}_${today}`, 'Amen');
   await sendMessage(dbFor(env, other), other, group.id, 'See you tomorrow');
@@ -447,8 +568,10 @@ test('an owner who leaves hands the group on; deleting an account clears its dat
   const code = (await getProfile(dbFor(env, other), other))!.friendCode;
   const statsOf = (uid: string) => getDoc(doc(dbFor(env, uid), 'users', uid, 'settings', 'stats'));
   assert.ok((await statsOf(other)).exists(), 'logging counted lifetime reading');
+  assert.equal((await storedPhotos(other)).length, 2);
   await deleteMyData(dbFor(env, other), other);
   assert.ok(!(await statsOf(other)).exists(), 'deleting the account removes it');
+  assert.deepEqual(await storedPhotos(other), [], 'and every photo');
 
   const page = await once<CheckIn[]>((cb) => watchGroupFeed(dbFor(env, owner), group.id, (items) => cb(items)));
   assert.deepEqual(page.map((c) => c.uid), [owner]);

@@ -3,6 +3,7 @@ import { RefreshControl, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import { recentFriendCheckIns, recentGroupCheckIns } from '../src/backend/checkins.ts';
 import type { CheckIn } from '../src/backend/types.ts';
+import { CheckInPhotos } from '../src/CheckInPhotos.tsx';
 import { CheckInCard } from '../src/components.tsx';
 import { relativeDay } from '../src/domain/dates.ts';
 import { namesSentence } from '../src/domain/groups.ts';
@@ -113,6 +114,7 @@ export default function Activity() {
               {item.checkIn.passages.length ? <Chip label={formatPassages(item.checkIn.passages)} /> : null}
             </View>
             {item.checkIn.note ? <T style={{ marginTop: space.md }}>{item.checkIn.note}</T> : null}
+            <CheckInPhotos checkIn={item.checkIn} style={{ marginTop: space.md }} />
           </Card>
         ),
       )}
