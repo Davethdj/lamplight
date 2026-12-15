@@ -17,6 +17,7 @@ import {
   type ViewStyle,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { reportScroll } from './onScreen.ts';
 import { margin, motion, palette, radius, space } from './theme.ts';
 import { GlassFill, IconButton, T, liquidGlass, styles } from './ui.tsx';
 
@@ -153,6 +154,8 @@ function SurfaceScroll({ tallest, scrolledRef, onEndReached, contentStyle, child
       onScroll={(e) => {
         const { contentOffset, layoutMeasurement, contentSize } = e.nativeEvent;
         scrolledRef.current = contentOffset.y;
+        // Photos further down the sheet load as they scroll into view.
+        reportScroll();
         if (onEndReached && contentOffset.y + layoutMeasurement.height > contentSize.height - 200) onEndReached();
       }}
       contentContainerStyle={contentStyle}
