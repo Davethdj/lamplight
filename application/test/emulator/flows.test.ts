@@ -2,7 +2,7 @@
 // real security rules. Run with `npm run test:emulator`.
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { collection, collectionGroup, doc, getDoc, getDocs, query, serverTimestamp, setDoc, Timestamp, updateDoc, where } from 'firebase/firestore';
+import { collection, collectionGroup, deleteDoc, disableNetwork, doc, enableNetwork, getDoc, getDocs, query, serverTimestamp, setDoc, Timestamp, updateDoc, where } from 'firebase/firestore';
 import { addDays } from '../../src/domain/dates.ts';
 import { groupStreak, weekInsights } from '../../src/domain/groups.ts';
 import { PLAN_PRESETS, planFromPreset } from '../../src/domain/plans.ts';
@@ -589,6 +589,14 @@ test('an owner who leaves hands the group on; deleting an account clears its dat
   await addComment(dbFor(env, other), other, group.id, `${owner}_${today}`, 'Amen');
   await sendMessage(dbFor(env, other), other, group.id, 'See you tomorrow');
   await addPrayer(dbFor(env, other), other, group.id, 'Exams');
+  // Their marks on someone else's posts.
+  await sendMessage(dbFor(env, owner), owner, group.id, 'Morning');
+  await addPrayer(dbFor(env, owner), owner, group.id, 'Travel');
+  const ownersMessage = (await once<Message[]>((cb) => watchMessages(dbFor(env, other), group.id, cb))).find((m) => m.uid === owner)!;
+  const ownersPrayer = (await once<Prayer[]>((cb) => watchPrayers(dbFor(env, other), group.id, cb))).find((p) => p.uid === owner)!;
+  await react(dbFor(env, other), other, group.id, `${owner}_${today}`, '🙏');
+  await reactToMessage(dbFor(env, other), other, group.id, ownersMessage.id, '🙏');
+  await setPraying(dbFor(env, other), other, group.id, ownersPrayer.id, true);
   const code = (await getProfile(dbFor(env, other), other))!.friendCode;
   const statsOf = (uid: string) => getDoc(doc(dbFor(env, uid), 'users', uid, 'settings', 'stats'));
   assert.ok((await statsOf(other)).exists(), 'logging counted lifetime reading');
@@ -602,8 +610,9 @@ test('an owner who leaves hands the group on; deleting an account clears its dat
   assert.equal(page[0].commentCount, 0);
   const days = await once<ReadersByDay>((cb) => watchDays(dbFor(env, owner), group.id, today, cb));
   assert.deepEqual(days[today], [owner]);
-  assert.equal((await once<Message[]>((cb) => watchMessages(dbFor(env, owner), group.id, cb))).length, 0);
-  assert.equal((await once<Prayer[]>((cb) => watchPrayers(dbFor(env, owner), group.id, cb))).length, 0);
+  assert.deepEqual((await once<Message[]>((cb) => watchMessages(dbFor(env, owner), group.id, cb))).map((m) => [m.uid, m.reactions]), [[owner, {}]]);
+  assert.deepEqual((await once<Prayer[]>((cb) => watchPrayers(dbFor(env, owner), group.id, cb))).map((p) => [p.uid, p.praying]), [[owner, {}]]);
+  assert.deepEqual(page[0].reactions, {});
   assert.equal(await getProfile(dbFor(env, owner), other), null);
   assert.ok(!(await getMyGroups(dbFor(env, other), other)).some((x) => x.id === group.id));
   assert.ok(!(await getDoc(doc(dbFor(env, owner), 'friendCodes', code))).exists());
@@ -684,4 +693,69 @@ test('deleting an account leaves nothing of yours in groups you left or were rem
   const days = await once<ReadersByDay>((cb) => watchDays(as(owner), left.id, day, cb));
   assert.deepEqual(days[day], [owner]);
   assert.equal(await getProfile(as(owner), person), null);
+});
+
+test('without a connection, an owner leaving or an account deletion stops instead of deleting what it can’t see', async () => {
+  const [owner, other] = ['offline-owner', 'offline-other'];
+  for (const [i, uid] of [owner, other].entries()) await createProfile(dbFor(env, uid), uid, uid, seeded(i + 150));
+  const group = await createGroup(dbFor(env, owner), { uid: owner, name: owner }, { name: 'Offline' }, seeded(152));
+  await joinGroupByCode(dbFor(env, other), { uid: other, name: other }, group.inviteCode);
+  await sendMessage(dbFor(env, other), other, group.id, 'Still here');
+
+  // This phone has only ever seen the owner's own place.
+  const phone = dbFor(env, owner);
+  await getMember(phone, group.id, owner);
+  await disableNetwork(phone);
+  await assert.rejects(leaveGroup(phone, owner, group));
+  await assert.rejects(deleteGroup(phone, owner, group));
+  await assert.rejects(deleteMyData(phone, owner));
+  await enableNetwork(phone);
+
+  assert.equal((await getDoc(doc(dbFor(env, other), 'groups', group.id))).data()?.ownerId, owner);
+  assert.equal(await memberCount(dbFor(env, other), group.id), 2);
+  assert.equal((await once<Message[]>((cb) => watchMessages(dbFor(env, other), group.id, cb))).length, 1);
+
+  await deleteMyData(phone, owner);
+  assert.deepEqual(await leftovers(owner), []);
+  assert.equal((await getDoc(doc(dbFor(env, other), 'groups', group.id))).data()?.ownerId, other);
+});
+
+test('an account deletion that stopped part-way can be finished', async () => {
+  const [admin, person] = ['partway-admin', 'partway-person'];
+  for (const [i, uid] of [admin, person].entries()) await createProfile(dbFor(env, uid), uid, uid, seeded(i + 160), `${uid.replace('-', '.')}`);
+  const db = dbFor(env, person);
+  const code = (await getProfile(db, person))!.friendCode;
+  const group = await createGroup(dbFor(env, admin), { uid: admin, name: admin }, { name: 'Partway' }, seeded(162));
+  await joinGroupByCode(db, { uid: person, name: person }, group.inviteCode);
+  const [day, later] = [addDays(today, 50), addDays(today, 51)];
+  await checkIn(db, person, { day, passages: [], note: 'one', photos: [] }, [group.id]);
+  await checkIn(db, person, { day: later, passages: [], note: 'two', photos: [] }, [group.id]);
+
+  // An admin took a day away, the friend code already went, and one group is gone but for a place.
+  await deleteDoc(doc(dbFor(env, admin), 'groups', group.id, 'days', day));
+  await deleteDoc(doc(db, 'friendCodes', code));
+  await env.withSecurityRulesDisabled(async (context) => {
+    await setDoc(doc(context.firestore(), 'groups', 'vanished', 'members', person), { uid: person, name: person, sortName: person, role: 'member', via: 'code', joinedAt: serverTimestamp() });
+  });
+  // The day taken away while you're no longer a member.
+  await removeMember(dbFor(env, admin), group.id, person);
+
+  await deleteMyData(db, person);
+  assert.deepEqual(await leftovers(person), []);
+  assert.equal(await lookupUsername(dbFor(env, admin), 'partway.person'), null, 'the username is free again');
+  // A day can't be made up where you have no check-in.
+  await assert.rejects(setDoc(doc(dbFor(env, admin), 'groups', 'made-up', 'days', day), { readers: {} }));
+});
+
+test('a group that missed a replaced photo gets the new one with the next edit', async () => {
+  const owner = people[13];
+  const db = dbFor(env, owner);
+  const group = await createGroup(db, me(owner), { name: 'Missed' }, seeded(170));
+  const day = addDays(today, 60);
+  await checkIn(db, owner, { day, passages: [], note: null, photos: [{ base64: 'YQ==' }] }, [group.id]);
+  // The group misses the save that replaces the photo.
+  await checkIn(db, owner, { day, passages: [], note: null, photos: [{ base64: 'Yg==' }] }, []);
+  await checkIn(db, owner, { day, passages: [], note: 'edited', photos: [{ base64: 'Yg==', slot: 0 }] }, [group.id]);
+  const copy = (await getGroupCheckIn(db, group.id, `${owner}_${day}`))!;
+  assert.deepEqual(await getCheckInPhotos(db, copy), ['Yg==']);
 });

@@ -420,11 +420,11 @@ service cloud.firestore {
               ? (request.resource.data.readers[me()] == true
                  && existsAfter(/databases/$(database)/documents/groups/$(gid)/checkins/$(me() + '_' + day)))
               : !existsAfter(/databases/$(database)/documents/groups/$(gid)/checkins/$(me() + '_' + day)));
-        // After leaving, you still take your own mark off, with your check-in. The first build
-        // kept no days and its group deletes left check-ins behind, so in a group that's gone the
-        // day may be missing; then the write leaves an empty one.
+        // You take your own mark off with your check-in, also after leaving or when the group is
+        // gone. The day may be missing: the first build kept none, and admins can delete one. Then
+        // the write leaves an empty one, which takes a check-in of yours there to do.
         allow create, update: if signedIn() && isDay(day)
-          && (resource != null || !exists(groupPath(gid)))
+          && (resource != null || exists(/databases/$(database)/documents/groups/$(gid)/checkins/$(me() + '_' + day)))
           && request.resource.data.keys().hasOnly(['readers'])
           && request.resource.data.get('readers', {}) is map
           && ownKeyOnly(request.resource.data.get('readers', {}), resource == null ? {} : resource.data.get('readers', {}))

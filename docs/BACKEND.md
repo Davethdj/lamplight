@@ -163,16 +163,18 @@ that is missing only for accounts that logged it before the stats document exist
 
 Settings > Delete account deletes the person's check-ins with their photos, comments, chat
 messages, prayer requests and join requests in every group, including ones they left or were
-removed from, then their place in each group, the nudges they sent and got, and their
+removed from, then their reactions and their place in each group they're in, the nudges they sent and got, and their
 friendships, settings, codes, username and profile (`src/backend/account.ts`). The rules let
 whoever wrote a post delete it without being a member.
 
 Posts are found with collection-group queries that need the indexes in
 `firebase/firestore.indexes.json`. Deploy the rules and indexes together (step 4 above). While
 an index is missing, deletion still finishes but leaves posts in groups the person had left,
-their join requests and the nudges they sent. Two things stay by design: other people's comments
-on a check-in in a group the person left, and that check-in's comment count, which can read one
-too high after a former member's comment is deleted.
+their join requests and the nudges they sent. Three things stay by design, all in groups the
+person had already left: other people's comments on their check-ins, a comment count that can read
+one too high after their comment is deleted, and their reactions and praying marks, which carry
+their user id and no name. Deletion reads from the server only, so without a connection it stops
+with an error, and running it again finishes the job.
 
 ## Reports and blocking
 

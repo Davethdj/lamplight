@@ -4,9 +4,11 @@ import {
   deleteDoc,
   deleteField,
   doc,
-  getDoc,
-  getDocs,
+  FieldPath,
+  getDocFromServer,
+  getDocsFromServer,
   limit,
+  orderBy,
   query,
   startAfter,
   Timestamp,
@@ -18,11 +20,10 @@ import {
   type QuerySnapshot,
 } from 'firebase/firestore';
 import { clearPhotosPostedBefore, deleteComment, deletePhotos, myComments, removeGroupCopy } from './checkins.ts';
-import { deleteReadingWeeks, getMyGroups, leaveGroup, myJoinRequests, nextOwner } from './groups.ts';
+import { deleteReadingWeeks, leaveGroup, myJoinRequests, myPlaces, nextOwner } from './groups.ts';
 import { allMyMessages, myMessages } from './messages.ts';
 import { clearMyNudges } from './nudges.ts';
 import { allMyPrayers, myPrayers } from './prayers.ts';
-import { getProfile } from './profiles.ts';
 import { deleteSettings } from './settings.ts';
 
 /** Whether a query failed because the index it needs isn't deployed yet. */
@@ -39,7 +40,7 @@ async function eachPage(q: Query, size: number, each: (docs: QueryDocumentSnapsh
   for (;;) {
     let page: QuerySnapshot;
     try {
-      page = await getDocs(after ? query(q, startAfter(after), limit(size)) : query(q, limit(size)));
+      page = await getDocsFromServer(after ? query(q, startAfter(after), limit(size)) : query(q, limit(size)));
     } catch (failure) {
       if (after === null && needsIndex(failure)) return false;
       throw failure;
@@ -66,7 +67,7 @@ async function deleteAll(db: Firestore, docs: readonly QueryDocumentSnapshot[]):
 async function deleteMyComments(db: Firestore, me: string, inGroup: ReadonlySet<string>): Promise<void> {
   for (const c of await myComments(db, me)) {
     const checkIn = doc(db, 'groups', c.groupId, 'checkins', c.checkInId);
-    if (inGroup.has(c.groupId) && (await getDoc(checkIn)).exists()) await deleteComment(db, c.groupId, c.checkInId, c.id);
+    if (inGroup.has(c.groupId) && (await getDocFromServer(checkIn)).exists()) await deleteComment(db, c.groupId, c.checkInId, c.id);
     else await deleteDoc(doc(checkIn, 'comments', c.id));
   }
 }
@@ -109,10 +110,10 @@ async function deleteMyCheckIns(db: Firestore, me: string, inGroup: ReadonlySet<
     if (!needsIndex(failure)) throw failure;
   }
   for (const groupId of inGroup) {
-    const mine = await getDocs(query(collection(db, 'groups', groupId, 'checkins'), where('uid', '==', me)));
+    const mine = await getDocsFromServer(query(collection(db, 'groups', groupId, 'checkins'), where('uid', '==', me)));
     for (const d of mine.docs) await removeGroupCopy(db, me, groupId, String(d.data().day));
   }
-  const own = await getDocs(collection(db, 'users', me, 'checkins'));
+  const own = await getDocsFromServer(collection(db, 'users', me, 'checkins'));
   for (let i = 0; i < own.docs.length; i += 100) {
     const batch = writeBatch(db);
     own.docs.slice(i, i + 100).forEach((d) => {
@@ -123,18 +124,35 @@ async function deleteMyCheckIns(db: Firestore, me: string, inGroup: ReadonlySet<
   }
 }
 
+/** Takes your reactions and praying marks off other people's posts in a group you're in. */
+async function clearMyMarks(db: Firestore, me: string, groupId: string): Promise<void> {
+  for (const [posts, marks] of [['checkins', 'reactions'], ['messages', 'reactions'], ['prayers', 'praying']] as const) {
+    const mine = new FieldPath(marks, me);
+    // Ordering by a field finds only the posts that have it.
+    await eachPage(query(collection(db, 'groups', groupId, posts), orderBy(mine)), 100, async (docs) => {
+      const batch = writeBatch(db);
+      docs.forEach((d) => batch.update(d.ref, mine, deleteField()));
+      await batch.commit();
+    });
+  }
+}
+
 /**
  * Deletes everything of yours: your check-ins with their photos (yours and the group copies, with
  * your reader marks), comments, chat messages, prayer requests and join requests, in every group,
- * including ones you left or were removed from; your place in each group; the nudges you sent and
- * got; your friendships, settings, friend code, username and profile. The sign-in account itself,
+ * including ones you left or were removed from; your reactions and place in each group you're in; the
+ * nudges you sent and got; your friendships, settings, friend code, username and profile. The sign-in account itself,
  * and the photos kept on the phone, are deleted by the caller afterwards.
  *
  * Posts in groups you're no longer in are found with collection-group queries on your uid. Until
  * their indexes are deployed, it deletes what it finds in the groups you're in instead.
+ *
+ * Everything is read from the server: offline, the phone's copy can look empty, which would pass
+ * for done. Without a connection it fails, and can be run again to pick up where it stopped.
  */
 export async function deleteMyData(db: Firestore, me: string): Promise<void> {
-  const groups = await getMyGroups(db, me);
+  const places = await myPlaces(db, me);
+  const groups = places.flatMap((p) => (p.group ? [p.group] : []));
   const inGroup = new Set(groups.map((g) => g.id));
   await deleteMyComments(db, me, inGroup);
   await deleteMyCheckIns(db, me, inGroup);
@@ -149,16 +167,26 @@ export async function deleteMyData(db: Firestore, me: string): Promise<void> {
   await eachPage(myJoinRequests(db, me), 100, (docs) => deleteAll(db, docs));
   await eachPage(query(collectionGroup(db, 'nudges'), where('from', '==', me)), 100, (docs) => deleteAll(db, docs));
   for (const g of groups) {
+    await clearMyMarks(db, me, g.id);
     // The last member leaving deletes the group. Its reading goals go first, while you're its admin.
     if (g.ownerId === me && !(await nextOwner(db, g.id, me))) await deleteReadingWeeks(db, g.id);
     await leaveGroup(db, me, g);
   }
+  // Places in groups that are gone hold your name too.
+  for (const p of places) if (!p.group) await deleteDoc(doc(db, 'groups', p.groupId, 'members', me));
   await clearMyNudges(db, me);
   await deleteSettings(db, me);
-  const friendships = await getDocs(query(collection(db, 'friendships'), where('members', 'array-contains', me)));
+  const friendships = await getDocsFromServer(query(collection(db, 'friendships'), where('members', 'array-contains', me)));
   for (const d of friendships.docs) await deleteDoc(d.ref);
-  const profile = await getProfile(db, me);
-  if (profile?.friendCode) await deleteDoc(doc(db, 'friendCodes', profile.friendCode));
-  if (profile?.username) await deleteDoc(doc(db, 'usernames', profile.username));
-  await deleteDoc(doc(db, 'users', me));
+  // Last and together, because the profile is what says which code and username are yours.
+  const profile = doc(db, 'users', me);
+  const { friendCode, username } = (await getDocFromServer(profile)).data() ?? {};
+  const last = writeBatch(db);
+  for (const [claims, name] of [['friendCodes', friendCode], ['usernames', username]] as const) {
+    if (typeof name !== 'string' || !name) continue;
+    const claim = await getDocFromServer(doc(db, claims, name));
+    if (claim.data()?.uid === me) last.delete(claim.ref);
+  }
+  last.delete(profile);
+  await last.commit();
 }

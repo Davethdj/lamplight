@@ -159,6 +159,8 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     if (!db || !me) return;
     return onSnapshot(
       doc(db, 'users', me),
+      // The server confirming there's no profile changes only the metadata.
+      { includeMetadataChanges: true },
       (snap) => {
         // Offline, the cache is empty on a fresh launch: that says nothing about whether you have
         // a profile, so wait for the server rather than ask for your name again.
