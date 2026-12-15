@@ -5,7 +5,7 @@ import {
   deleteDoc,
   deleteField,
   doc,
-  getDocs,
+  getDocsFromServer,
   limitToLast,
   onSnapshot,
   orderBy,
@@ -85,7 +85,7 @@ export function watchMessages(
 }
 
 export async function myMessages(db: Firestore, me: string, groupId: string) {
-  return getDocs(query(collection(db, 'groups', groupId, 'messages'), where('uid', '==', me)));
+  return getDocsFromServer(query(collection(db, 'groups', groupId, 'messages'), where('uid', '==', me)));
 }
 
 /** Every message you sent, in any group, also ones you left or were removed from. */

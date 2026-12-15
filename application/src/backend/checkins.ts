@@ -15,6 +15,8 @@ import {
   getCountFromServer,
   getDoc,
   getDocs,
+  getDocFromServer,
+  getDocsFromServer,
   increment,
   limit,
   onSnapshot,
@@ -176,16 +178,33 @@ function putPhotos(batch: WriteBatch, ref: DocumentReference, me: string, photos
   return { photoCount: 0 };
 }
 
-/** What checking in did: your streak after it, and the groups whose copy couldn't be written. */
-export type CheckInResult = { streak: Streak; missed: string[] };
+/**
+ * What checking in did: your streak after it, or null if it couldn't be recounted, and the groups
+ * whose copy couldn't be written.
+ */
+export type CheckInResult = { streak: Streak | null; missed: string[] };
 
-/** Writes your check-in's copy in a group, with its photos; a new copy marks you read that day. */
-async function putGroupCopy(db: Firestore, me: string, input: CheckInInput, gid: string): Promise<void> {
+/**
+ * Whether a group's copy has the photos your own copy (`mine`, as stored before this save) has in
+ * its slots. A copy that missed an edit was posted before yours, and still shows the old photos.
+ */
+function photosMatch(copy: DocumentData | undefined, mine: DocumentData | undefined): boolean {
+  const [theirs, yours] = [copy?.photosPostedAt, mine?.photosPostedAt];
+  return theirs instanceof Timestamp && yours instanceof Timestamp && theirs.toMillis() >= yours.toMillis();
+}
+
+/**
+ * Writes your check-in's copy in a group, with its photos; a new copy marks you read that day.
+ * `mine` is your own copy as stored before this save, which the photos' slots refer to.
+ */
+async function putGroupCopy(db: Firestore, me: string, input: CheckInInput, gid: string, mine: DocumentData | undefined): Promise<void> {
   const text = { passages: input.passages, note: input.note };
   const ref = doc(db, 'groups', gid, 'checkins', groupCheckInId(me, input.day));
   const existing = await getDoc(ref);
   const write = writeBatch(db);
-  const copy = putPhotos(write, ref, me, input.photos, existing.data());
+  const stored = existing.data();
+  const photos = photosMatch(stored, mine) ? input.photos : input.photos.map((p) => ({ base64: p.base64 }));
+  const copy = putPhotos(write, ref, me, photos, stored);
   if (existing.exists()) {
     write.update(ref, {
       ...text,
@@ -228,7 +247,8 @@ export async function checkIn(
   const text = { passages: input.passages, note: input.note };
   const mine = doc(db, 'users', me, 'checkins', input.day);
   const batch = writeBatch(db);
-  const record = putPhotos(batch, mine, me, input.photos, (await getDoc(mine)).data());
+  const before = (await getDoc(mine)).data();
+  const record = putPhotos(batch, mine, me, input.photos, before);
   batch.set(mine, { uid: me, day: input.day, ...text, ...record, createdAt: serverTimestamp() });
   await batch.commit();
   await onSaved?.();
@@ -236,12 +256,14 @@ export async function checkIn(
   const missed: string[] = [];
   for (const gid of groupIds) {
     try {
-      await putGroupCopy(db, me, input, gid);
+      await putGroupCopy(db, me, input, gid, before);
     } catch {
       missed.push(gid);
     }
   }
-  return { streak: await refreshMyStreak(db, me, input.day), missed };
+  // The quiet time is saved by now. A streak that can't be recounted is fixed by the next one,
+  // and mustn't hide which groups were missed.
+  return { streak: await refreshMyStreak(db, me, input.day).catch(() => null), missed };
 }
 
 /** Recomputes your stored streak from your last 400 days of check-ins, and adds them to your lifetime reading. */
@@ -263,9 +285,9 @@ export async function refreshMyStreak(db: Firestore, me: string, today: DayKey):
 /** Deletes a group copy with its photos and comments, and takes your reader mark off that day. */
 async function removeGroupCopy(db: Firestore, me: string, groupId: string, day: DayKey): Promise<void> {
   const ref = doc(db, 'groups', groupId, 'checkins', groupCheckInId(me, day));
-  const snap = await getDoc(ref);
+  const snap = await getDocFromServer(ref);
   if (!snap.exists()) return;
-  const comments = await getDocs(collection(ref, 'comments'));
+  const comments = await getDocsFromServer(collection(ref, 'comments'));
   for (let i = 0; i < comments.docs.length; i += 400) {
     const b = writeBatch(db);
     for (const c of comments.docs.slice(i, i + 400)) b.delete(c.ref);
@@ -349,7 +371,7 @@ export async function getCheckInPhotos(db: Firestore, c: Pick<CheckIn, 'id' | 'u
  * cleared.
  */
 export async function clearPhotosPostedBefore(db: Firestore, me: string, before: Timestamp): Promise<number> {
-  const snap = await getDocs(
+  const snap = await getDocsFromServer(
     query(collectionGroup(db, 'checkins'), where('uid', '==', me), where('photosPostedAt', '<', before)),
   );
   for (const d of snap.docs) {
@@ -551,7 +573,7 @@ export async function countCommentsBy(db: Firestore, groupId: string, checkInId:
 
 /** Every comment you wrote, anywhere, as group, check-in and comment ids. */
 export async function myComments(db: Firestore, me: string): Promise<{ groupId: string; checkInId: string; id: string }[]> {
-  const snap = await getDocs(query(collectionGroup(db, 'comments'), where('uid', '==', me)));
+  const snap = await getDocsFromServer(query(collectionGroup(db, 'comments'), where('uid', '==', me)));
   return snap.docs
     .map((d) => d.ref.path.split('/'))
     .filter((p) => p.length === 6 && p[0] === 'groups' && p[2] === 'checkins')

@@ -3,7 +3,7 @@ import {
   collection,
   deleteDoc,
   doc,
-  getDocs,
+  getDocsFromServer,
   limit,
   onSnapshot,
   orderBy,
@@ -59,6 +59,6 @@ export function watchMyNudges(
 }
 
 export async function clearMyNudges(db: Firestore, me: string): Promise<void> {
-  const snap = await getDocs(collection(db, 'users', me, 'nudges'));
+  const snap = await getDocsFromServer(collection(db, 'users', me, 'nudges'));
   for (const d of snap.docs) await deleteDoc(d.ref);
 }

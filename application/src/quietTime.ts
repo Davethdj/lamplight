@@ -43,7 +43,7 @@ export async function photosToEdit(db: Firestore, me: string, c: CheckIn | null)
 
 /** What logging did. */
 export type Logged = {
-  streak: Streak;
+  streak: Streak | null;
   /** The groups that didn't get it. */
   missed: string[];
   /**

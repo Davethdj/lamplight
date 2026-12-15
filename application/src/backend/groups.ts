@@ -10,6 +10,8 @@ import {
   getCountFromServer,
   getDoc,
   getDocs,
+  getDocFromServer,
+  getDocsFromServer,
   limit,
   onSnapshot,
   orderBy,
@@ -242,13 +244,17 @@ export async function addMembers(
   return { added, failed };
 }
 
-/** Who takes over when the owner leaves: an admin first, else whoever joined earliest. */
+/**
+ * Who takes over when the owner leaves: an admin first, else whoever joined earliest. Asks the
+ * server: offline, the phone only knows some of the members, and no one found means the group is
+ * deleted.
+ */
 export async function nextOwner(db: Firestore, groupId: string, owner: string): Promise<string | null> {
   const members = collection(db, 'groups', groupId, 'members');
-  const admins = await getDocs(query(members, where('role', '==', 'admin'), limit(5)));
+  const admins = await getDocsFromServer(query(members, where('role', '==', 'admin'), limit(5)));
   const admin = admins.docs.find((d) => d.id !== owner);
   if (admin) return admin.id;
-  const earliest = await getDocs(query(members, orderBy('joinedAt', 'asc'), limit(2)));
+  const earliest = await getDocsFromServer(query(members, orderBy('joinedAt', 'asc'), limit(2)));
   return earliest.docs.find((d) => d.id !== owner)?.id ?? null;
 }
 
@@ -340,12 +346,13 @@ export async function newInviteCode(db: Firestore, group: Group, random = Math.r
 
 /**
  * Deletes a group. Other members' places are removed first, a few hundred at a time, then the
- * owner's own place, the code and the group itself.
+ * owner's own place, the code and the group itself. It reads from the server, so a dropped
+ * connection stops it instead of looking like nothing is left.
  */
 async function deleteEvery(db: Firestore, path: string[]): Promise<void> {
   const ref = collection(db, path[0], ...path.slice(1));
   for (;;) {
-    const page = await getDocs(query(ref, limit(400)));
+    const page = await getDocsFromServer(query(ref, limit(400)));
     if (page.empty) return;
     const batch = writeBatch(db);
     page.docs.forEach((d) => batch.delete(d.ref));
@@ -357,7 +364,7 @@ export async function deleteGroup(db: Firestore, me: string, group: Group): Prom
   const g = ['groups', group.id];
   // Everything the group wrote goes first, while you still hold your place as an admin.
   for (;;) {
-    const page = await getDocs(query(collection(db, 'groups', group.id, 'checkins'), limit(200)));
+    const page = await getDocsFromServer(query(collection(db, 'groups', group.id, 'checkins'), limit(200)));
     if (page.empty) break;
     for (const c of page.docs) {
       if (Number(c.data().commentCount ?? 0) > 0) await deleteEvery(db, [...g, 'checkins', c.id, 'comments']);
@@ -375,13 +382,13 @@ export async function deleteGroup(db: Firestore, me: string, group: Group): Prom
   for (const sub of ['messages', 'prayers', 'days']) await deleteEvery(db, [...g, sub]);
   const members = collection(db, 'groups', group.id, 'members');
   for (;;) {
-    const page = await getDocs(query(members, where(documentId(), '!=', me), limit(400)));
+    const page = await getDocsFromServer(query(members, where(documentId(), '!=', me), limit(400)));
     if (page.empty) break;
     const batch = writeBatch(db);
     page.docs.forEach((d) => batch.delete(d.ref));
     await batch.commit();
   }
-  const requests = await getDocs(collection(db, 'groups', group.id, 'requests'));
+  const requests = await getDocsFromServer(collection(db, 'groups', group.id, 'requests'));
   if (!requests.empty) {
     const batch = writeBatch(db);
     requests.docs.forEach((d) => batch.delete(d.ref));
@@ -488,16 +495,21 @@ export function watchMyGroups(
   };
 }
 
-export async function getMyGroups(db: Firestore, me: string): Promise<Group[]> {
-  const snap = await getDocs(query(collectionGroup(db, 'members'), where('uid', '==', me)));
-  const out: Group[] = [];
+/** Every place you hold, with its group, or null for a group that's gone. Read from the server. */
+export async function myPlaces(db: Firestore, me: string): Promise<{ groupId: string; group: Group | null }[]> {
+  const snap = await getDocsFromServer(query(collectionGroup(db, 'members'), where('uid', '==', me)));
+  const out: { groupId: string; group: Group | null }[] = [];
   for (const d of snap.docs) {
-    const gid = d.ref.parent.parent?.id;
-    if (!gid) continue;
-    const g = await getDoc(doc(db, 'groups', gid)).catch(() => null);
-    if (g?.exists()) out.push(toGroup(g.id, g.data()));
+    const groupId = d.ref.parent.parent?.id;
+    if (!groupId) continue;
+    const g = await getDocFromServer(doc(db, 'groups', groupId));
+    out.push({ groupId, group: g.exists() ? toGroup(g.id, g.data()) : null });
   }
   return out;
+}
+
+export async function getMyGroups(db: Firestore, me: string): Promise<Group[]> {
+  return (await myPlaces(db, me)).flatMap((p) => (p.group ? [p.group] : []));
 }
 
 export async function memberCount(db: Firestore, groupId: string): Promise<number> {
