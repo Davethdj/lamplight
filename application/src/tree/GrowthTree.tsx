@@ -1,88 +1,101 @@
-// The growth tree behind Main: the stage your streak has reached, on a faint green glow with a soft
-// stream beneath it. A new stage grows in over the old one. With `scrollY`, it stays put while the
-// page scrolls up over it, and blurs and fades away.
-import { useEffect, useState } from 'react';
-import { Animated, Easing, StyleSheet, View } from 'react-native';
-import { BlurView } from 'expo-blur';
-import Svg, { Defs, LinearGradient, Path, Stop } from 'react-native-svg';
+import { useEffect, useId } from 'react';
+import { Animated, Image, useWindowDimensions, View, type ImageRequireSource } from 'react-native';
+import Svg, { ClipPath, Defs, G, Image as SceneImage, LinearGradient, Mask, Rect, Stop } from 'react-native-svg';
 import { treeStage } from '../domain/encouragement.ts';
-import { glows, gradients, motion, space } from '../theme.ts';
+import { landscape, space } from '../theme.ts';
 import { T } from '../ui.tsx';
-import { ART_SIZE, STAGE_ART } from './stages.tsx';
+import { STAGE_ART } from './stages.tsx';
 
-/** How far the page scrolls before the tree has gone. */
-const FADE_DISTANCE = 280;
-/** The art draws larger than its frame, as the page's centerpiece. */
-const SCALE = 1.15;
-const SCENE = ART_SIZE * SCALE;
+function preload(source: ImageRequireSource | undefined) {
+  if (source === undefined) return;
+  const uri = Image.resolveAssetSource(source)?.uri;
+  if (uri) void Image.prefetch(uri).catch(() => undefined);
+}
 
-/** A soft teal-blue stream running under the tree. */
-function Stream() {
+function Scene({ source, top, width, height }: {
+  source: ImageRequireSource;
+  top: number;
+  width: number;
+  height: number;
+}) {
+  const id = useId().replace(/[^a-zA-Z0-9-]/g, '');
+  const sky = `tree-sky-${id}`;
+  const hillside = `tree-bank-${id}`;
+  const fade = `tree-fade-${id}`;
+  const mask = `tree-mask-${id}`;
+  const bottom = top + height;
+  const end = bottom + landscape.bankDepth;
+  const image = { width, height, preserveAspectRatio: 'xMidYMid slice' };
+  const stops: readonly (readonly [number, number])[] = [
+    [0, 0],
+    [top * 0.32, 0.13],
+    [top * 0.8, 0.27],
+    [top, 0.46],
+    [top + height * 0.066, 1],
+    [top + height * 0.83, 1],
+    [top + height * 0.915, 0.66],
+    [bottom, 0.38],
+    [bottom + landscape.bankDepth * 0.4, 0.16],
+    [end, 0],
+  ];
   return (
-    <Svg width="100%" height={56} viewBox="0 0 400 56" preserveAspectRatio="none" style={{ position: 'absolute', bottom: space.lg }}>
+    <Svg width={width} height={end} style={{ position: 'absolute', top: 0, left: 0 }} accessible={false}>
       <Defs>
-        <LinearGradient id="stream" x1="0" y1="0" x2="1" y2="0">
-          <Stop offset="0" stopColor={gradients.stream[0]} stopOpacity="0" />
-          <Stop offset="0.35" stopColor={gradients.stream[1]} stopOpacity="0.28" />
-          <Stop offset="0.7" stopColor={gradients.stream[2]} stopOpacity="0.22" />
-          <Stop offset="1" stopColor={gradients.stream[2]} stopOpacity="0" />
+        <ClipPath id={sky}><Rect width={width} height={top} /></ClipPath>
+        <ClipPath id={hillside}><Rect y={bottom} width={width} height={landscape.bankDepth} /></ClipPath>
+        <LinearGradient id={fade} x1={0} y1={0} x2={0} y2={end} gradientUnits="userSpaceOnUse">
+          {stops.map(([offset, opacity]) => <Stop key={offset} offset={offset / end} stopColor="white" stopOpacity={opacity} />)}
         </LinearGradient>
+        <Mask id={mask} maskType="alpha" maskUnits="userSpaceOnUse" x={0} y={0} width={width} height={end}>
+          <Rect width={width} height={end} fill={`url(#${fade})`} />
+        </Mask>
       </Defs>
-      <Path d="M0 30 C70 14 130 44 200 30 C270 16 330 42 400 28 L400 40 C330 54 270 28 200 42 C130 56 70 26 0 42 Z" fill="url(#stream)" />
+      <G mask={`url(#${mask})`}>
+        <G clipPath={`url(#${sky})`}>
+          <SceneImage {...image} href={STAGE_ART[0]} transform={`translate(0 ${top}) scale(1 -1.85)`} />
+        </G>
+        <SceneImage {...image} href={source} y={top} />
+        <G clipPath={`url(#${hillside})`}>
+          <SceneImage {...image} href={source} transform={`translate(0 ${bottom + height * 2.85}) scale(1 -2.85)`} />
+        </G>
+      </G>
     </Svg>
   );
 }
 
-function Art({ index }: { index: number }) {
-  const Stage = STAGE_ART[index] ?? STAGE_ART[0];
-  return (
-    <View style={{ transform: [{ scale: SCALE }] }}>
-      <Stage />
-    </View>
-  );
-}
-
-export function GrowthTree({ streak, scrollY }: { streak: number; scrollY?: Animated.Value }) {
+export function GrowthTree({ streak, scrollY, headerHeight }: {
+  streak: number;
+  scrollY: Animated.Value;
+  headerHeight: number;
+}) {
   const { index, stage, next, daysToNext } = treeStage(streak);
-  // The stage on show, and the one it's growing out of while the change plays.
-  const [stages, setStages] = useState<{ shown: number; leaving: number | null }>({ shown: index, leaving: null });
-  const [grow] = useState(() => new Animated.Value(1));
-  if (stages.shown !== index) setStages({ shown: index, leaving: stages.shown });
+  const source = STAGE_ART[index];
+  const { width } = useWindowDimensions();
+  const height = Math.min(landscape.maximumHeight, Math.round(width * landscape.aspectHeight));
+  const overlap = landscape.headerOverlap;
+  const sceneTop = Math.max(1, headerHeight - overlap);
 
   useEffect(() => {
-    if (stages.leaving === null) return;
-    grow.setValue(0);
-    Animated.timing(grow, { toValue: 1, duration: motion.tree, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start(({ finished }) => {
-      if (finished) setStages((s) => ({ ...s, leaving: null }));
-    });
-  }, [stages.leaving, stages.shown, grow]);
+    preload(source);
+    preload(STAGE_ART[index + 1]);
+  }, [source, index]);
 
   const toGo = next ? `${daysToNext} ${daysToNext === 1 ? 'day' : 'days'} to ${next.name.toLowerCase()}` : 'Fully grown';
-  // Along the first FADE_DISTANCE of scrolling, each value follows `outputRange`.
-  const along = (stops: number[], outputRange: number[]) =>
-    scrollY ? scrollY.interpolate({ inputRange: stops.map((s) => s * FADE_DISTANCE), outputRange, extrapolate: 'clamp' }) : outputRange[0];
-
+  const fade = scrollY.interpolate({ inputRange: [0, 12, 78, 154, 216], outputRange: [1, 1, 0.75, 0.22, 0], extrapolate: 'clamp' });
+  const titleFade = scrollY.interpolate({ inputRange: [0, 68], outputRange: [1, 0], extrapolate: 'clamp' });
   return (
-    <Animated.View accessible accessibilityLabel={`${stage.name}. ${streak}-day streak. ${toGo}.`} style={{ alignItems: 'center', opacity: along([0.35, 1], [1, 0]) }}>
-      <View style={{ width: '100%', height: SCENE, alignItems: 'center', justifyContent: 'flex-end' }}>
-        <View style={[StyleSheet.absoluteFill, { backgroundImage: glows.tree }]} />
-        <Stream />
-        {stages.leaving !== null ? (
-          <Animated.View style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'flex-end', opacity: grow.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }) }]}>
-            <Art index={stages.leaving} />
-          </Animated.View>
-        ) : null}
-        <Animated.View style={{ opacity: grow, transform: [{ scale: grow.interpolate({ inputRange: [0, 1], outputRange: [0.94, 1] }) }] }}>
-          <Art index={stages.shown} />
-        </Animated.View>
-        {scrollY ? (
-          <Animated.View style={[StyleSheet.absoluteFill, { opacity: along([0, 0.45], [0, 1]) }]}>
-            <BlurView intensity={30} tint="light" style={StyleSheet.absoluteFill} />
-          </Animated.View>
-        ) : null}
-      </View>
-      <T variant="heading" style={{ marginTop: space.sm }}>{stage.name}</T>
-      <T variant="caption" color="textSecondary">{toGo}</T>
-    </Animated.View>
+    <View pointerEvents="none">
+      <Animated.View style={{ position: 'absolute', top: -headerHeight, left: 0, right: 0, height: sceneTop + height + landscape.bankDepth, opacity: fade }} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
+        <Scene source={source} top={sceneTop} width={width} height={height} />
+      </Animated.View>
+      <Animated.View
+        accessible
+        accessibilityLabel={`${stage.name}. ${streak}-day streak. ${toGo}.`}
+        style={{ alignItems: 'center', paddingTop: height - overlap + space.sm, paddingBottom: space.sm, opacity: titleFade }}
+      >
+        <T variant="heading" align="center">{stage.name}</T>
+        <T variant="caption" color="textSecondary" align="center">{toGo}</T>
+      </Animated.View>
+    </View>
   );
 }

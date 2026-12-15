@@ -759,3 +759,36 @@ test('a group that missed a replaced photo gets the new one with the next edit',
   const copy = (await getGroupCheckIn(db, group.id, `${owner}_${day}`))!;
   assert.deepEqual(await getCheckInPhotos(db, copy), ['Yg==']);
 });
+
+test('departures archive membership dates through rejoining and erase the identity on account deletion', async () => {
+  const owner = { uid: 'archive-owner', name: 'Archive owner' };
+  const member = { uid: 'archive-member', name: 'Archive member' };
+  const ownerDb = dbFor(env, owner.uid);
+  const memberDb = dbFor(env, member.uid);
+  await createProfile(ownerDb, owner.uid, owner.name, seeded(103));
+  await createProfile(memberDb, member.uid, member.name, seeded(104));
+  const group = await createGroup(ownerDb, owner, { name: 'Membership dates' }, seeded(106));
+  const history = collection(ownerDb, 'groups', group.id, 'membershipHistory');
+  const join = () => joinGroupByCode(memberDb, member, group.inviteCode);
+
+  await join();
+  await leaveGroup(memberDb, member.uid, group);
+  const first = (await getDocs(history)).docs[0];
+  assert.equal(first.data().uid, member.uid);
+  assert.ok(first.data().leftAt.toMillis() >= first.data().joinedAt.toMillis());
+  await assert.rejects(setDoc(doc(history, 'forged'), {
+    uid: member.uid, joinedAt: first.data().joinedAt, leftAt: serverTimestamp(),
+  }));
+
+  assert.equal((await join()).outcome, 'joined');
+  await removeMember(ownerDb, group.id, member.uid);
+  assert.equal((await getDocs(history)).size, 2);
+  await deleteMyData(memberDb, member.uid);
+  const anonymous = await getDocs(history);
+  assert.equal(anonymous.size, 2);
+  assert.ok(anonymous.docs.every((record) => record.data().uid === undefined));
+  await deleteGroup(ownerDb, owner.uid, group);
+  await env.withSecurityRulesDisabled(async (context) => {
+    assert.ok((await getDocs(collection(context.firestore(), 'groups', group.id, 'membershipHistory'))).empty);
+  });
+});

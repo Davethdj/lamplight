@@ -1,265 +1,226 @@
-// How done things are, drawn the same way everywhere: the gold or gray outline, a day as a circle,
-// a group's progress bar, faces with their status ring, and the leaf streak.
-import { useEffect, useState } from 'react';
-import { Animated, Easing, Pressable, View, type StyleProp, type ViewStyle } from 'react-native';
+import { useId, useState } from 'react';
+import { Pressable, View, type StyleProp, type ViewStyle } from 'react-native';
+import Svg, { Circle, Defs, FeGaussianBlur, Filter, LinearGradient, Path, Stop } from 'react-native-svg';
+import { partDotTone } from './domain/completion.ts';
+import { shortWeekday, parseDayKey } from './domain/dates.ts';
 import { Avatar, Icon, T, styles } from './ui.tsx';
-import { futureOpacity, gradients, linearGradient, motion, palette, radius, sizes, space } from './theme.ts';
+import { completion, futureOpacity, gradients, linearGradient, palette, radius, sizes, space } from './theme.ts';
 
-// One shimmer, shared, so every gold outline on screen catches the light together. It runs while
-// any is shown.
-const sweep = new Animated.Value(0);
-let shown = 0;
-let loop: Animated.CompositeAnimation | null = null;
+const clamp = (share: number) => Math.max(0, Math.min(1, share));
 
-function useSweep(): Animated.Value {
-  useEffect(() => {
-    shown += 1;
-    if (shown === 1) {
-      loop = Animated.loop(
-        Animated.sequence([
-          Animated.timing(sweep, { toValue: 1, duration: motion.shimmer, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
-          Animated.delay(motion.shimmerRest),
-        ]),
-      );
-      loop.start();
-    }
-    return () => {
-      shown -= 1;
-      if (shown === 0) {
-        loop?.stop();
-        loop = null;
-        sweep.setValue(0);
-      }
-    };
-  }, []);
-  return sweep;
+/** A face's ring describes today's status, with a page-colored gap inside. */
+export function StatusAvatar({ uid, name, photo, done, size = 40 }: {
+  uid: string;
+  name: string;
+  photo?: string | null;
+  done: boolean;
+  size?: number;
+}) {
+  return (
+    <View
+      accessible
+      accessibilityLabel={`${name}, ${done ? 'done' : 'not done'}`}
+      style={{ padding: sizes.ring, borderRadius: radius.round, backgroundColor: done ? palette.dotGold : palette.statusGray, backgroundImage: done ? linearGradient(gradients.amber) : undefined }}
+    >
+      <View style={{ padding: sizes.ringGap, borderRadius: radius.round, backgroundColor: palette.background }}>
+        <Avatar uid={uid} name={name} size={size} photo={photo} />
+      </View>
+    </View>
+  );
 }
 
-/** A soft band of light that passes along the gold, under what the outline holds. */
-function Shimmer({ width, height }: { width: number; height: number }) {
-  const value = useSweep();
-  const band = Math.max(12, Math.max(width, height) * 0.35);
-  const travel = value.interpolate({ inputRange: [0, 1], outputRange: [-band * 2, width + band] });
+export function Streak({ count, size = 'md', label, personalBest }: {
+  count: number;
+  size?: 'sm' | 'md' | 'lg';
+  label?: string;
+  personalBest?: boolean;
+}) {
+  const icon = size === 'sm' ? completion.dayText : size === 'md' ? 18 : 22;
   return (
-    <Animated.View
+    <View style={[styles.row, { gap: 3 }]} accessible accessibilityLabel={`${count}-day streak${label ? ` ${label}` : ''}${personalBest ? ', personal best' : ''}`}>
+      <Icon name="leaf.fill" size={icon} color="accent" />
+      <T
+        variant={size === 'sm' ? 'captionStrong' : size === 'md' ? 'bodyStrong' : 'heading'}
+        color={personalBest ? 'fruitText' : 'textPrimary'}
+        style={size === 'sm' ? { fontSize: completion.dayText } : undefined}
+      >{count}</T>
+    </View>
+  );
+}
+
+/** A group's picture, or its initials. */
+export function GroupAvatar({ id, name, photo, size = 44 }: { id: string; name: string; photo?: string | null; size?: number }) {
+  return <Avatar uid={id} name={name} size={size} photo={photo} />;
+}
+
+/** Reading progress, independent of quiet-time completion. */
+export function ProgressBar({ share, style }: { share: number; style?: StyleProp<ViewStyle> }) {
+  return (
+    <View style={[{ height: sizes.bar, borderRadius: radius.bar, backgroundColor: palette.track, overflow: 'hidden' }, style]}>
+      <View style={{ width: `${clamp(share) * 100}%`, height: '100%', borderRadius: radius.bar, backgroundColor: palette.complete }} />
+    </View>
+  );
+}
+
+/** A flat indication of whether you personally logged a quiet time. */
+export function PartDot({ mine, full, size }: { mine: boolean; full: boolean; size: number }) {
+  const tone = partDotTone(mine, full);
+  return (
+    <View
+      accessible={false}
       style={{
-        position: 'absolute',
-        top: -height,
-        left: 0,
-        width: band,
-        height: height * 3,
-        pointerEvents: 'none',
-        backgroundImage: linearGradient(gradients.shimmer, 90),
-        transform: [{ translateX: travel }, { rotate: '20deg' }],
+        width: size,
+        height: size,
+        borderRadius: radius.round,
+        backgroundColor: tone === 'gold' ? palette.dotGold : tone === 'green' ? palette.dotGreen : palette.surface,
+        borderWidth: mine ? 0 : completion.dotStroke,
+        borderColor: palette.hollowStroke,
       }}
     />
   );
 }
 
-/**
- * An outline around `children`: shimmering gold when `done`, else the status gray. `gap` leaves a
- * ring of the page color between the outline and what it holds. Gold is only ever an outline.
- */
-export function StatusRing({ done, corner = radius.round, width = sizes.ring, gap = 0, style, children }: {
-  done: boolean;
-  corner?: number;
-  width?: number;
-  gap?: number;
-  style?: StyleProp<ViewStyle>;
-  children: React.ReactNode;
-}) {
-  const [box, setBox] = useState<{ width: number; height: number } | null>(null);
+export function GroupProgressBar({ share, mine }: { share: number; mine: boolean }) {
+  const amount = clamp(share);
+  const full = amount === 1;
   return (
-    <View
-      onLayout={(e) => {
-        const { width: w, height: h } = e.nativeEvent.layout;
-        setBox((b) => (b && b.width === w && b.height === h ? b : { width: w, height: h }));
-      }}
-      style={[
-        { padding: width, borderRadius: corner, overflow: 'hidden' },
-        done ? { backgroundImage: linearGradient(gradients.gold) } : { backgroundColor: palette.statusGray },
-        style,
-      ]}
-    >
-      {done && box ? <Shimmer width={box.width} height={box.height} /> : null}
-      {gap ? <View style={{ padding: gap, borderRadius: corner, backgroundColor: palette.background }}>{children}</View> : children}
-    </View>
-  );
-}
-
-/** The leaf and a streak's number. */
-export function Streak({ count, size = 'md', label }: { count: number; size?: 'sm' | 'md' | 'lg'; label?: string }) {
-  const icon = size === 'sm' ? 14 : size === 'md' ? 18 : 22;
-  return (
-    <View style={[styles.row, { gap: 3 }]} accessible accessibilityLabel={`${count}-day streak${label ? ` ${label}` : ''}`}>
-      <Icon name="leaf.fill" size={icon} color="accent" />
-      <T variant={size === 'sm' ? 'captionStrong' : size === 'md' ? 'bodyStrong' : 'heading'}>{count}</T>
-    </View>
-  );
-}
-
-/** A face with its status ring: gold once they've done their QT today, else gray. */
-export function StatusAvatar({ uid, name, photo, done, size = 40 }: { uid: string; name: string; photo?: string | null; done: boolean; size?: number }) {
-  return (
-    <View accessible accessibilityLabel={`${name}, ${done ? 'done today' : 'not yet today'}`}>
-      <StatusRing done={done} gap={sizes.ringGap}>
-        <Avatar uid={uid} name={name} size={size} photo={photo} />
-      </StatusRing>
-    </View>
-  );
-}
-
-/** A group's picture, or its initials. Round, with no status ring. */
-export function GroupAvatar({ id, name, photo, size = 44 }: { id: string; name: string; photo?: string | null; size?: number }) {
-  return <Avatar uid={id} name={name} size={size} photo={photo} />;
-}
-
-/** A plain progress bar: the done part in the completion color over the solid track. */
-export function ProgressBar({ share, style }: { share: number; style?: StyleProp<ViewStyle> }) {
-  const s = Math.min(1, Math.max(0, share));
-  return (
-    <View style={[{ height: sizes.bar, borderRadius: radius.bar, backgroundColor: palette.track, overflow: 'hidden' }, style]}>
-      <View style={{ width: `${s * 100}%`, height: '100%', borderRadius: radius.bar, backgroundColor: palette.complete }} />
-    </View>
-  );
-}
-
-/**
- * The share of a group done today, as a bar: the done part in the completion color over the solid
- * track. Its outline is gold once you've done your own QT today, else gray. No numbers.
- */
-export function GroupProgressBar({ share, mine, style }: { share: number; mine: boolean; style?: StyleProp<ViewStyle> }) {
-  const s = Math.min(1, Math.max(0, share));
-  return (
-    <StatusRing done={mine} corner={radius.bar + sizes.ring + 1.5} width={1.5} style={style}>
-      <View style={{ padding: 1.5, borderRadius: radius.bar + 1.5, backgroundColor: palette.background }}>
-        <ProgressBar share={s} />
-      </View>
-    </StatusRing>
-  );
-}
-
-/**
- * A day number centered over its circle, whole and in the text color: it reads on the track
- * (13:1) and on the completion color (4.8:1), where white would be 3.3:1.
- */
-function DayLabel({ label, strong, size }: { label: string; strong?: boolean; size: number }) {
-  return (
-    <View style={{ position: 'absolute', top: 0, left: 0, width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
-      <T variant={strong ? 'captionStrong' : 'caption'} color="textPrimary">{label}</T>
-    </View>
-  );
-}
-
-/** One half of a slice: a half disc turned `degrees` clockwise, seen through the `side` half. */
-function Half({ side, degrees, size }: { side: 'right' | 'left'; degrees: number; size: number }) {
-  const half = size / 2;
-  return (
-    <View style={{ position: 'absolute', top: 0, left: side === 'right' ? half : 0, width: half, height: size, overflow: 'hidden' }}>
-      <View style={{ position: 'absolute', top: 0, left: side === 'right' ? -half : 0, width: size, height: size, transform: [{ rotate: `${degrees}deg` }] }}>
-        <View style={{ position: 'absolute', top: 0, left: side === 'right' ? 0 : half, width: half, height: size, backgroundColor: palette.complete }} />
+    <View style={[styles.row, { gap: space.sm }]} accessible accessibilityLabel={mine ? 'You did your part' : 'You haven’t logged for this group'}>
+      <PartDot mine={mine} full={full} size={completion.barDot} />
+      <View style={{ flex: 1, height: sizes.groupBar, borderRadius: radius.round, backgroundColor: palette.track }}>
+        {amount > 0 ? (
+          <View style={{
+            width: `${amount * 100}%`,
+            height: '100%',
+            borderRadius: radius.round,
+            backgroundColor: full ? palette.dotGold : palette.dotGreen,
+            backgroundImage: linearGradient(full ? gradients.amber : gradients.complete, 90),
+            boxShadow: full ? completion.amberGlow : undefined,
+          }} />
+        ) : null}
       </View>
     </View>
   );
 }
 
-/** The share as a slice of the completion color, from the top, over the solid track. */
-function Slice({ share, size, label, strong }: { share: number; size: number; label?: string; strong?: boolean }) {
-  const degrees = share * 360;
-  return (
-    <View style={{ width: size, height: size, borderRadius: radius.round, overflow: 'hidden', backgroundColor: palette.track }}>
-      {share > 0 && share <= 0.5 ? <Half side="right" degrees={degrees} size={size} /> : null}
-      {share > 0.5 ? (
-        <>
-          {/* Past half, the right half is whole. It reaches a hair past the middle so no seam shows. */}
-          <View style={{ position: 'absolute', top: 0, left: size / 2 - 0.5, width: size / 2 + 0.5, height: size, backgroundColor: palette.complete }} />
-          <Half side="left" degrees={degrees - 180} size={size} />
-        </>
-      ) : null}
-      {/* Over the slice, so the edge never cuts through a number. */}
-      {label !== undefined ? <DayLabel label={label} strong={strong} size={size} /> : null}
-    </View>
-  );
-}
-
-/**
- * A day as a circle, the same in every week and calendar. Partly done: a slice of the completion
- * color on the track. All done: solid completion color with a gold ring. None: solid track.
- * Future days are faint and can't be tapped.
- */
-export function DayCircle({ share, size, label, strong, future, onPress, accessibilityLabel }: {
+/** A group ring has a contribution dot. A personal ring leaves its center clear. */
+export function DayRing({ share, mine, size, future = false }: {
   share: number;
+  mine?: boolean;
   size: number;
-  /** A day number, in the text color over both the track and the done part. */
-  label?: string;
-  strong?: boolean;
   future?: boolean;
-  onPress?: () => void;
-  accessibilityLabel?: string;
 }) {
-  const s = future ? 0 : Math.min(1, Math.max(0, share));
-  const full = s >= 1;
-  const body = full ? (
-    <StatusRing done width={sizes.ring}>
-      <View style={{ width: size - sizes.ring * 2, height: size - sizes.ring * 2, borderRadius: radius.round, backgroundColor: palette.complete, alignItems: 'center', justifyContent: 'center' }}>
-        {label !== undefined ? <T variant={strong ? 'captionStrong' : 'caption'} color="textPrimary">{label}</T> : null}
-      </View>
-    </StatusRing>
-  ) : (
-    <Slice share={s} size={size} label={label} strong={strong} />
-  );
-  const faded = future ? { opacity: futureOpacity } : null;
-  if (!onPress || future) {
-    return (
-      <View style={faded} accessible={!!accessibilityLabel} accessibilityLabel={accessibilityLabel}>
-        {body}
-      </View>
-    );
-  }
+  const id = useId().replace(/[^a-zA-Z0-9-]/g, '');
+  const gradient = `day-fill-${id}`;
+  const glow = `day-glow-${id}`;
+  const amount = future ? 0 : clamp(share);
+  const full = amount === 1;
+  const center = size / 2;
+  const arcRadius = size * completion.ringRadius;
+  const strokeWidth = size <= completion.calendarSize ? completion.calendarStroke : completion.ringStroke;
+  const angle = amount * Math.PI * 2;
+  const endX = center + arcRadius * Math.sin(angle);
+  const endY = center - arcRadius * Math.cos(angle);
+  const path = `M ${center} ${center - arcRadius} A ${arcRadius} ${arcRadius} 0 ${amount > 0.5 ? 1 : 0} 1 ${endX} ${endY}`;
+  const gradientColors = full ? gradients.amber : gradients.complete;
+  const bleed = full ? completion.amberBlur : 0;
+  const canvasSize = size + 2 * bleed;
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={accessibilityLabel} onPress={onPress} hitSlop={Math.max(0, (sizes.touch - size) / 2)} style={({ pressed }) => pressed && styles.pressed}>
-      {body}
-    </Pressable>
+    <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center', opacity: future ? futureOpacity : 1 }}>
+      <Svg width={canvasSize} height={canvasSize} viewBox={`${-bleed} ${-bleed} ${canvasSize} ${canvasSize}`} style={{ position: 'absolute', top: -bleed, left: -bleed }} accessible={false}>
+        <Defs>
+          <LinearGradient id={gradient} x1={0} y1={0} x2={size} y2={size} gradientUnits="userSpaceOnUse">
+            {gradientColors.map((color, index) => <Stop key={color} offset={index / (gradientColors.length - 1)} stopColor={color} />)}
+          </LinearGradient>
+          {full ? <Filter id={glow} x="-25%" y="-25%" width="150%" height="150%"><FeGaussianBlur stdDeviation={completion.amberBlur / 2} /></Filter> : null}
+        </Defs>
+        <Circle cx={center} cy={center} r={arcRadius} stroke={palette.track} strokeWidth={strokeWidth} fill="none" />
+        {full ? (
+          <>
+            <Circle cx={center} cy={center} r={arcRadius} stroke={completion.amberGlowColor} opacity={completion.amberGlowOpacity} strokeWidth={strokeWidth} fill="none" filter={`url(#${glow})`} />
+            <Circle cx={center} cy={center} r={arcRadius} stroke={`url(#${gradient})`} strokeWidth={strokeWidth} fill="none" />
+          </>
+        ) : amount > 0 ? (
+          <Path d={path} stroke={`url(#${gradient})`} strokeWidth={strokeWidth} strokeLinecap="round" fill="none" />
+        ) : null}
+      </Svg>
+      {!future && mine !== undefined ? <PartDot mine={mine} full={full} size={completion.ringDot} /> : null}
+    </View>
   );
 }
 
-/** The days of a week as circles under their initials; today's initial bold in the accent. */
-export function WeekCircles({ days, today, shareOf, onPick, size = 38 }: {
+/** The common label, tap target and Today capsule, used in both calendars and weeks. */
+export function DayCell({ label, today, future, share, mine, size, calendar, onPress, description }: {
+  label: string;
+  today: boolean;
+  future: boolean;
+  share: number;
+  mine?: boolean;
+  size: number;
+  calendar?: boolean;
+  onPress?: () => void;
+  description: string;
+}) {
+  const box: ViewStyle = {
+    width: '100%',
+    alignItems: 'center',
+    paddingTop: completion.capsulePaddingTop,
+    paddingBottom: completion.capsulePaddingBottom,
+    paddingHorizontal: completion.capsulePaddingX,
+    borderRadius: calendar ? completion.calendarCapsuleRadius : completion.capsuleRadius,
+    borderWidth: completion.capsuleBorder,
+    backgroundColor: today ? palette.todayCapsuleFill : 'transparent',
+    borderColor: today ? palette.todayCapsuleBorder : 'transparent',
+  };
+  const accessibilityLabel = today ? `Today, ${description}` : description;
+  const content = (
+    <>
+      <T variant={today ? 'captionStrong' : 'caption'} color={today ? 'todayText' : 'textSecondary'} style={{ fontSize: completion.dayText }} numberOfLines={1}>
+        {label}
+      </T>
+      <DayRing share={share} mine={mine} size={size} future={future} />
+    </>
+  );
+  return onPress && !future ? (
+    <Pressable accessibilityRole="button" accessibilityLabel={accessibilityLabel} onPress={onPress} style={({ pressed }) => [box, pressed && styles.pressed]}>
+      {content}
+    </Pressable>
+  ) : (
+    <View accessible accessibilityLabel={accessibilityLabel} style={box}>{content}</View>
+  );
+}
+
+export function WeekCircles({ days, today, shareOf, mineOf, onPick }: {
   days: readonly string[];
   today: string;
   shareOf: (day: string) => number;
+  mineOf?: (day: string) => boolean;
   onPick?: (day: string) => void;
-  size?: number;
 }) {
+  const [width, setWidth] = useState(0);
+  const size = Math.min(completion.ringSize, Math.floor(width / 7) - 2);
   return (
-    <View style={[styles.row, { justifyContent: 'space-between' }]}>
-      {days.map((day) => {
+    <View style={styles.row} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
+      {size > 0 ? days.map((day) => {
         const future = day > today;
         const share = shareOf(day);
-        const initial = weekdayInitial(day);
+        const mine = mineOf?.(day);
+        const label = parseDayKey(day).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
+        const status = future ? 'upcoming' : share >= 1 ? 'done' : share > 0 ? `${Math.round(share * 100)}% done` : 'not done';
         return (
-          <View key={day} style={{ alignItems: 'center', gap: space.xs }}>
-            <T variant={day === today ? 'captionStrong' : 'caption'} color={day === today ? 'accent' : 'textSecondary'}>{initial}</T>
-            <DayCircle
-              share={share}
-              size={size}
+          <View key={day} style={{ flex: 1 }}>
+            <DayCell
+              label={shortWeekday(day)}
+              today={day === today}
               future={future}
+              share={share}
+              mine={mine}
+              size={size}
               onPress={onPick ? () => onPick(day) : undefined}
-              accessibilityLabel={`${longDay(day)}${future ? '' : `, ${share >= 1 ? 'done' : share > 0 ? `${Math.round(share * 100)}% done` : 'not done'}`}`}
+              description={`${label}, ${status}${!future && mine !== undefined ? (mine ? ', you did your part' : ', you haven’t logged') : ''}`}
             />
           </View>
         );
-      })}
+      }) : null}
     </View>
   );
-}
-
-const INITIALS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
-function weekdayInitial(day: string): string {
-  const [y, m, d] = day.split('-').map(Number);
-  return INITIALS[new Date(y, m - 1, d).getDay()];
-}
-function longDay(day: string): string {
-  const [y, m, d] = day.split('-').map(Number);
-  return new Date(y, m - 1, d).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
 }

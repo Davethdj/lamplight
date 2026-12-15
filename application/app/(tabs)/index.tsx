@@ -5,12 +5,11 @@ import { Animated, Pressable, View } from 'react-native';
 import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { act } from '../../src/act.ts';
-import { countsByDay } from '../../src/backend/days.ts';
 import type { MyGroup } from '../../src/backend/groups.ts';
 import { setPinnedGroups } from '../../src/backend/settings.ts';
-import { EmptyGroupsCard, GroupCard, GroupRow, useAddGroupSheet, useOpenReading } from '../../src/components.tsx';
+import { EmptyGroupsCard, GroupCard, useAddGroupSheet, useOpenReading } from '../../src/components.tsx';
 import { monthOf, weekOf } from '../../src/domain/dates.ts';
-import { groupStreak, shownGroupIds, togglePin } from '../../src/domain/groups.ts';
+import { shownGroupIds, togglePin } from '../../src/domain/groups.ts';
 import { monthInsights } from '../../src/domain/insights.ts';
 import { formatPassage, formatPassages, nextPassage, type Passage } from '../../src/domain/passages.ts';
 import { planStatus } from '../../src/domain/plans.ts';
@@ -32,7 +31,7 @@ function byActivity(groups: readonly MyGroup[], groupDays: Record<string, Record
 
 /** Every group, pinned first, each with a pin. Tapping one opens it. */
 function AllGroups({ open, onClose, groups, shown }: { open: boolean; onClose: () => void; groups: MyGroup[]; shown: string[] }) {
-  const { db, me, today, groupDays, memberCounts, todayCheckIn } = useReady();
+  const { db, me, today, groupDays, memberCounts } = useReady();
   const [full, setFull] = useState(false);
   const { after, onDismiss } = useAfterClose();
   const pinned = new Set(shown);
@@ -56,29 +55,21 @@ function AllGroups({ open, onClose, groups, shown }: { open: boolean; onClose: (
       footer={full ? <T color="textSecondary" align="center" style={{ paddingBottom: space.lg }}>Unpin a group first</T> : null}
     >
       {ordered.map((g) => {
-        const days = groupDays[g.id] ?? {};
-        const readers = (days[today] ?? []).length;
-        const total = memberCounts[g.id] ?? Math.max(1, readers);
         const on = pinned.has(g.id);
         return (
-          <Pressable
+          <GroupCard
             key={g.id}
-            accessibilityRole="button"
-            accessibilityLabel={`Open ${g.name}`}
+            group={g}
+            days={groupDays[g.id] ?? {}}
+            count={memberCounts[g.id] ?? null}
+            today={today}
+            me={me}
             onPress={() => {
               after(() => router.push(`/group/${g.id}`));
               onClose();
             }}
-            style={({ pressed }) => [{ paddingVertical: space.sm }, pressed && styles.pressed]}
-          >
-            <GroupRow
-              group={g}
-              streak={groupStreak(countsByDay(days), total, today)}
-              share={readers / total}
-              read={todayCheckIn !== null}
-              trailing={<IconButton icon={on ? 'pin.fill' : 'pin'} label={on ? `Unpin ${g.name}` : `Pin ${g.name}`} color={on ? 'accent' : 'iconInactive'} onPress={() => pin(g.id)} />}
-            />
-          </Pressable>
+            trailing={<IconButton icon={on ? 'pin.fill' : 'pin'} label={on ? `Unpin ${g.name}` : `Pin ${g.name}`} color={on ? 'accent' : 'iconInactive'} onPress={() => pin(g.id)} />}
+          />
         );
       })}
     </PopOut>
@@ -91,10 +82,11 @@ export default function Main() {
   const openReading = useOpenReading();
   const addGroup = useAddGroupSheet();
   const [allOpen, setAllOpen] = useState(false);
-  // The tree blurs and fades as the page scrolls over it.
+  // The tree fades as the page scrolls over it.
   const [scrollY] = useState(() => new Animated.Value(0));
   // The page starts below the tree, which sits behind it.
   const [treeHeight, setTreeHeight] = useState(0);
+  const [headerHeight, setHeaderHeight] = useState(0);
 
   const streak = liveStreak(profile?.streak, today);
   const week = weekOf(today);
@@ -117,12 +109,12 @@ export default function Main() {
 
   return (
     <View style={{ flex: 1 }}>
-      <PageBackground />
+      <PageBackground landscape />
       {/* The top bar stays put; the page scrolls under it. */}
-      <View style={[styles.row, { justifyContent: 'space-between', paddingTop: insets.top + space.sm, paddingBottom: space.sm, paddingHorizontal: margin, zIndex: 1 }]}>
+      <View onLayout={(e) => setHeaderHeight(e.nativeEvent.layout.height)} style={[styles.row, { justifyContent: 'space-between', paddingTop: insets.top + space.sm, paddingBottom: space.sm, paddingHorizontal: margin, zIndex: 1 }]}>
         <T variant="wordmark" accessibilityRole="header">Wellspring</T>
         <View style={[styles.row, { gap: space.md }]}>
-          <Streak count={streak} />
+          <Streak count={streak} personalBest={streak > 0 && myStats != null && streak >= myStats.longestStreak} />
           <Pressable accessibilityRole="button" accessibilityLabel="Your profile" onPress={() => router.push(`/person/${me}`)} hitSlop={6}>
             <StatusAvatar uid={me} name={profile?.name ?? ''} photo={photoOf(me)} done={todayCheckIn !== null} size={34} />
           </Pressable>
@@ -132,7 +124,7 @@ export default function Main() {
       <View style={{ flex: 1 }}>
         {/* The tree stays in place behind the page. */}
         <View style={{ position: 'absolute', top: 0, left: 0, right: 0, pointerEvents: 'none' }} onLayout={(e) => setTreeHeight(e.nativeEvent.layout.height)}>
-          <GrowthTree streak={streak} scrollY={scrollY} />
+          <GrowthTree streak={streak} scrollY={scrollY} headerHeight={headerHeight || insets.top + 52} />
         </View>
 
         <Screen scrollY={scrollY} background={false} padTop={false} contentInsetAdjustmentBehavior="never" style={{ flex: 1, backgroundColor: 'transparent' }} contentStyle={{ paddingTop: treeHeight }}>
@@ -144,7 +136,7 @@ export default function Main() {
               groups.length > 0 ? (
                 <Pressable accessibilityRole="button" accessibilityLabel="All groups" onPress={() => setAllOpen(true)} hitSlop={8} style={({ pressed }) => [styles.row, { gap: space.xs, minHeight: sizes.touch }, pressed && styles.pressed]}>
                   <T variant="captionStrong" color="accent">All groups</T>
-                  <Icon name="chevron.right" size={12} color="accent" />
+                  <Icon name="chevron.right" size={12} color="sky" />
                 </Pressable>
               ) : undefined
             }
@@ -155,7 +147,7 @@ export default function Main() {
             <EmptyGroupsCard onPress={addGroup.open} />
           ) : (
             pinned.map((g) => (
-              <GroupCard key={g.id} group={g} days={groupDays[g.id] ?? {}} count={memberCounts[g.id] ?? null} today={today} read={todayCheckIn !== null} />
+              <GroupCard key={g.id} group={g} days={groupDays[g.id] ?? {}} count={memberCounts[g.id] ?? null} today={today} me={me} />
             ))
           )}
 

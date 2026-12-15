@@ -94,7 +94,7 @@ export default function Settings() {
         <Divider />
         <ToggleRow
           title="Weekly recap"
-          subtitle="Sunday at 7 PM: how many days you read that week."
+          subtitle="Sunday at 7 PM with your reading total for the previous week."
           value={appPrefs.weeklyRecap}
           onChange={(on) =>
             act(async () => {

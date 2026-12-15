@@ -4,6 +4,7 @@ import { View } from 'react-native';
 import type { DocumentSnapshot } from 'firebase/firestore';
 import { membersByIds, membersPage, sortName } from './backend/groups.ts';
 import type { Member } from './backend/types.ts';
+import type { GroupDayCompletion } from './domain/completion.ts';
 import { parseDayKey, type DayKey } from './domain/dates.ts';
 import { useReady } from './session.tsx';
 import { StatusAvatar } from './progress.tsx';
@@ -12,7 +13,7 @@ import { space } from './theme.ts';
 import { T } from './ui.tsx';
 
 /** A day tapped on the group page, with who read on it. */
-export type PickedDay = { day: DayKey; readers: readonly string[] };
+export type PickedDay = { day: DayKey; progress: GroupDayCompletion };
 
 const FACE = 52;
 const PAGE = 60;
@@ -92,9 +93,8 @@ function Face({ member, read, label }: { member: Member; read: boolean; label: s
  * Who did their QT on `picked.day`, for the group page. Slides up when `picked` is set; tapping
  * outside or swiping it down slides it away, then calls `onClose`, which should clear `picked`.
  */
-export function DaySheet({ groupId, total, picked, onClose }: {
+export function DaySheet({ groupId, picked, onClose }: {
   groupId: string;
-  total: number;
   picked: PickedDay | null;
   onClose: () => void;
 }) {
@@ -106,7 +106,7 @@ export function DaySheet({ groupId, total, picked, onClose }: {
   useEffect(() => {
     if (!picked) return;
     let live = true;
-    prepare(picked.readers).finally(() => {
+    prepare(picked.progress.readers).finally(() => {
       if (live) setReadyFor(picked);
     });
     return () => {
@@ -115,11 +115,12 @@ export function DaySheet({ groupId, total, picked, onClose }: {
   }, [picked, prepare]);
 
   const ready = picked !== null && readyFor === picked;
-  const readerSet = new Set(picked?.readers ?? []);
+  const readerSet = new Set(picked?.progress.readers ?? []);
   const byName = (a: Member, b: Member) => sortName(a.name).localeCompare(sortName(b.name));
   const read = [...readerSet].map((u) => known[u]).filter((m): m is Member => !!m).sort(byName);
-  const notRead = order.filter((u) => !readerSet.has(u)).map((u) => known[u]).filter((m): m is Member => !!m);
-  const done = ready ? read.length : Math.min(readerSet.size, total);
+  const eligible = picked?.progress.memberIds;
+  const notRead = order.filter((u) => !readerSet.has(u) && eligible?.has(u)).map((u) => known[u]).filter((m): m is Member => !!m);
+  const unnamedReaders = readerSet.size - read.length;
   const title = picked ? parseDayKey(picked.day).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' }) : '';
 
   return (
@@ -127,7 +128,7 @@ export function DaySheet({ groupId, total, picked, onClose }: {
       openKey={picked}
       onClose={onClose}
       title={title}
-      subtitle={`${done} of ${total}`}
+      subtitle={picked ? `${readerSet.size} of ${picked.progress.total}` : undefined}
       loading={!ready}
       onEndReached={() => {
         if (more()) nextPage();
@@ -135,6 +136,7 @@ export function DaySheet({ groupId, total, picked, onClose }: {
       contentStyle={{ flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: space.md }}
     >
       {read.map((m) => <Face key={m.uid} member={m} read label={m.uid === me ? 'You' : m.name} />)}
+      {ready && unnamedReaders > 0 ? <T variant="caption" color="textSecondary">{`${unnamedReaders} former ${unnamedReaders === 1 ? 'member' : 'members'} finished`}</T> : null}
       {notRead.map((m) => <Face key={m.uid} member={m} read={false} label={m.uid === me ? 'You' : m.name} />)}
     </BottomSheet>
   );

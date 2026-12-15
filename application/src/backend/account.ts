@@ -174,6 +174,12 @@ export async function deleteMyData(db: Firestore, me: string): Promise<void> {
   }
   // Places in groups that are gone hold your name too.
   for (const p of places) if (!p.group) await deleteDoc(doc(db, 'groups', p.groupId, 'members', me));
+  const historyUnlinked = await eachPage(query(collectionGroup(db, 'membershipHistory'), where('uid', '==', me)), 100, async (docs) => {
+    const batch = writeBatch(db);
+    docs.forEach((entry) => batch.update(entry.ref, { uid: deleteField() }));
+    await batch.commit();
+  });
+  if (!historyUnlinked) throw new Error('Couldn’t unlink your group membership history. Try again later.');
   await clearMyNudges(db, me);
   await deleteSettings(db, me);
   const friendships = await getDocsFromServer(query(collection(db, 'friendships'), where('members', 'array-contains', me)));

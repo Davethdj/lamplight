@@ -9,7 +9,8 @@ import { makePassage, type Passage } from '../src/domain/passages.ts';
 import { PassageEditor, suggestedReading } from '../src/PassagePicker.tsx';
 import { choosePhoto } from '../src/photo.ts';
 import { dataUri } from '../src/phonePhotos.ts';
-import { logQuietTime, PHOTO_NOTICE, photosToEdit, takeBackQuietTime, tellMissed, useLogScreen, type EditPhoto } from '../src/quietTime.ts';
+import { PhotoPrivacyNotice } from '../src/PhotoPrivacyNotice.tsx';
+import { logQuietTime, photosToEdit, takeBackQuietTime, tellMissed, useLogScreen, type EditPhoto } from '../src/quietTime.ts';
 import { useReady } from '../src/session.tsx';
 import { palette, space } from '../src/theme.ts';
 import { Button, Card, Field, GlassFill, Icon, Photo, Screen, SectionTitle, Segmented, T, styles } from '../src/ui.tsx';
@@ -135,17 +136,17 @@ export default function CheckInScreen() {
       <PassageEditor passages={passages} onChange={(next) => setEdits((e) => ({ ...e, passages: next }))} suggested={suggestion[0] ?? null} />
 
       <Field
-        label="A thought to share (optional)"
+        label="What stood out to you?"
         value={note}
         onChangeText={(next) => setEdits((e) => ({ ...e, note: next }))}
-        placeholder="What stood out to you?"
+        placeholder="Optional"
         multiline
         maxLength={LIMITS.note}
         style={{ minHeight: 110, textAlignVertical: 'top' }}
       />
 
-      <SectionTitle>{`Photos (optional, up to ${LIMITS.photos})`}</SectionTitle>
-      <T variant="caption" color="textSecondary" style={{ marginBottom: space.sm }}>{PHOTO_NOTICE}</T>
+      <SectionTitle>Photos</SectionTitle>
+      <PhotoPrivacyNotice />
       {ready && photos.length ? (
         <View style={[styles.row, { gap: space.xs, alignItems: 'flex-start' }]}>
           {photos.map((p, i) => (

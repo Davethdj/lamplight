@@ -15,6 +15,7 @@ import { formatPassages } from './domain/passages.ts';
 import { liveStreak } from './domain/streaks.ts';
 import { appInviteMessage } from './links.ts';
 import { ProfileStats } from './ProfileStats.tsx';
+import { QtCalendar } from './QtCalendar.tsx';
 import { StatusAvatar, Streak } from './progress.tsx';
 import { firstName, useSafety } from './safety.tsx';
 import { useReady } from './session.tsx';
@@ -25,13 +26,13 @@ const FACE = 112;
 const PILL = 32;
 
 /** A large face with its status ring, and the leaf streak on a pill across its lower edge. */
-function BigFace({ uid, name, photo, done, streak }: { uid: string; name: string; photo: string | null; done: boolean; streak: number }) {
+function BigFace({ uid, name, photo, done, streak, personalBest }: { uid: string; name: string; photo: string | null; done: boolean; streak: number; personalBest?: boolean }) {
   return (
     <View style={{ marginBottom: PILL / 2, alignSelf: 'center' }}>
       <StatusAvatar uid={uid} name={name} size={FACE} photo={photo} done={done} />
       <View style={{ position: 'absolute', left: 0, right: 0, bottom: -PILL / 2, alignItems: 'center', pointerEvents: 'none' }}>
         <Glass height={PILL} style={{ paddingHorizontal: space.md }}>
-          <Streak count={streak} />
+          <Streak count={streak} personalBest={personalBest} />
         </Glass>
       </View>
     </View>
@@ -51,14 +52,15 @@ function Names({ name, username, verse }: { name: string; username: string | nul
 
 /** The top of your own page: then Share and an icon button to edit your profile. */
 function MyHeader() {
-  const { me, profile, todayCheckIn, today, photoOf } = useReady();
+  const { me, profile, todayCheckIn, today, photoOf, myStats } = useReady();
   const name = profile?.name ?? '';
+  const streak = liveStreak(profile?.streak, today);
   const share = () => {
     if (profile) Share.share({ message: appInviteMessage(profile.friendCode) }).catch(() => undefined);
   };
   return (
     <View style={{ alignItems: 'center' }}>
-      <BigFace uid={me} name={name} photo={photoOf(me)} done={todayCheckIn !== null} streak={liveStreak(profile?.streak, today)} />
+      <BigFace uid={me} name={name} photo={photoOf(me)} done={todayCheckIn !== null} streak={streak} personalBest={streak > 0 && myStats != null && streak >= myStats.longestStreak} />
       <Names name={name} username={profile?.username} verse={profile?.verse} />
       <View style={[styles.row, { gap: space.sm, marginTop: space.lg }]}>
         <Button label="Share" icon="square.and.arrow.up" kind="glass" disabled={!profile} onPress={share} style={{ minHeight: 44, paddingHorizontal: space.lg }} />
@@ -170,6 +172,7 @@ export function PersonProfile({ uid }: { uid: string }) {
       ) : null}
 
       {isMe ? <ProfileStats /> : null}
+      {isMe ? <QtCalendar style={{ marginTop: space.xl }} /> : null}
 
       {isFriend ? (
         <>

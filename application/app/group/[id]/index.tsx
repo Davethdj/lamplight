@@ -12,10 +12,12 @@ import type { CheckIn, JoinRequest, Member } from '../../../src/backend/types.ts
 import { CheckInCard } from '../../../src/components.tsx';
 import { DaySheet, type PickedDay } from '../../../src/DaySheet.tsx';
 import { GroupCalendar, GroupWeek } from '../../../src/GroupDays.tsx';
+import type { GroupDayCompletion } from '../../../src/domain/completion.ts';
 import { weekOf } from '../../../src/domain/dates.ts';
 import { canManage, groupStreak } from '../../../src/domain/groups.ts';
 import { GroupAvatar, StatusAvatar, Streak } from '../../../src/progress.tsx';
 import { useGroupToday, useReady } from '../../../src/session.tsx';
+import { PopOut, useAfterClose } from '../../../src/sheets.tsx';
 import { palette, radius, sizes, space } from '../../../src/theme.ts';
 import { Button, Card, CardTitle, Icon, IconButton, Screen, SectionTitle, T, styles } from '../../../src/ui.tsx';
 
@@ -65,6 +67,8 @@ export default function GroupScreen() {
   const [requests, setRequests] = useState<JoinRequest[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
   // A day tapped in the week or the calendar, shown in a sheet of who was done.
+  const [menuOpen, setMenuOpen] = useState(false);
+  const { after, onDismiss } = useAfterClose();
   const [picked, setPicked] = useState<PickedDay | null>(null);
   const admin = group ? canManage({ me, ownerId: group.ownerId, role: group.myRole }) : false;
 
@@ -126,7 +130,7 @@ export default function GroupScreen() {
   const myToday = myCheckIns.find((c) => c.day === today);
   const sharedHere = readers.includes(me);
   const items = [...feed, ...older.filter((o) => !feed.some((f) => f.id === o.id))].filter((c) => !blocked.has(c.uid));
-  const pick = (day: string, who: string[]) => setPicked({ day, readers: who });
+  const pick = (day: string, progress: GroupDayCompletion) => setPicked({ day, progress });
 
   return (
     <Screen padTop={false}>
@@ -135,10 +139,8 @@ export default function GroupScreen() {
           title: '',
           headerRight: () => (
             <View style={styles.row}>
-              <IconButton icon="bubble.left.and.bubble.right" label="Group chat" onPress={() => router.push(`/group/${group.id}/chat`)} />
-              <IconButton icon="hands.sparkles" label="Prayer requests" onPress={() => router.push(`/group/${group.id}/prayers`)} />
-              <IconButton icon="gearshape" label="Group settings" onPress={() => router.push(`/group/${group.id}/settings`)} />
               <IconButton icon="note.text" label="Notes" onPress={() => router.push(`/group/${group.id}/notes`)} />
+              <IconButton icon="ellipsis" label="More group options" onPress={() => setMenuOpen(true)} />
             </View>
           ),
         }}
@@ -156,7 +158,7 @@ export default function GroupScreen() {
       >
         This week
       </SectionTitle>
-      <GroupWeek days={week} byDay={days} total={total} today={today} onPick={pick} />
+      <GroupWeek groupId={group.id} days={week} byDay={days} total={total} today={today} onPick={pick} />
       {myToday && !sharedHere ? (
         <Button
           label="Share today’s QT here"
@@ -221,7 +223,25 @@ export default function GroupScreen() {
         )}
         {more && items.length > 0 ? <Button label="Show older" kind="quiet" busy={busy === 'more'} onPress={loadOlder} /> : null}
       </Card>
-      <DaySheet key={`${group.id}:${total}`} groupId={group.id} total={total} picked={picked} onClose={() => setPicked(null)} />
+      <PopOut openKey={menuOpen || null} title="Group options" onClose={() => setMenuOpen(false)} onDismiss={onDismiss}>
+        {([
+          ['Group chat', 'bubble.left.and.bubble.right', 'chat'],
+          ['Prayer requests', 'hands.sparkles', 'prayers'],
+          ['Group settings', 'gearshape', 'settings'],
+        ] as const).map(([label, icon, route]) => (
+          <Button
+            key={route}
+            label={label}
+            icon={icon}
+            kind="quiet"
+            onPress={() => {
+              after(() => router.push(`/group/${group.id}/${route}`));
+              setMenuOpen(false);
+            }}
+          />
+        ))}
+      </PopOut>
+      <DaySheet key={`${group.id}:${total}`} groupId={group.id} picked={picked} onClose={() => setPicked(null)} />
     </Screen>
   );
 }

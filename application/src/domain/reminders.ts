@@ -46,24 +46,25 @@ export function reminderDays(input: {
   return days;
 }
 
-/** The weekly recap goes out on Sunday, the last day of the week, at this time. */
+/** The weekly recap goes out on Sunday at this time. */
 export const RECAP_TIME = '19:00';
 
 /**
  * When the next weekly recap goes out and what it says. It counts the days you read in the
- * week ending that Sunday, as known now; the app schedules it again after each check-in.
+ * Sunday-through-Saturday week that just ended, as known when it is scheduled.
  */
 export function weeklyRecap(today: DayKey, nowMinutes: number, readDays: Iterable<DayKey>): { day: DayKey; read: number; body: string } {
   const { hour, minute } = parseTime(RECAP_TIME);
-  let week = weekOf(today);
-  if (today === week[6] && nowMinutes >= hour * 60 + minute) week = weekOf(addDays(today, 1));
+  const start = weekOf(today)[0];
+  const recapDay = today === start && nowMinutes < hour * 60 + minute ? start : addDays(start, 7);
+  const week = weekOf(addDays(recapDay, -1));
   const days = new Set(readDays);
   const read = week.filter((d) => days.has(d)).length;
   const body =
     read === 7
-      ? 'You read every day this week. See how your groups did.'
+      ? 'You read every day last week. See how your groups did.'
       : read === 0
-        ? 'A new week starts tomorrow. Your groups are reading together.'
-        : `You read ${read} of 7 days this week. See how your groups did.`;
-  return { day: week[6], read, body };
+        ? 'A new week has started. Your groups are reading together.'
+        : `You read ${read} of 7 days last week. See how your groups did.`;
+  return { day: recapDay, read, body };
 }

@@ -176,7 +176,9 @@ usernames/{name}                   username -> uid; claimed with the profile cha
 friendships/{a_b}                  pending request or friendship between two people
 groups/{gid}                       name, owner, invite code, join mode, reading plan, this
                                    week's passage (set by admins, shown at the top of Notes)
-groups/{gid}/members/{uid}         one per member, any number: name, role, how they joined
+groups/{gid}/members/{uid}         one per member: name, role, and how and when they joined
+groups/{gid}/membershipHistory/{period}
+                                   completed membership period: join and departure timestamps
 groups/{gid}/requests/{uid}        a request to join a group that approves new members: `uid`,
                                    name and the code used; admins approve or decline it
 groups/{gid}/days/{day}            who read on a day, for the week, calendar and group streak
@@ -194,8 +196,14 @@ reports/{rid}                      a report of a post or profile: who sent it, w
                                    send one but never read it
 ```
 
-A day is the reader's own calendar date on their phone, and weeks run Monday to Sunday. A
-group's streak grows on each day every member checks in.
+A day uses the reader's local calendar and weeks run Sunday through Saturday. A group streak
+still counts consecutive days when at least half the group checked in.
+
+Group completion uses the people who belonged to the group at any time on that local date.
+Leaving or being removed archives the membership period in the same write. Older day marks
+can establish that a former reader belonged to the group, but departures that predate the
+archive cannot reveal former members who did not check in. Deploy the membership history
+rules and indexes before releasing a build that reads and writes these records.
 
 Lifetime reading in `settings/stats` is counted from the check-ins the app reads to recount
 your streak, the last 400 days. Chapters counted once stay counted, so reading older than
@@ -207,12 +215,14 @@ Settings > Delete account deletes the person's check-ins with their photos, comm
 messages, prayer requests and join requests in every group, including ones they left or were
 removed from, then their reactions and their place in each group they're in, the nudges they sent and got, and their
 friendships, settings, codes, username and profile (`src/backend/account.ts`). The rules let
-whoever wrote a post delete it without being a member.
+whoever wrote a post delete it without being a member. Account deletion removes the person's
+user ID from archived membership periods and retains their anonymous dates for group totals.
 
 Posts are found with collection-group queries that need the indexes in
 `firebase/firestore.indexes.json`. Deploy the rules and indexes together (step 4 above). While
-an index is missing, deletion still finishes but leaves posts in groups the person had left,
-their join requests and the nudges they sent. Three things stay by design, all in groups the
+an older post index is missing, deletion can finish leaving posts in groups the person had left,
+their join requests and the nudges they sent. Deletion waits for the membership-history index
+if it cannot unlink the account. Three things stay by design, all in groups the
 person had already left: other people's comments on their check-ins, a comment count that can read
 one too high after their comment is deleted, and their reactions and praying marks, which carry
 their user id and no name. Deletion reads from the server only, so without a connection it stops
