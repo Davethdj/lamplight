@@ -6,6 +6,8 @@ testers happen on Nathan's Mac and under his Apple Developer account.
 
 ## What is already set
 
+- The app shows as Wellspring. It was called Lamplight, and its bundle id, App Group, URL
+  scheme and repository keep that name, so existing installs and links keep working.
 - Bundle id `com.nmapaye.lamplight`, team `72DC9RVDYJ`, automatic signing.
 - Capabilities, added by prebuild: Sign in with Apple, and the App Group
   `group.com.nmapaye.lamplight`, which the app and the widget share. Xcode registers both
@@ -14,14 +16,21 @@ testers happen on Nathan's Mac and under his Apple Developer account.
 - The push entitlement is removed (`plugins/withoutPushEntitlement.js`): daily reminders
   are local notifications.
 - `ITSAppUsesNonExemptEncryption` is false, so uploads skip the export-compliance question.
-- A privacy manifest lists the data the app keeps (name, user id, photos, check-in notes)
-  for app functionality, with no tracking.
+- A privacy manifest lists the data the app keeps (name, user id, photos, chat messages,
+  quiet-time notes and other posts) for app functionality, with no tracking. The widget has
+  its own (`targets/widget/PrivacyInfo.xcprivacy`) for the shared settings it reads.
+- The only permission prompts are the camera and the photo library. There is no microphone
+  prompt, because the app never records video or sound.
+- Version 1.0.0. `docs/APPSTORE.md` covers the App Store listing, the review notes and what
+  App Review checks for.
 - `application/signing/ExportOptions-AppStoreConnect.plist` exports an `.ipa` locally.
   Nothing in this repo uploads.
 
 ## Steps on the Mac
 
-1. Finish `docs/BACKEND.md` so `application/.env` exists.
+1. Finish `docs/BACKEND.md` so `application/.env` exists. For an App Store build it needs
+   `EXPO_PUBLIC_SUPPORT_EMAIL`: without it Settings has no Contact us row, which App Review
+   asks for.
 2. Checks and native project:
 
    ```sh
@@ -35,24 +44,30 @@ testers happen on Nathan's Mac and under his Apple Developer account.
 
    ```sh
    cd ios
-   xcodebuild -workspace Lamplight.xcworkspace -scheme Lamplight \
+   xcodebuild -workspace Wellspring.xcworkspace -scheme Wellspring \
      -configuration Release -destination 'generic/platform=iOS' \
-     -archivePath ../../artifacts/Lamplight.xcarchive -allowProvisioningUpdates archive
-   xcodebuild -exportArchive -archivePath ../../artifacts/Lamplight.xcarchive \
+     -archivePath ../../artifacts/Wellspring.xcarchive -allowProvisioningUpdates archive
+   xcodebuild -exportArchive -archivePath ../../artifacts/Wellspring.xcarchive \
      -exportOptionsPlist ../signing/ExportOptions-AppStoreConnect.plist \
      -exportPath ../../artifacts/testflight -allowProvisioningUpdates
    ```
 
 4. In App Store Connect create the app record: iOS, bundle id `com.nmapaye.lamplight`,
-   SKU `lamplight`. The store name has to be unique across the App Store, so if "Lamplight"
-   is taken use something like "Lamplight: Read Together"; the name under the icon stays
-   "Lamplight".
-5. Upload `artifacts/testflight/Lamplight.ipa` with Transporter or Xcode Organizer.
+   SKU `lamplight`. The store name has to be unique across the App Store, so if "Wellspring"
+   is taken use something like "Wellspring: Read Together"; the name under the icon stays
+   "Wellspring". An app record already made as Lamplight can be renamed in App Store Connect.
+5. Upload `artifacts/testflight/Wellspring.ipa` with Transporter or Xcode Organizer.
 6. In TestFlight, add David as an internal tester (he needs a role on the team in
    App Store Connect > Users and Access) or create an external group with his email.
    External groups need Beta App Review on the first build.
 
 Each upload needs a higher `ios.buildNumber` in `application/app.json`, then prebuild again.
+
+If Apple's email after an upload reports ITMS-90683 for `NSMicrophoneUsageDescription`, the
+camera library's video code tripped the check even though the app never asks for the
+microphone. Replace `"microphonePermission": false` under `expo-camera` in `app.json` with a
+sentence such as "Wellspring doesn't record sound. The camera only takes photos.", raise the
+build number, prebuild and upload again.
 
 ## Trying it before uploading
 

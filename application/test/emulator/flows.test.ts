@@ -2,52 +2,81 @@
 // real security rules. Run with `npm run test:emulator`.
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { doc, getDoc } from 'firebase/firestore';
-import { addDays, weekOf } from '../../src/domain/dates.ts';
-import { MAX_GROUP_SIZE, dayStatus, weekGrid } from '../../src/domain/groups.ts';
-import { createProfile, getProfile, getProfiles } from '../../src/backend/profiles.ts';
+import { collection, doc, getDoc, getDocs, query, serverTimestamp, setDoc, where } from 'firebase/firestore';
+import { addDays } from '../../src/domain/dates.ts';
+import { groupStreak, weekInsights } from '../../src/domain/groups.ts';
+import { PLAN_PRESETS, planFromPreset } from '../../src/domain/plans.ts';
+import { decodeChapters, readingTotals } from '../../src/domain/reading.ts';
+import { createProfile, getProfile, getProfiles, lookupUsername, renameProfile, setProfilePhoto, setUsername } from '../../src/backend/profiles.ts';
 import {
   acceptFriend,
   areFriends,
   removeFriend,
   requestFriend,
-  requestFriendByCode,
+  requestFriendByCodeOrUsername,
   sortFriendships,
   watchFriendships,
 } from '../../src/backend/friends.ts';
 import {
   addMembers,
+  approveRequest,
   createGroup,
+  deleteGroup,
+  getMember,
   getMyGroups,
+  hasPendingRequest,
   joinGroupByCode,
   leaveGroup,
+  lookupGroupCode,
+  memberCount,
+  membersPage,
   newInviteCode,
   removeMember,
+  setRole,
+  transferOwnership,
+  updateGroup,
+  watchMyGroups,
+  watchRequests,
+  type MyGroup,
 } from '../../src/backend/groups.ts';
 import {
   addComment,
   checkIn,
+  checkInsBetween,
+  countCommentsBy,
+  friendsCheckInsOn,
+  getGroupCheckIn,
+  getMyCheckIn,
+  groupCheckInsPage,
+  groupsWithCheckIn,
   react,
   recentFriendCheckIns,
-  recentGroupCheckIns,
   shareCheckInWithGroup,
   undoCheckIn,
-  watchGroupCheckIns,
+  watchGroupFeed,
 } from '../../src/backend/checkins.ts';
-import { sendMessage, watchMessages } from '../../src/backend/messages.ts';
+import { countsByDay, watchDays, type ReadersByDay } from '../../src/backend/days.ts';
+import { reactToMessage, sendMessage, watchMessages } from '../../src/backend/messages.ts';
+import { addPrayer, setPrayerStatus, setPraying, watchPrayers } from '../../src/backend/prayers.ts';
+import { sendNudge, watchMyNudges } from '../../src/backend/nudges.ts';
 import { deleteMyData } from '../../src/backend/account.ts';
-import type { Friendship } from '../../src/backend/types.ts';
+import { sendReport } from '../../src/backend/reports.ts';
+import { blockPerson, unblockPerson, watchBlocked } from '../../src/backend/settings.ts';
+import type { CheckIn, Friendship, JoinRequest, Message, Nudge, Prayer } from '../../src/backend/types.ts';
 import { dbFor, seeded, startEnv } from './env.ts';
 import type { RulesTestEnvironment } from '@firebase/rules-unit-testing';
 
 let env: RulesTestEnvironment;
-const people = Array.from({ length: 14 }, (_, i) => `user${String(i).padStart(2, '0')}`);
-const today = '2026-12-06';
+// More people than the first build's twelve-person cap, to show groups have no size limit.
+const people = Array.from({ length: 45 }, (_, i) => `user${String(i).padStart(2, '0')}`);
+const names: Record<string, string> = Object.fromEntries(people.map((uid, i) => [uid, `Person ${i}`]));
+const me = (uid: string) => ({ uid, name: names[uid] });
+const today = '2026-12-07';
 
 before(async () => {
   env = await startEnv('demo-lamplight-flows');
   await env.clearFirestore();
-  for (const [i, uid] of people.entries()) await createProfile(dbFor(env, uid), uid, `Person ${i}`, seeded(i + 1));
+  for (const [i, uid] of people.entries()) await createProfile(dbFor(env, uid), uid, names[uid], seeded(i + 1));
 });
 
 after(async () => {
@@ -63,24 +92,72 @@ function once<T>(subscribe: (cb: (v: T) => void) => () => void): Promise<T> {
   });
 }
 
-test('profiles get unique friend codes', async () => {
+/** Waits for a listener to report a value that passes `ok`. */
+function until<T>(subscribe: (cb: (v: T) => void) => () => void, ok: (v: T) => boolean): Promise<T> {
+  return new Promise((resolve) => {
+    const stop = subscribe((v) => {
+      if (!ok(v)) return;
+      stop();
+      resolve(v);
+    });
+  });
+}
+
+async function befriend(a: string, b: string) {
+  await requestFriend(dbFor(env, a), a, b);
+  await acceptFriend(dbFor(env, b), b, a);
+}
+
+test('profiles get unique friend codes and can carry a picture', async () => {
   const profiles = await getProfiles(dbFor(env, people[0]), people);
   assert.equal(Object.keys(profiles).length, people.length);
-  const codes = new Set(Object.values(profiles).map((p) => p.friendCode));
-  assert.equal(codes.size, people.length);
+  assert.equal(new Set(Object.values(profiles).map((p) => p.friendCode)).size, people.length);
+  await setProfilePhoto(dbFor(env, people[0]), people[0], 'aGVsbG8=');
+  assert.equal((await getProfile(dbFor(env, people[1]), people[0]))!.photo, 'aGVsbG8=');
+  await setProfilePhoto(dbFor(env, people[0]), people[0], null);
 });
 
 test('friends can be added by code without sharing a group', async () => {
   const [a, b] = people;
   const bProfile = await getProfile(dbFor(env, b), b);
-  assert.equal(await requestFriendByCode(dbFor(env, a), a, bProfile!.friendCode), 'sent');
-  assert.equal(await requestFriendByCode(dbFor(env, a), a, bProfile!.friendCode), 'already-sent');
+  assert.equal(await requestFriendByCodeOrUsername(dbFor(env, a), a, bProfile!.friendCode), 'sent');
+  assert.equal(await requestFriendByCodeOrUsername(dbFor(env, a), a, bProfile!.friendCode), 'already-sent');
   const bView = await once<Friendship[]>((cb) => watchFriendships(dbFor(env, b), b, cb));
   assert.deepEqual(sortFriendships(bView, b), { friends: [], incoming: [a], outgoing: [] });
   await acceptFriend(dbFor(env, b), b, a);
   assert.ok(await areFriends(dbFor(env, a), a, b));
   assert.equal((await getMyGroups(dbFor(env, a), a)).length, 0, 'no group needed');
-  await assert.rejects(requestFriendByCode(dbFor(env, a), a, 'ZZZZZZ'), /No one has that friend code/);
+  await assert.rejects(requestFriendByCodeOrUsername(dbFor(env, a), a, 'ZZZZZZ'), /No one has that username or friend code/);
+});
+
+test('a username is taken once, finds you for a friend request and is freed when changed', async () => {
+  const [a, b] = ['handleA', 'handleB'];
+  await createProfile(dbFor(env, a), a, 'Ada', seeded(90));
+  await createProfile(dbFor(env, b), b, 'Bea', seeded(91));
+  assert.equal(await setUsername(dbFor(env, a), a, ' @Ada.Reads '), 'ada.reads');
+  assert.equal((await getProfile(dbFor(env, b), a))!.username, 'ada.reads');
+  await assert.rejects(setUsername(dbFor(env, b), b, 'ADA.READS'), /taken/);
+  await assert.rejects(setUsername(dbFor(env, b), b, 'no'), /at least 3/);
+  assert.equal(await requestFriendByCodeOrUsername(dbFor(env, b), b, '@ada.reads'), 'sent');
+  assert.equal(await requestFriendByCodeOrUsername(dbFor(env, b), b, 'ada.reads'), 'already-sent');
+  await removeFriend(dbFor(env, b), b, a);
+  // Changing it frees the old one for someone else.
+  await setUsername(dbFor(env, a), a, 'ada');
+  assert.equal(await lookupUsername(dbFor(env, b), 'ada.reads'), null);
+  assert.equal(await lookupUsername(dbFor(env, b), '@ada'), a);
+  assert.equal(await setUsername(dbFor(env, b), b, 'ada.reads'), 'ada.reads');
+  // So does deleting your account.
+  await deleteMyData(dbFor(env, a), a);
+  assert.equal(await lookupUsername(dbFor(env, b), 'ada'), null);
+});
+
+test('a username can be chosen with a new profile, if no one has it', async () => {
+  const made = await createProfile(dbFor(env, 'signupA'), 'signupA', 'Sam', seeded(92), '@Sam.Reads');
+  assert.equal(made.username, 'sam.reads');
+  assert.equal((await getProfile(dbFor(env, 'signupB'), 'signupA'))!.username, 'sam.reads');
+  assert.equal(await lookupUsername(dbFor(env, 'signupB'), 'sam.reads'), 'signupA');
+  await assert.rejects(createProfile(dbFor(env, 'signupB'), 'signupB', 'Sam', seeded(93), 'sam.reads'), /taken/);
+  assert.equal(await getProfile(dbFor(env, 'signupB'), 'signupB'), null, 'nothing made when the username is taken');
 });
 
 test('two people who add each other become friends', async () => {
@@ -92,142 +169,303 @@ test('two people who add each other become friends', async () => {
   assert.ok(!(await areFriends(dbFor(env, c), c, d)));
 });
 
-test('a group fills to twelve and refuses a thirteenth', async () => {
+test('a challenge group grows past forty people, reads together and keeps a group streak', async () => {
   const owner = people[0];
-  const group = await createGroup(dbFor(env, owner), owner, 'DG 26-27', seeded(99));
-  // Five join with the code, six are added as the owner's friends.
-  const joiners = people.slice(1, 6);
-  for (const uid of joiners) await joinGroupByCode(dbFor(env, uid), uid, group.inviteCode);
-  const friends = people.slice(6, 12);
-  for (const uid of friends) {
-    await requestFriend(dbFor(env, owner), owner, uid);
-    await acceptFriend(dbFor(env, uid), uid, owner);
+  const group = await createGroup(dbFor(env, owner), me(owner), { name: 'Advent challenge', description: 'Luke in December' }, seeded(99));
+  const preview = await lookupGroupCode(dbFor(env, people[30]), group.inviteCode);
+  assert.deepEqual(preview, { groupId: group.id, name: 'Advent challenge', joinMode: 'open' });
+
+  // Thirty-four join with the code, five are added as the owner's friends.
+  const joiners = people.slice(1, 35);
+  for (const uid of joiners) {
+    const r = await joinGroupByCode(dbFor(env, uid), me(uid), group.inviteCode);
+    assert.equal(r.outcome, 'joined');
   }
-  const result = await addMembers(dbFor(env, owner), owner, group.id, friends);
-  assert.deepEqual(result, { added: friends, full: [], failed: [] });
-  const snap = await getDoc(doc(dbFor(env, owner), 'groups', group.id));
-  assert.equal(snap.data()!.memberIds.length, MAX_GROUP_SIZE);
+  assert.equal((await joinGroupByCode(dbFor(env, people[1]), me(people[1]), group.inviteCode)).outcome, 'already');
+  const friends = people.slice(35, 40);
+  for (const uid of friends) await befriend(owner, uid);
+  const result = await addMembers(dbFor(env, owner), group.id, friends.map(me));
+  assert.deepEqual(result, { added: friends, failed: [] });
+  assert.equal(await memberCount(dbFor(env, owner), group.id), 40);
 
-  // A thirteenth person can join neither by code nor as a friend.
-  const thirteenth = people[12];
-  await assert.rejects(joinGroupByCode(dbFor(env, thirteenth), thirteenth, group.inviteCode), /full/);
-  await requestFriend(dbFor(env, owner), owner, thirteenth);
-  await acceptFriend(dbFor(env, thirteenth), thirteenth, owner);
-  assert.deepEqual(await addMembers(dbFor(env, owner), owner, group.id, [thirteenth]), {
-    added: [],
-    full: [thirteenth],
-    failed: [],
-  });
+  // Member lists page through by name, and search finds by the start of a name.
+  const first = await membersPage(dbFor(env, people[5]), group.id, { size: 25 });
+  assert.equal(first.members.length, 25);
+  assert.ok(first.cursor);
+  const second = await membersPage(dbFor(env, people[5]), group.id, { size: 25, after: first.cursor });
+  assert.equal(second.members.length, 15);
+  assert.equal(second.cursor, null);
+  const found = await membersPage(dbFor(env, people[5]), group.id, { search: 'person 3' });
+  assert.equal(found.members.length, 11, 'Person 3 and Person 30 to 39');
 
-  // Twelve people check in; the group streak counts the day only once everyone has.
-  const members: string[] = snap.data()!.memberIds;
-  for (const [i, uid] of members.entries()) {
+  // Everyone's own list of groups finds the group through their membership.
+  const theirs = await once<MyGroup[]>((cb) => watchMyGroups(dbFor(env, people[20]), people[20], cb));
+  assert.deepEqual(theirs.map((g) => [g.name, g.myRole]), [['Advent challenge', 'member']]);
+
+  // Twenty-five of forty read yesterday, all forty today.
+  const yesterday = addDays(today, -1);
+  const members = people.slice(0, 40);
+  for (const [i, uid] of members.slice(0, 25).entries()) {
+    await checkIn(dbFor(env, uid), uid, { day: yesterday, passages: [{ book: 'Luke', from: 1, to: 1 }], note: null, photos: [] }, [group.id]);
+    if (i === 0) await checkIn(dbFor(env, uid), uid, { day: yesterday, passages: [{ book: 'Luke', from: 1, to: 2 }], note: 'edited', photos: [] }, [group.id]);
+  }
+  for (const uid of members) {
     await checkIn(
       dbFor(env, uid),
       uid,
-      { day: today, passage: { book: 'Genesis', from: i + 1, to: i + 1 }, note: i === 0 ? 'Day one' : null, photo: null },
+      { day: today, passages: [{ book: 'Luke', from: 2, to: 2 }, { book: 'Psalms', from: 23, to: 23 }], note: null, photos: [] },
       [group.id],
     );
-    const g = await getDoc(doc(dbFor(env, uid), 'groups', group.id));
-    const expected = i === members.length - 1 ? 1 : 0;
-    assert.equal(g.data()!.streak.count, expected, `after ${i + 1} of 12 check-ins`);
   }
-  const week = await once<{ uid: string; day: string }[]>((cb) =>
-    watchGroupCheckIns(dbFor(env, owner), group.id, weekOf(today)[0], cb),
+  const days = await until<ReadersByDay>(
+    (cb) => watchDays(dbFor(env, people[7]), group.id, addDays(today, -6), cb),
+    (d) => (d[today]?.length ?? 0) === 40,
   );
-  assert.equal(week.length, 12);
-  const status = dayStatus(members, week, today);
-  assert.ok(status.everyone);
-  const grid = weekGrid(members, week, weekOf(today));
-  assert.ok(grid.every((row) => row.days[weekOf(today).indexOf(today)]));
+  assert.equal(days[yesterday].length, 25);
+  const counts = countsByDay(days);
+  assert.equal(groupStreak(counts, 40, today), 2);
+  assert.equal(weekInsights(counts, 40, [yesterday, today], today).best, 40);
+  assert.deepEqual((await getProfile(dbFor(env, owner), owner))!.streak, { count: 2, lastDay: today });
+
+  // The feed pages through check-ins newest first.
+  const feed = await once<CheckIn[]>((cb) => watchGroupFeed(dbFor(env, owner), group.id, (items) => cb(items), undefined, 30));
+  assert.equal(feed.length, 30);
+  assert.equal(feed[0].passages.length, 2);
+
+  // Undo takes the reader mark back with the check-in.
+  await undoCheckIn(dbFor(env, people[39]), people[39], today, [group.id]);
+  const afterUndo = await until<ReadersByDay>(
+    (cb) => watchDays(dbFor(env, owner), group.id, today, cb),
+    (d) => (d[today]?.length ?? 0) === 39,
+  );
+  assert.ok(!afterUndo[today].includes(people[39]));
+  await checkIn(dbFor(env, people[39]), people[39], { day: today, passages: [], note: 'read on the bus', photos: [] }, [group.id]);
 
   // Reactions and comments from members.
-  const first = (await recentGroupCheckIns(dbFor(env, members[3]), group.id, 50)).find((c) => c.uid === owner)!;
-  await react(dbFor(env, members[3]), members[3], group.id, first.id, '🙏');
-  await react(dbFor(env, members[4]), members[4], group.id, first.id, '🔥');
-  await react(dbFor(env, members[4]), members[4], group.id, first.id, null);
-  await addComment(dbFor(env, members[5]), members[5], group.id, first.id, 'Amen');
-  const after = (await recentGroupCheckIns(dbFor(env, owner), group.id, 50)).find((c) => c.uid === owner)!;
-  assert.deepEqual(after.reactions, { [members[3]]: '🙏' });
-  assert.equal(after.commentCount, 1);
+  const ownerToday = (await getGroupCheckIn(dbFor(env, people[3]), group.id, `${owner}_${today}`))!;
+  await react(dbFor(env, people[3]), people[3], group.id, ownerToday.id, '🙏');
+  await react(dbFor(env, people[4]), people[4], group.id, ownerToday.id, '🔥');
+  await react(dbFor(env, people[4]), people[4], group.id, ownerToday.id, null);
+  await addComment(dbFor(env, people[5]), people[5], group.id, ownerToday.id, 'Amen');
+  const reacted = (await getGroupCheckIn(dbFor(env, owner), group.id, ownerToday.id))!;
+  assert.deepEqual(reacted.reactions, { [people[3]]: '🙏' });
+  assert.equal(reacted.commentCount, 1);
+  // Comments by blocked people come off the count, counted in groups of 30.
+  const ownerDb = dbFor(env, owner);
+  assert.equal(await countCommentsBy(ownerDb, group.id, ownerToday.id, [people[5]]), 1);
+  assert.equal(await countCommentsBy(ownerDb, group.id, ownerToday.id, [people[6]]), 0);
+  assert.equal(await countCommentsBy(ownerDb, group.id, ownerToday.id, people.slice(6, 40).concat(people[5])), 1);
 
-  // The group thread.
-  await sendMessage(dbFor(env, members[7]), members[7], group.id, 'Genesis 3 hit hard today');
-  const thread = await once<{ text: string }[]>((cb) => watchMessages(dbFor(env, owner), group.id, cb));
-  assert.equal(thread.at(-1)!.text, 'Genesis 3 hit hard today');
+  // The chat takes text, photos and reactions.
+  await sendMessage(dbFor(env, people[7]), people[7], group.id, 'Luke 2 hit hard today');
+  await sendMessage(dbFor(env, people[8]), people[8], group.id, '', 'aGVsbG8=');
+  const thread = await until<Message[]>((cb) => watchMessages(dbFor(env, owner), group.id, cb), (m) => m.length === 2);
+  await reactToMessage(dbFor(env, owner), owner, group.id, thread[0].id, '❤️');
+  const reactedThread = await until<Message[]>(
+    (cb) => watchMessages(dbFor(env, owner), group.id, cb),
+    (m) => Object.keys(m[0]?.reactions ?? {}).length === 1,
+  );
+  assert.equal(reactedThread[1].photo, 'aGVsbG8=');
 
-  // Next day: one person reads, the streak waits; everyone reads, it reaches two.
-  const tomorrow = addDays(today, 1);
-  for (const uid of members) {
-    await checkIn(dbFor(env, uid), uid, { day: tomorrow, passage: null, note: 'read', photo: null }, [group.id]);
-  }
-  const g2 = await getDoc(doc(dbFor(env, owner), 'groups', group.id));
-  assert.deepEqual(g2.data()!.streak, { count: 2, lastDay: tomorrow });
-  const me = await getProfile(dbFor(env, owner), owner);
-  assert.deepEqual(me!.streak, { count: 2, lastDay: tomorrow });
+  // Prayer requests.
+  await addPrayer(dbFor(env, people[9]), people[9], group.id, 'My mom’s surgery on Friday');
+  const prayers = await until<Prayer[]>((cb) => watchPrayers(dbFor(env, owner), group.id, cb), (p) => p.length === 1);
+  await setPraying(dbFor(env, owner), owner, group.id, prayers[0].id, true);
+  await setPraying(dbFor(env, people[10]), people[10], group.id, prayers[0].id, true);
+  await setPrayerStatus(dbFor(env, people[9]), group.id, prayers[0].id, 'answered');
+  await assert.rejects(setPrayerStatus(dbFor(env, people[10]), group.id, prayers[0].id, 'archived'));
+  const answered = await until<Prayer[]>((cb) => watchPrayers(dbFor(env, owner), group.id, cb), (p) => p[0]?.status === 'answered');
+  assert.equal(Object.keys(answered[0].praying).length, 2);
 
-  // A member leaves, which frees a seat for the thirteenth person.
-  await leaveGroup(dbFor(env, members[11]), members[11], group.id);
-  assert.deepEqual(await addMembers(dbFor(env, owner), owner, group.id, [thirteenth]), {
-    added: [thirteenth],
-    full: [],
-    failed: [],
-  });
-  assert.ok(await shareCheckInWithGroup(dbFor(env, thirteenth), thirteenth, today, group.id) === false);
+  // Nudges: one per sender per day, only between members.
+  assert.equal(await sendNudge(dbFor(env, people[2]), people[2], people[40], group.id, today), false, 'not a member yet');
+  await joinGroupByCode(dbFor(env, people[40]), me(people[40]), group.inviteCode);
+  assert.equal(await sendNudge(dbFor(env, people[2]), people[2], people[40], group.id, today), true);
+  assert.equal(await sendNudge(dbFor(env, people[2]), people[2], people[40], group.id, today), false);
+  const nudges = await once<Nudge[]>((cb) => watchMyNudges(dbFor(env, people[40]), people[40], today, cb));
+  assert.deepEqual(nudges.map((n) => n.from), [people[2]]);
+
+  // A newcomer can share today's check-in with the group after joining.
+  await checkIn(dbFor(env, people[41]), people[41], { day: today, passages: [], note: 'first day', photos: [] }, []);
+  await joinGroupByCode(dbFor(env, people[41]), me(people[41]), group.inviteCode);
+  assert.equal(await shareCheckInWithGroup(dbFor(env, people[41]), people[41], today, group.id), true);
+  assert.equal(await shareCheckInWithGroup(dbFor(env, people[41]), people[41], today, group.id), false);
+
+  // Renaming follows into the member list.
+  await renameProfile(dbFor(env, people[6]), people[6], 'Sam', [group.id]);
+  assert.equal((await getMember(dbFor(env, owner), group.id, people[6]))!.name, 'Sam');
+  await renameProfile(dbFor(env, people[6]), people[6], names[people[6]], [group.id]);
+
+  // A reading plan for the group.
+  const plan = planFromPreset(PLAN_PRESETS.find((p) => p.key === 'gospels-30')!, today);
+  await updateGroup(dbFor(env, owner), group, { plan, description: 'Gospels together' });
+  const g = await getDoc(doc(dbFor(env, people[11]), 'groups', group.id));
+  assert.equal(g.data()!.plan.days, 30);
 });
 
-test('only friends can be added, and a changed code stops working', async () => {
-  const owner = people[13];
-  const group = await createGroup(dbFor(env, owner), owner, 'Morning', seeded(7));
-  const stranger = people[2];
-  assert.deepEqual(await addMembers(dbFor(env, owner), owner, group.id, [stranger]), {
-    added: [],
-    full: [],
-    failed: [stranger],
-  });
-  const fresh = await newInviteCode(dbFor(env, owner), group, seeded(8));
+test('a group that approves new members: requests, admins and removal', async () => {
+  const owner = people[42];
+  const group = await createGroup(dbFor(env, owner), me(owner), { name: 'Leaders', joinMode: 'approval' }, seeded(7));
+  const asker = people[43];
+  const r = await joinGroupByCode(dbFor(env, asker), me(asker), group.inviteCode);
+  assert.equal(r.outcome, 'requested');
+  assert.ok(await hasPendingRequest(dbFor(env, asker), asker, group.id));
+  const requests = await once<JoinRequest[]>((cb) => watchRequests(dbFor(env, owner), group.id, cb));
+  assert.deepEqual(requests.map((q) => q.uid), [asker]);
+  await approveRequest(dbFor(env, owner), group.id, requests[0]);
+  assert.equal((await getMember(dbFor(env, owner), group.id, asker))!.via, 'request');
+
+  // A member can't add friends to an approval group; an admin can.
+  const friend = people[44];
+  await befriend(asker, friend);
+  assert.deepEqual(await addMembers(dbFor(env, asker), group.id, [me(friend)]), { added: [], failed: [friend] });
+  await setRole(dbFor(env, owner), group.id, asker, 'admin');
+  assert.deepEqual(await addMembers(dbFor(env, asker), group.id, [me(friend)]), { added: [friend], failed: [] });
+
+  // An admin removes a member; a changed code stops working.
+  await removeMember(dbFor(env, asker), group.id, friend);
+  assert.ok(!(await getMyGroups(dbFor(env, friend), friend)).some((x) => x.id === group.id));
+  const fresh = await newInviteCode(dbFor(env, asker), group, seeded(8));
   assert.notEqual(fresh, group.inviteCode);
-  await assert.rejects(joinGroupByCode(dbFor(env, stranger), stranger, group.inviteCode), /No group has that code/);
-  await joinGroupByCode(dbFor(env, stranger), stranger, fresh);
-  await removeMember(dbFor(env, owner), group.id, stranger);
-  const groups = await getMyGroups(dbFor(env, stranger), stranger);
-  assert.ok(!groups.some((g) => g.id === group.id));
+  await assert.rejects(joinGroupByCode(dbFor(env, friend), me(friend), group.inviteCode), /No group has that code/);
+
+  // Ownership moves to another member.
+  await transferOwnership(dbFor(env, owner), group, asker);
+  const g = await getDoc(doc(dbFor(env, asker), 'groups', group.id));
+  assert.equal(g.data()!.ownerId, asker);
 });
 
 test('friends see each other’s check-ins; undo removes them', async () => {
   const [a, b] = people; // friends from the earlier test
   const day = addDays(today, 5);
-  await checkIn(dbFor(env, a), a, { day, passage: { book: 'Psalms', from: 23, to: 23 }, note: null, photo: 'aGVsbG8=' }, []);
+  const passages = [{ book: 'Psalms', from: 23, to: 23 }, { book: 'John', from: 3, to: 3, verses: { from: 16, to: 21 } }];
+  await checkIn(dbFor(env, a), a, { day, passages, note: null, photos: ['aGVsbG8=', 'd29ybGQ='] }, []);
   const seen = await recentFriendCheckIns(dbFor(env, b), a, 5);
   assert.equal(seen[0].day, day);
-  assert.equal(seen[0].photo, 'aGVsbG8=');
+  assert.deepEqual(seen[0].photos, ['aGVsbG8=', 'd29ybGQ=']);
+  assert.deepEqual(seen[0].passages, passages);
+  // The Today screen's friends list reads each friend's check-in for the day.
+  const onDay = await friendsCheckInsOn(dbFor(env, b), [a], day);
+  assert.equal(onDay[a]?.day, day);
+  // The profile calendar loads a month at a time.
+  assert.deepEqual((await checkInsBetween(dbFor(env, a), a, addDays(day, -3), day)).map((c) => c.day), [day]);
+  assert.deepEqual(await checkInsBetween(dbFor(env, a), a, addDays(day, 1), addDays(day, 30)), []);
   await undoCheckIn(dbFor(env, a), a, day, []);
   const after = await recentFriendCheckIns(dbFor(env, b), a, 5);
   assert.ok(!after.some((c) => c.day === day));
+  assert.equal((await friendsCheckInsOn(dbFor(env, b), [a], day))[a], null);
+});
+
+test('logging a quiet time adds photos to a day, up to three, and the group copy follows', async () => {
+  const owner = people[12];
+  const group = await createGroup(dbFor(env, owner), me(owner), { name: 'Photo days', description: '' }, seeded(57));
+  const day = addDays(today, 9);
+  await checkIn(dbFor(env, owner), owner, { day, passages: [], note: null, photos: ['YQ=='] }, [group.id]);
+  const shared = await groupsWithCheckIn(dbFor(env, owner), owner, day, [group.id]);
+  assert.deepEqual(shared, [group.id]);
+  await checkIn(dbFor(env, owner), owner, { day, passages: [], note: null, photos: ['YQ==', 'Yg=='] }, shared);
+  assert.deepEqual((await getMyCheckIn(dbFor(env, owner), owner, day))?.photos, ['YQ==', 'Yg==']);
+  assert.deepEqual((await getGroupCheckIn(dbFor(env, owner), group.id, `${owner}_${day}`))?.photos, ['YQ==', 'Yg==']);
+  await assert.rejects(
+    checkIn(dbFor(env, owner), owner, { day, passages: [], note: null, photos: ['a', 'b', 'c', 'd'] }, shared),
+    /up to 3 photos/,
+  );
+  await undoCheckIn(dbFor(env, owner), owner, day, [group.id]);
+  assert.deepEqual(await groupsWithCheckIn(dbFor(env, owner), owner, day, [group.id]), []);
+  // A check-in saved before photo lists reads as a list of one.
+  const old = addDays(today, 10);
+  await setDoc(doc(dbFor(env, owner), 'users', owner, 'checkins', old), { uid: owner, day: old, passages: [], note: null, photo: 'Yw==', createdAt: serverTimestamp() });
+  assert.deepEqual((await getMyCheckIn(dbFor(env, owner), owner, old))?.photos, ['Yw==']);
+});
+
+test('blocking ends a friendship and stays private; unblocking clears it; reports are sent as you', async () => {
+  // People of their own, so no other test's friendships count.
+  const [blocker, other] = ['blocker', 'blocked-person'];
+  await createProfile(dbFor(env, blocker), blocker, 'Bea', seeded(71));
+  await createProfile(dbFor(env, other), other, 'Otto', seeded(72));
+  await befriend(blocker, other);
+  const db = dbFor(env, blocker);
+  const blockedNow = () => once<string[]>((cb) => watchBlocked(db, blocker, cb));
+
+  await blockPerson(db, blocker, other, { blockedCount: 0, friendship: true });
+  assert.ok(!(await areFriends(db, blocker, other)));
+  assert.deepEqual(await blockedNow(), [other]);
+  await assert.rejects(blockPerson(db, blocker, blocker, { blockedCount: 1, friendship: false }), /yourself/);
+  await assert.rejects(blockPerson(db, blocker, 'someone', { blockedCount: 500, friendship: false }), /Unblock someone first/);
+
+  await unblockPerson(db, blocker, other);
+  assert.deepEqual(await blockedNow(), []);
+
+  await sendReport(db, blocker, { kind: 'profile', about: other, path: `users/${other}`, text: 'Otto' }, 'spam');
+  let sent: Record<string, unknown>[] = [];
+  await env.withSecurityRulesDisabled(async (context) => {
+    const snap = await getDocs(query(collection(context.firestore(), 'reports'), where('reporter', '==', blocker)));
+    sent = snap.docs.map((d) => d.data());
+  });
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].about, other);
+  assert.equal(sent[0].reason, 'spam');
+  assert.equal(sent[0].kind, 'profile');
+});
+
+test('logging counts toward lifetime reading and the longest streak, and keeps both', async () => {
+  // Someone new, so no earlier test's reading counts.
+  const reader = 'lifetime-reader';
+  await createProfile(dbFor(env, reader), reader, 'Lee', seeded(70));
+  const stats = async () => {
+    const data = (await getDoc(doc(dbFor(env, reader), 'users', reader, 'settings', 'stats'))).data()!;
+    return { ...readingTotals(decodeChapters(String(data.chapters))), longest: Number(data.longestStreak) };
+  };
+  const start = addDays(today, -20);
+  for (let i = 0; i < 3; i += 1) {
+    await checkIn(dbFor(env, reader), reader, { day: addDays(start, i), passages: [{ book: 'Jude', from: 1, to: 1 }, { book: 'John', from: i + 1, to: i + 1 }], note: null, photos: [] }, []);
+  }
+  assert.deepEqual(await stats(), { chapters: 4, books: 1, share: 4 / 1189, longest: 3 });
+  // A gap breaks the current streak; the longest stays, and earlier chapters stay read.
+  await checkIn(dbFor(env, reader), reader, { day: today, passages: [{ book: 'John', from: 21, to: 21 }], note: null, photos: [] }, []);
+  assert.equal((await getProfile(dbFor(env, reader), reader))!.streak.count, 1);
+  assert.deepEqual(await stats(), { chapters: 5, books: 1, share: 5 / 1189, longest: 3 });
+  await undoCheckIn(dbFor(env, reader), reader, addDays(start, 2), []);
+  assert.equal((await stats()).chapters, 5, 'undoing a day keeps what was already counted');
 });
 
 test('an owner who leaves hands the group on; deleting an account clears its data', async () => {
-  const [owner, other] = [people[12], people[13]];
-  const group = await createGroup(dbFor(env, owner), owner, 'Pair', seeded(21));
-  await joinGroupByCode(dbFor(env, other), other, group.inviteCode);
-  await leaveGroup(dbFor(env, owner), owner, group.id);
+  const [owner, other] = [people[43], people[44]];
+  const group = await createGroup(dbFor(env, owner), me(owner), { name: 'Pair' }, seeded(21));
+  await joinGroupByCode(dbFor(env, other), me(other), group.inviteCode);
+  await leaveGroup(dbFor(env, owner), owner, group);
   const snap = await getDoc(doc(dbFor(env, other), 'groups', group.id));
   assert.equal(snap.data()!.ownerId, other);
+  const handed = { ...group, ownerId: other };
 
-  await joinGroupByCode(dbFor(env, owner), owner, group.inviteCode);
-  await checkIn(dbFor(env, other), other, { day: today, passage: null, note: 'x', photo: null }, [group.id]);
-  await checkIn(dbFor(env, owner), owner, { day: today, passage: null, note: 'y', photo: null }, [group.id]);
+  await joinGroupByCode(dbFor(env, owner), me(owner), group.inviteCode);
+  await checkIn(dbFor(env, other), other, { day: today, passages: [], note: 'x', photos: [] }, [group.id]);
+  await checkIn(dbFor(env, owner), owner, { day: today, passages: [], note: 'y', photos: [] }, [group.id]);
   await addComment(dbFor(env, other), other, group.id, `${owner}_${today}`, 'Amen');
   await sendMessage(dbFor(env, other), other, group.id, 'See you tomorrow');
+  await addPrayer(dbFor(env, other), other, group.id, 'Exams');
   const code = (await getProfile(dbFor(env, other), other))!.friendCode;
+  const statsOf = (uid: string) => getDoc(doc(dbFor(env, uid), 'users', uid, 'settings', 'stats'));
+  assert.ok((await statsOf(other)).exists(), 'logging counted lifetime reading');
   await deleteMyData(dbFor(env, other), other);
-  const left = await recentGroupCheckIns(dbFor(env, owner), group.id, 10);
-  assert.deepEqual(left.map((c) => c.uid), [owner]);
-  assert.equal(left[0].commentCount, 0);
-  const messages = await once<{ uid: string }[]>((cb) => watchMessages(dbFor(env, owner), group.id, cb));
-  assert.equal(messages.length, 0);
+  assert.ok(!(await statsOf(other)).exists(), 'deleting the account removes it');
+
+  const page = await once<CheckIn[]>((cb) => watchGroupFeed(dbFor(env, owner), group.id, (items) => cb(items)));
+  assert.deepEqual(page.map((c) => c.uid), [owner]);
+  assert.equal(page[0].commentCount, 0);
+  const days = await once<ReadersByDay>((cb) => watchDays(dbFor(env, owner), group.id, today, cb));
+  assert.deepEqual(days[today], [owner]);
+  assert.equal((await once<Message[]>((cb) => watchMessages(dbFor(env, owner), group.id, cb))).length, 0);
+  assert.equal((await once<Prayer[]>((cb) => watchPrayers(dbFor(env, owner), group.id, cb))).length, 0);
   assert.equal(await getProfile(dbFor(env, owner), other), null);
-  assert.equal((await getMyGroups(dbFor(env, other), other)).length, 0);
-  const codeDoc = await getDoc(doc(dbFor(env, owner), 'friendCodes', code));
-  assert.ok(!codeDoc.exists());
+  assert.ok(!(await getMyGroups(dbFor(env, other), other)).some((x) => x.id === group.id));
+  assert.ok(!(await getDoc(doc(dbFor(env, owner), 'friendCodes', code))).exists());
+  const g = await getDoc(doc(dbFor(env, owner), 'groups', group.id));
+  assert.equal(g.data()!.ownerId, owner, 'the remaining member owns it');
+
+  // Deleting the group removes everything in it.
+  await deleteGroup(dbFor(env, owner), owner, { ...handed, ownerId: owner });
+  assert.equal(await lookupGroupCode(dbFor(env, owner), group.inviteCode), null);
+  assert.ok(!(await getMyGroups(dbFor(env, owner), owner)).some((x) => x.id === group.id));
+  void groupCheckInsPage;
 });

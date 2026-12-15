@@ -1,0 +1,59 @@
+// The Terms of Use and Privacy Policy, and the website built from them.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { buildSite, readSettings, type SiteSettings } from '../scripts/build-site.ts';
+import { MINIMUM_AGE, privacyPolicy, termsOfUse } from '../src/legal.ts';
+
+const settings: SiteSettings = { supportEmail: 'help@example.com', appStoreUrl: null, testflightUrl: null };
+const text = (doc: ReturnType<typeof termsOfUse>) => JSON.stringify(doc);
+
+test('the terms say there is no tolerance for objectionable content, give an age and a contact', () => {
+  const terms = text(termsOfUse('help@example.com'));
+  assert.match(terms, /no tolerance for objectionable content or abusive users/);
+  assert.match(terms, /within 24 hours/);
+  assert.match(terms, new RegExp(`at least ${MINIMUM_AGE}`));
+  assert.match(terms, /help@example\.com/);
+  assert.match(terms, /between you and Wellspring, not Apple/);
+  assert.match(text(termsOfUse(null)), /support link on Wellspring’s App Store page/);
+});
+
+test('the privacy policy covers what is kept, who sees it and how to delete it', () => {
+  const policy = text(privacyPolicy('help@example.com'));
+  for (const phrase of ['no tracking', 'Sign in with Apple', 'Google Firebase', 'Delete account', 'Reports stay', `under ${MINIMUM_AGE}`, 'help@example.com']) {
+    assert.ok(policy.includes(phrase), phrase);
+  }
+});
+
+test('the site builds every page with the support address and policies', () => {
+  const out = mkdtempSync(join(tmpdir(), 'site-'));
+  const files = buildSite(out, settings);
+  assert.deepEqual(files.sort(), ['404.html', 'icon.png', 'index.html', 'join.html', 'privacy.html', 'terms.html']);
+  const read = (name: string) => readFileSync(join(out, name), 'utf8');
+  assert.match(read('index.html'), /mailto:help@example\.com/);
+  assert.match(read('index.html'), /Report a post or a person/);
+  assert.match(read('terms.html'), /no tolerance for objectionable content/);
+  assert.match(read('privacy.html'), /<h1>Privacy Policy<\/h1>/);
+  assert.match(read('join.html'), /lamplight/);
+  for (const name of files.filter((f) => f.endsWith('.html'))) {
+    assert.doesNotMatch(read(name), /undefined|\bnull\b|\[object/, name);
+  }
+  // No store link until one is set.
+  assert.doesNotMatch(read('index.html'), /App Store<\/a>|TestFlight<\/a>/);
+  buildSite(out, { ...settings, appStoreUrl: 'https://apps.apple.com/app/id123' });
+  assert.match(read('index.html'), /href="https:\/\/apps\.apple\.com\/app\/id123">Get Wellspring on the App Store/);
+  assert.match(read('join.html'), /class="button secondary" href="https:\/\/apps\.apple\.com\/app\/id123"/);
+});
+
+test('site settings come from the environment, then .env, and need a support address', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'env-'));
+  const envFile = join(dir, '.env');
+  writeFileSync(envFile, 'EXPO_PUBLIC_SUPPORT_EMAIL="file@example.com"\nEXPO_PUBLIC_APP_STORE_URL=\n');
+  assert.equal(readSettings({}, envFile).supportEmail, 'file@example.com');
+  assert.equal(readSettings({}, envFile).appStoreUrl, null);
+  assert.equal(readSettings({ EXPO_PUBLIC_SUPPORT_EMAIL: 'env@example.com' }, envFile).supportEmail, 'env@example.com');
+  assert.throws(() => readSettings({}, join(dir, 'missing.env')), /EXPO_PUBLIC_SUPPORT_EMAIL/);
+  assert.throws(() => readSettings({ EXPO_PUBLIC_SUPPORT_EMAIL: 'not an email' }, join(dir, 'missing.env')), /EXPO_PUBLIC_SUPPORT_EMAIL/);
+});

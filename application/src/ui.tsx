@@ -1,6 +1,10 @@
+// The app's building blocks, drawn only from the tokens in theme.ts: text, the page, cards,
+// buttons, icon buttons, fields, toggles, avatars and rows. Every screen builds from these.
 import React from 'react';
 import {
   ActivityIndicator,
+  Animated,
+  Easing,
   Image,
   Pressable,
   ScrollView,
@@ -8,7 +12,6 @@ import {
   Text,
   TextInput,
   View,
-  useColorScheme,
   type ScrollViewProps,
   type StyleProp,
   type TextInputProps,
@@ -17,21 +20,67 @@ import {
   type ViewStyle,
 } from 'react-native';
 import * as Haptics from 'expo-haptics';
+import { BlurView } from 'expo-blur';
+import { GlassView, isLiquidGlassAvailable } from 'expo-glass-effect';
 import { SymbolView, type SymbolViewProps } from 'expo-symbols';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { avatarHue, initials } from './domain/groups.ts';
-import { dark, light, margin, radius, space, type, type Palette, type TypeVariant } from './theme.ts';
+import { useProfileColor } from './session.tsx';
+import { glows, margin, motion, palette, profileColors, radius, sizes, space, typography, type Palette, type TypeVariant } from './theme.ts';
 
-export function useTheme() {
-  const isDark = useColorScheme() === 'dark';
-  return { isDark, palette: isDark ? dark : light };
+export type IconName = SymbolViewProps['name'];
+type Tone = keyof Palette;
+
+/** The page: the background color with its soft top glow and faint lower-right blue glow. */
+export function PageBackground() {
+  return <View style={[StyleSheet.absoluteFill, { backgroundColor: palette.background, backgroundImage: glows.page, pointerEvents: 'none' }]} />;
 }
 
-type TProps = TextProps & { variant?: TypeVariant; color?: keyof Palette; align?: TextStyle['textAlign'] };
+/**
+ * Translucent glass with a thin light border, `height` tall. Round ends unless `corner` is given.
+ * Where Liquid Glass isn't available, a frosted fill stands in.
+ */
+export function Glass({ height, corner, style, children }: {
+  height: number;
+  corner?: number;
+  style?: StyleProp<ViewStyle>;
+  children: React.ReactNode;
+}) {
+  const glass = isLiquidGlassAvailable();
+  const round = corner ?? height / 2;
+  return (
+    <View
+      style={[
+        {
+          height,
+          minWidth: height,
+          borderRadius: round,
+          borderWidth: 1,
+          borderColor: palette.border,
+          overflow: 'hidden',
+          backgroundColor: glass ? 'transparent' : palette.sheet,
+          alignItems: 'center',
+          justifyContent: 'center',
+        },
+        style,
+      ]}
+    >
+      {glass ? (
+        <GlassView glassEffectStyle="regular" style={[StyleSheet.absoluteFill, { borderRadius: round }]} />
+      ) : (
+        <BlurView intensity={40} tint="light" style={StyleSheet.absoluteFill} />
+      )}
+      {children}
+    </View>
+  );
+}
 
-export function T({ variant = 'body', color = 'ink', align, style, ...rest }: TProps) {
-  const { palette } = useTheme();
-  return <Text {...rest} style={[type[variant] as TextStyle, { color: palette[color], textAlign: align }, style]} />;
+type TProps = TextProps & { variant?: TypeVariant; color?: Tone; align?: TextStyle['textAlign'] };
+
+/** Text in one of the type styles. Labels are accent by default; everything else is primary. */
+export function T({ variant = 'body', color, align, style, ...rest }: TProps) {
+  const tone = color ?? (variant === 'label' ? 'accent' : 'textPrimary');
+  return <Text {...rest} style={[typography[variant] as TextStyle, { color: palette[tone], textAlign: align }, style]} />;
 }
 
 export function Screen({
@@ -39,51 +88,131 @@ export function Screen({
   scroll = true,
   padTop = true,
   contentStyle,
+  scrollY,
+  background = true,
   ...rest
-}: { children: React.ReactNode; scroll?: boolean; padTop?: boolean; contentStyle?: StyleProp<ViewStyle> } & ScrollViewProps) {
-  const { palette } = useTheme();
+}: {
+  children: React.ReactNode;
+  scroll?: boolean;
+  padTop?: boolean;
+  /** Off when the page draws its own background with something on it, like Main's tree. */
+  background?: boolean;
+  contentStyle?: StyleProp<ViewStyle>;
+  /** Follows how far the page is scrolled, for content that fades or moves as you scroll. */
+  scrollY?: Animated.Value;
+} & ScrollViewProps) {
   const insets = useSafeAreaInsets();
-  const pad = { paddingTop: padTop ? insets.top + space.md : space.md, paddingBottom: insets.bottom + 96, paddingHorizontal: margin };
-  if (!scroll) return <View style={[{ flex: 1, backgroundColor: palette.paper }, pad, contentStyle]}>{children}</View>;
+  const pad = { paddingTop: padTop ? insets.top + space.md : space.md, paddingBottom: insets.bottom + sizes.tabBar + space.xxl, paddingHorizontal: margin };
+  if (!scroll) {
+    return (
+      <View style={[{ flex: 1 }, pad, contentStyle]}>
+        {background ? <PageBackground /> : null}
+        {children}
+      </View>
+    );
+  }
+  const common = {
+    contentInsetAdjustmentBehavior: padTop ? ('never' as const) : ('automatic' as const),
+    style: { flex: 1 },
+    contentContainerStyle: [pad, contentStyle],
+    keyboardShouldPersistTaps: 'handled' as const,
+  };
   return (
-    <ScrollView
-      contentInsetAdjustmentBehavior={padTop ? 'never' : 'automatic'}
-      style={{ flex: 1, backgroundColor: palette.paper }}
-      contentContainerStyle={[pad, contentStyle]}
-      keyboardShouldPersistTaps="handled"
-      {...rest}
-    >
-      {children}
-    </ScrollView>
+    <View style={{ flex: 1 }}>
+      {background ? <PageBackground /> : null}
+      {scrollY ? (
+        <Animated.ScrollView
+          {...common}
+          scrollEventThrottle={16}
+          onScroll={Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], { useNativeDriver: true })}
+          {...rest}
+        >
+          {children}
+        </Animated.ScrollView>
+      ) : (
+        <ScrollView {...common} {...rest}>
+          {children}
+        </ScrollView>
+      )}
+    </View>
   );
 }
 
+/** Frosted translucent white with a thin border, for any group of content. */
 export function Card({ children, style, onPress, accessibilityLabel }: {
   children: React.ReactNode;
   style?: StyleProp<ViewStyle>;
   onPress?: () => void;
   accessibilityLabel?: string;
 }) {
-  const { palette } = useTheme();
-  const base = [styles.card, { backgroundColor: palette.card, borderColor: palette.divider }, style];
-  if (!onPress) return <View style={base}>{children}</View>;
+  const body = (
+    <>
+      <BlurView intensity={24} tint="light" style={StyleSheet.absoluteFill} />
+      <View style={[StyleSheet.absoluteFill, { backgroundColor: palette.card }]} />
+      {children}
+    </>
+  );
+  if (!onPress) return <View style={[styles.card, style]}>{body}</View>;
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
       onPress={onPress}
-      style={({ pressed }) => [base, pressed && { opacity: 0.85 }]}
+      style={({ pressed }) => [styles.card, style, pressed && styles.pressed]}
     >
-      {children}
+      {body}
     </Pressable>
   );
 }
 
-export function Icon({ name, size = 20, color = 'ink' }: { name: SymbolViewProps['name']; size?: number; color?: keyof Palette }) {
-  const { palette } = useTheme();
+export function Icon({ name, size = sizes.icon, color = 'textPrimary' }: { name: IconName; size?: number; color?: Tone }) {
   return <SymbolView name={name} size={size} tintColor={palette[color]} resizeMode="scaleAspectFit" style={{ width: size, height: size }} />;
 }
 
+/** A round 44 pt button with one icon. `filled` sits on a card-like disc, for use over content. */
+export function IconButton({ icon, label, onPress, color = 'accent', filled, size = sizes.iconButton, style, disabled }: {
+  icon: IconName;
+  /** What it does, for VoiceOver. */
+  label: string;
+  onPress: () => void;
+  color?: Tone;
+  filled?: boolean;
+  size?: number;
+  style?: StyleProp<ViewStyle>;
+  disabled?: boolean;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      disabled={disabled}
+      hitSlop={Math.max(0, (sizes.touch - size) / 2)}
+      onPress={() => {
+        Haptics.selectionAsync().catch(() => undefined);
+        onPress();
+      }}
+      style={({ pressed }) => [
+        {
+          width: size,
+          height: size,
+          borderRadius: radius.round,
+          alignItems: 'center',
+          justifyContent: 'center',
+          backgroundColor: filled ? palette.surface : 'transparent',
+          borderWidth: filled ? 1 : 0,
+          borderColor: palette.border,
+          opacity: disabled ? 0.4 : 1,
+        },
+        pressed && styles.pressed,
+        style,
+      ]}
+    >
+      <Icon name={icon} size={Math.round(size * 0.48)} color={color} />
+    </Pressable>
+  );
+}
+
+/** primary: accent fill, white text. secondary: white with a border. quiet: accent text only. */
 type ButtonKind = 'primary' | 'secondary' | 'quiet' | 'danger';
 
 export function Button({
@@ -98,18 +227,18 @@ export function Button({
   label: string;
   onPress: () => void;
   kind?: ButtonKind;
-  icon?: SymbolViewProps['name'];
+  icon?: IconName;
   busy?: boolean;
   disabled?: boolean;
   style?: StyleProp<ViewStyle>;
 }) {
-  const { palette } = useTheme();
-  const fill = kind === 'primary' ? palette.lamp : kind === 'secondary' ? palette.cardAlt : 'transparent';
-  const text: keyof Palette = kind === 'primary' ? 'onLamp' : kind === 'danger' ? 'danger' : kind === 'quiet' ? 'lampText' : 'ink';
+  const fill = kind === 'primary' ? palette.accent : kind === 'secondary' ? palette.surface : 'transparent';
+  const text: Tone = kind === 'primary' ? 'onAccent' : kind === 'danger' ? 'danger' : 'accent';
   const off = disabled || busy;
   return (
     <Pressable
       accessibilityRole="button"
+      accessibilityLabel={label}
       accessibilityState={{ disabled: !!off, busy: !!busy }}
       disabled={off}
       onPress={() => {
@@ -118,58 +247,195 @@ export function Button({
       }}
       style={({ pressed }) => [
         styles.button,
-        { backgroundColor: fill, opacity: off ? 0.5 : pressed ? 0.8 : 1 },
+        { backgroundColor: fill, opacity: off ? 0.5 : 1 },
+        kind === 'secondary' ? styles.buttonBorder : null,
         kind === 'quiet' || kind === 'danger' ? styles.buttonQuiet : null,
+        pressed && styles.pressed,
         style,
       ]}
     >
       {busy ? (
         <ActivityIndicator color={palette[text]} />
       ) : (
-        <View style={styles.row}>
+        <View style={[styles.row, { gap: space.sm }]}>
           {icon ? <Icon name={icon} size={18} color={text} /> : null}
-          <T variant="bodyStrong" color={text} style={icon ? { marginLeft: space.sm } : null}>
-            {label}
-          </T>
+          <T variant="bodyStrong" color={text}>{label}</T>
         </View>
       )}
     </Pressable>
   );
 }
 
-export function Field(props: TextInputProps & { label?: string }) {
-  const { palette } = useTheme();
-  const { label, style, ...rest } = props;
+type ButtonProps = Omit<React.ComponentProps<typeof Button>, 'kind'>;
+export const PrimaryButton = (p: ButtonProps) => <Button {...p} kind="primary" />;
+export const SecondaryButton = (p: ButtonProps) => <Button {...p} kind="secondary" />;
+export const TextButton = (p: ButtonProps) => <Button {...p} kind="quiet" />;
+
+const TOGGLE = { width: 51, height: 31, thumb: 27 } as const;
+const TOGGLE_TRAVEL = TOGGLE.width - TOGGLE.thumb - (TOGGLE.height - TOGGLE.thumb);
+
+/**
+ * On in accent, off in the status gray, with a white thumb that slides across. Drawn here rather
+ * than with the system switch, which tints its off track darker than the status gray.
+ */
+export function Toggle({ value, onChange, label, disabled }: { value: boolean; onChange: (v: boolean) => void; label: string; disabled?: boolean }) {
+  const [on] = React.useState(() => new Animated.Value(value ? 1 : 0));
+  React.useEffect(() => {
+    Animated.timing(on, { toValue: value ? 1 : 0, duration: motion.fade, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
+  }, [value, on]);
+  const inset = (TOGGLE.height - TOGGLE.thumb) / 2;
   return (
-    <View style={{ marginTop: space.md }}>
-      {label ? <T variant="label" color="inkSoft" style={{ marginBottom: space.xs }}>{label}</T> : null}
-      <TextInput
-        placeholderTextColor={palette.inkFaint}
-        {...rest}
-        style={[styles.field, { backgroundColor: palette.card, color: palette.ink, borderColor: palette.divider }, style]}
+    <Pressable
+      accessibilityRole="switch"
+      accessibilityLabel={label}
+      accessibilityState={{ checked: value, disabled }}
+      disabled={disabled}
+      onPress={() => {
+        Haptics.selectionAsync();
+        onChange(!value);
+      }}
+      hitSlop={{ top: (sizes.touch - TOGGLE.height) / 2, bottom: (sizes.touch - TOGGLE.height) / 2, left: space.sm, right: space.sm }}
+      style={{ width: TOGGLE.width, height: TOGGLE.height, borderRadius: radius.round, backgroundColor: palette.statusGray, opacity: disabled ? 0.5 : 1 }}
+    >
+      <Animated.View style={[StyleSheet.absoluteFill, { borderRadius: radius.round, backgroundColor: palette.accent, opacity: on }]} />
+      <Animated.View
+        style={{
+          position: 'absolute',
+          top: inset,
+          left: inset,
+          width: TOGGLE.thumb,
+          height: TOGGLE.thumb,
+          borderRadius: radius.round,
+          backgroundColor: palette.surface,
+          borderWidth: StyleSheet.hairlineWidth,
+          borderColor: palette.border,
+          transform: [{ translateX: on.interpolate({ inputRange: [0, 1], outputRange: [0, TOGGLE_TRAVEL] }) }],
+        }}
       />
+    </Pressable>
+  );
+}
+
+/** A labeled setting with a toggle at its right. */
+export function ToggleRow({ title, subtitle, value, onChange, disabled }: {
+  title: string;
+  subtitle?: string;
+  value: boolean;
+  onChange: (v: boolean) => void;
+  disabled?: boolean;
+}) {
+  return (
+    <View style={[styles.row, { gap: space.md, minHeight: sizes.touch }]}>
+      <View style={{ flex: 1 }}>
+        <T variant="bodyStrong">{title}</T>
+        {subtitle ? <T variant="caption" color="textSecondary">{subtitle}</T> : null}
+      </View>
+      <Toggle value={value} onChange={onChange} label={title} disabled={disabled} />
     </View>
   );
 }
 
-export function Avatar({ uid, name, size = 36, done }: { uid: string; name: string; size?: number; done?: boolean }) {
-  const { palette, isDark } = useTheme();
-  const hue = avatarHue(uid);
+/** White, round-cornered, with its label above. */
+export function Field(props: TextInputProps & { label?: string }) {
+  const { label, style, ...rest } = props;
   return (
-    <View
-      accessibilityLabel={done === undefined ? name : `${name}, ${done ? 'read today' : 'not yet today'}`}
-      style={{
-        width: size,
-        height: size,
-        borderRadius: size / 2,
-        backgroundColor: `hsl(${hue}, 45%, ${isDark ? 32 : 82}%)`,
-        alignItems: 'center',
-        justifyContent: 'center',
-        borderWidth: done ? 2.5 : 0,
-        borderColor: palette.done,
-      }}
-    >
-      <Text style={{ fontSize: size * 0.38, fontWeight: '700', color: `hsl(${hue}, 40%, ${isDark ? 88 : 24}%)` }}>{initials(name)}</Text>
+    <View style={{ marginTop: space.md }}>
+      {label ? <T variant="label" style={{ marginBottom: space.xs }}>{label}</T> : null}
+      <TextInput placeholderTextColor={palette.iconInactive} selectionColor={palette.accent} {...rest} style={[styles.field, style]} />
+    </View>
+  );
+}
+
+/**
+ * A face: the photo, or initials on the person's profile color. Always fully round. `color`
+ * previews a profile color before it's saved.
+ */
+/** The profile color someone has until they choose one: an index into profileColors. */
+export function defaultProfileColor(uid: string): number {
+  return avatarHue(uid) % profileColors.length;
+}
+
+export function Avatar({ uid, name, size = 36, photo, color: preview }: { uid: string; name: string; size?: number; photo?: string | null; color?: number | null }) {
+  const saved = useProfileColor(uid);
+  const chosen = preview !== undefined ? preview : saved;
+  const color = profileColors[chosen ?? defaultProfileColor(uid)];
+  const frame = { width: size, height: size, borderRadius: radius.round, overflow: 'hidden' as const };
+  if (photo) {
+    return (
+      <View accessibilityLabel={name} style={frame}>
+        <Image source={{ uri: `data:image/jpeg;base64,${photo}` }} style={{ width: '100%', height: '100%' }} />
+      </View>
+    );
+  }
+  return (
+    <View accessibilityLabel={name} style={[frame, { backgroundColor: color, alignItems: 'center', justifyContent: 'center' }]}>
+      <Text style={[typography.bodyStrong, { fontSize: size * 0.38, lineHeight: size * 0.5, color: palette.onAccent }]}>{initials(name)}</Text>
+    </View>
+  );
+}
+
+/** A thin line between rows in a card. */
+export function Divider() {
+  return <View style={{ height: 1, backgroundColor: palette.border, marginVertical: space.xs }} />;
+}
+
+/** A list row: leading view, title and subtitle, trailing view. */
+export function Row({ leading, title, subtitle, trailing, onPress, accessibilityLabel }: {
+  leading?: React.ReactNode;
+  title: string;
+  subtitle?: string;
+  trailing?: React.ReactNode;
+  onPress?: () => void;
+  accessibilityLabel?: string;
+}) {
+  const body = (
+    <View style={[styles.row, { gap: space.md, paddingVertical: space.sm, minHeight: sizes.touch }]}>
+      {leading}
+      <View style={{ flex: 1 }}>
+        <T variant="bodyStrong" numberOfLines={1}>{title}</T>
+        {subtitle ? <T variant="caption" color="textSecondary" numberOfLines={2}>{subtitle}</T> : null}
+      </View>
+      {trailing}
+    </View>
+  );
+  if (!onPress) return body;
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={accessibilityLabel ?? title} onPress={onPress} style={({ pressed }) => pressed && styles.pressed}>
+      {body}
+    </Pressable>
+  );
+}
+
+/** The chevron at the end of a row that opens something. */
+export function Chevron() {
+  return <Icon name="chevron.right" size={14} color="iconInactive" />;
+}
+
+/** A row of choices, one selected. */
+export function Segmented<V extends string>({ value, options, onChange }: {
+  value: V;
+  options: readonly { value: V; label: string }[];
+  onChange: (v: V) => void;
+}) {
+  return (
+    <View style={[styles.row, { backgroundColor: palette.track, borderRadius: radius.control, padding: 3, marginTop: space.md }]}>
+      {options.map((o) => {
+        const on = o.value === value;
+        return (
+          <Pressable
+            key={o.value}
+            accessibilityRole="button"
+            accessibilityState={{ selected: on }}
+            onPress={() => {
+              Haptics.selectionAsync().catch(() => undefined);
+              onChange(o.value);
+            }}
+            style={{ flex: 1, minHeight: 36, justifyContent: 'center', borderRadius: radius.control - 3, alignItems: 'center', backgroundColor: on ? palette.surface : 'transparent' }}
+          >
+            <T variant="captionStrong" color={on ? 'textPrimary' : 'textSecondary'}>{o.label}</T>
+          </Pressable>
+        );
+      })}
     </View>
   );
 }
@@ -177,30 +443,59 @@ export function Avatar({ uid, name, size = 36, done }: { uid: string; name: stri
 export function Photo({ base64, height = 220 }: { base64: string; height?: number }) {
   return (
     <Image
-      accessibilityLabel="Check-in photo"
+      accessibilityLabel="Quiet time photo"
       source={{ uri: `data:image/jpeg;base64,${base64}` }}
-      style={{ width: '100%', height, borderRadius: radius.md }}
+      style={{ width: '100%', height, borderRadius: radius.control }}
       resizeMode="cover"
     />
   );
 }
 
-export function SectionTitle({ children, action }: { children: string; action?: React.ReactNode }) {
+/** A QT's photos: one fills the width; more sit side by side. */
+export function Photos({ photos, height = 220 }: { photos: readonly string[]; height?: number }) {
+  if (photos.length === 0) return null;
+  if (photos.length === 1) return <Photo base64={photos[0]} height={height} />;
   return (
-    <View style={[styles.row, { justifyContent: 'space-between', marginTop: space.xl, marginBottom: space.sm }]}>
-      <T variant="label" color="inkSoft">{children}</T>
+    <View style={{ flexDirection: 'row', gap: space.xs }}>
+      {photos.map((p, i) => (
+        <View key={i} style={{ flex: 1 }}>
+          <Photo base64={p} height={Math.round(height * 0.75)} />
+        </View>
+      ))}
+    </View>
+  );
+}
+
+/** A heading over a part of a page, with an optional action at its right. */
+export function SectionTitle({ children, action, badge }: { children: string; action?: React.ReactNode; badge?: React.ReactNode }) {
+  return (
+    <View style={[styles.row, { justifyContent: 'space-between', marginTop: space.xl, marginBottom: space.sm, minHeight: sizes.touch - space.sm }]}>
+      <View style={[styles.row, { gap: space.sm, flexShrink: 1 }]}>
+        <T variant="heading" numberOfLines={1} style={{ flexShrink: 1 }}>{children}</T>
+        {badge}
+      </View>
       {action}
     </View>
   );
 }
 
-export function Pill({ label, tone = 'lamp' }: { label: string; tone?: 'lamp' | 'done' | 'soft' }) {
-  const { palette } = useTheme();
-  const bg = tone === 'lamp' ? palette.lamp : tone === 'done' ? palette.done : palette.cardAlt;
-  const fg: keyof Palette = tone === 'soft' ? 'inkSoft' : tone === 'lamp' ? 'onLamp' : 'card';
+/** A card's title, at the top inside the card. */
+export function CardTitle({ children, action }: { children: string; action?: React.ReactNode }) {
   return (
-    <View style={{ backgroundColor: bg, borderRadius: radius.pill, paddingHorizontal: 10, paddingVertical: 3 }}>
-      <T variant="caption" color={fg} style={{ fontWeight: '700' }}>{label}</T>
+    <View style={[styles.row, { justifyContent: 'space-between', marginBottom: space.md }]}>
+      <T variant="heading">{children}</T>
+      {action}
+    </View>
+  );
+}
+
+/** A small rounded tag, such as a book you read. */
+export function Chip({ label, tone = 'plain' }: { label: string; tone?: 'plain' | 'accent' | 'complete' }) {
+  const bg = tone === 'plain' ? palette.track : tone === 'accent' ? palette.accent : palette.complete;
+  const fg: Tone = tone === 'plain' ? 'textPrimary' : tone === 'accent' ? 'onAccent' : 'onComplete';
+  return (
+    <View style={{ backgroundColor: bg, borderRadius: radius.round, paddingHorizontal: space.md, paddingVertical: space.xs }}>
+      <T variant="captionStrong" color={fg}>{label}</T>
     </View>
   );
 }
@@ -209,25 +504,39 @@ export function Empty({ title, body, children }: { title: string; body?: string;
   return (
     <Card style={{ alignItems: 'center', paddingVertical: space.xl }}>
       <T variant="heading" align="center">{title}</T>
-      {body ? <T color="inkSoft" align="center" style={{ marginTop: space.sm }}>{body}</T> : null}
+      {body ? <T color="textSecondary" align="center" style={{ marginTop: space.sm }}>{body}</T> : null}
       {children ? <View style={{ marginTop: space.lg, alignSelf: 'stretch' }}>{children}</View> : null}
     </Card>
   );
 }
 
 export function Loading() {
-  const { palette } = useTheme();
   return (
-    <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: palette.paper }}>
-      <ActivityIndicator color={palette.lamp} />
+    <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
+      <PageBackground />
+      <ActivityIndicator color={palette.accent} />
     </View>
   );
 }
 
 export const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center' },
-  card: { borderRadius: radius.lg, padding: space.lg, borderWidth: StyleSheet.hairlineWidth, marginTop: space.md },
-  button: { minHeight: 50, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space.xl },
-  buttonQuiet: { minHeight: 40 },
-  field: { borderRadius: radius.md, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: space.lg, paddingVertical: 14, fontSize: 17 },
+  card: { borderRadius: radius.card, padding: space.lg, borderWidth: 1, borderColor: palette.border, marginTop: space.md, overflow: 'hidden' },
+  button: { minHeight: sizes.button, borderRadius: radius.control, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space.xl },
+  buttonBorder: { borderWidth: 1, borderColor: palette.border },
+  buttonQuiet: { minHeight: sizes.touch },
+  field: {
+    ...typography.body,
+    fontSize: 16,
+    lineHeight: undefined,
+    color: palette.textPrimary,
+    backgroundColor: palette.surface,
+    borderRadius: radius.control,
+    borderWidth: 1,
+    borderColor: palette.border,
+    paddingHorizontal: space.lg,
+    paddingVertical: 14,
+    minHeight: sizes.touch + 6,
+  },
+  pressed: { opacity: 0.7 },
 });

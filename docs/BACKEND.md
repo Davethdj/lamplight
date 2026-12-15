@@ -1,6 +1,6 @@
 # Backend: Firebase
 
-Lamplight keeps profiles, friends, groups, check-ins, comments and chat in Cloud Firestore, and
+Wellspring keeps profiles, friends, groups, check-ins, comments and chat in Cloud Firestore, and
 signs people in with Sign in with Apple through Firebase Authentication. Everything the app
 needs fits Firebase's free Spark plan; no billing account is required.
 
@@ -8,8 +8,8 @@ needs fits Firebase's free Spark plan; no billing account is required.
 
 - Groups and friends sync live on every phone through Firestore listeners.
 - The data rules (`application/firebase/firestore.rules`) are tested against the real
-  Firestore emulator in CI: a full 12-person group, the 13th person being refused, outsiders
-  being refused, and forged writes being refused (`application/test/emulator/`).
+  Firestore emulator in CI: a 45-person group, outsiders being refused, and forged writes
+  being refused (`application/test/emulator/`).
 - The app talks to Firebase with the JavaScript SDK, so there is no native Firebase code to
   maintain.
 
@@ -27,46 +27,114 @@ Signing in to Firebase and accepting its terms are yours to do.
    for web and Android sign-in).
 3. **Build > Firestore Database > Create database.** Pick a location near your testers
    (for example `nam5 (United States)`) and start in **production mode**.
-4. Put the data rules in place. Either paste `application/firebase/firestore.rules` into
-   **Firestore > Rules** and press **Publish**, or from `application/`:
+4. Put the data rules and indexes in place, from `application/`:
 
    ```sh
    npx firebase login
    npx firebase deploy --only firestore --project <your-project-id>
    ```
 
+   This deploys `firebase/firestore.rules` and `firebase/firestore.indexes.json`. Pasting the
+   rules into the console is not enough: "My groups", your comments and the prayer list need
+   the indexes, and the emulator doesn't check for them. New indexes take a few minutes to
+   build; **Firestore > Indexes** shows when they are ready.
+
 5. **Project settings (gear) > General > Your apps > Add app > Web (`</>`).** Name it
-   `Lamplight`; hosting stays off. Firebase shows a `firebaseConfig` block. Copy
-   `application/.env.example` to `application/.env` and fill in the six values from it.
-   (The iPhone app uses the JavaScript SDK, which reads the web app's settings.)
+   `Wellspring`; leave its hosting box unticked (step 6 sets up Hosting). Firebase shows a
+   `firebaseConfig` block. Copy `application/.env.example` to `application/.env` and fill in
+   the six values from it. (The iPhone app uses the JavaScript SDK, which reads the web app's
+   settings.) Add `EXPO_PUBLIC_SUPPORT_EMAIL` too: Settings shows it as Contact us, and the
+   website and policies list it. App Review looks for a way to reach you.
+6. **The website.** Firebase Hosting serves it free on the Spark plan:
+   - `/`: the support page (contact, how to report, block and delete an account)
+   - `/terms` and `/privacy`: the Terms of Use and Privacy Policy, the same text the app shows
+     (`application/src/legal.ts`)
+   - `/join/CODE` and `/friend/CODE`: where invite links land when the app isn't installed
+
+   From `application/`:
+
+   ```sh
+   npm run site                                          # builds build/site, to look at first
+   npx firebase deploy --only hosting --project <your-project-id>
+   ```
+
+   Deploying builds the site again first. It's at `https://<your-project-id>.web.app`. Put
+   `EXPO_PUBLIC_LINK_HOST=<your-project-id>.web.app` in `application/.env` so invite links use
+   it, and `EXPO_PUBLIC_APP_STORE_URL` once the app has its App Store link, then deploy again.
 
 `application/.env` is ignored by git. The values in it identify the project; the data rules
 decide who can read and write.
 
 ## Free plan headroom
 
-The Spark plan allows 50,000 document reads and 20,000 writes a day and 1 GiB of storage.
+The Spark plan allows 50,000 document reads and 20,000 writes a day and 1 GiB of storage, and
+for Hosting 10 GB of files and 360 MB of downloads a day; the website is under 1 MB.
 A check-in costs a few writes per group it is shared with, and opening a group reads at most
-two weeks of its check-ins (12 people x 14 days). Photos are stored as small JPEGs
-(under 300 KB) inside the check-in, because Firebase Storage needs the paid Blaze plan.
+two weeks of its check-ins (12 people x 14 days). Photos are stored as small JPEGs inside the
+check-in, because Firebase Storage needs the paid Blaze plan: up to three per check-in, each at
+most 300,000 base64 characters, so a check-in stays under Firestore's 1 MiB document limit.
+Check-ins saved before the photo list hold a single `photo`; the app reads it as a list of one.
 
 ## Data layout
 
 ```
-users/{uid}                        name, friend code, personal streak
-users/{uid}/checkins/{day}         your check-in for a day; you and your friends read it
+users/{uid}                        name, friend code, username, personal streak, profile color
+                                   (0-4, or null for one picked from the uid), favorite verse
+users/{uid}/checkins/{day}         your check-in for a day: passages, note, up to 3 photos;
+                                   you and your friends read it
+users/{uid}/settings/main          the up to 3 groups you pinned to Main, and the people you
+                                   blocked (up to 500); only you read it
+users/{uid}/settings/stats         your lifetime reading: every chapter you've logged (a hex
+                                   bitmap, one bit per chapter of the Bible) and your longest
+                                   streak; updated each time you log; only you read it
 friendCodes/{code}                 friend code -> uid
+usernames/{name}                   username -> uid; claimed with the profile change, so each is
+                                   taken once, and freed when you change it or delete your account
 friendships/{a_b}                  pending request or friendship between two people
-groups/{gid}                       name, owner, up to 12 member ids, invite code, group streak
+groups/{gid}                       name, owner, invite code, join mode, reading plan, this
+                                   week's passage (set by admins, shown at the top of Notes)
+groups/{gid}/members/{uid}         one per member, any number: name, role, how they joined
+groups/{gid}/days/{day}            who read on a day, for the week, calendar and group streak
 groupCodes/{code}                  invite code -> group id
 groups/{gid}/checkins/{uid_day}    a member's check-in as shared with the group
 groups/{gid}/readingWeeks/{day}    member-visible weekly goal and optional stake, set by the owner
 groups/{gid}/checkins/{id}/comments
 groups/{gid}/messages
+groups/{gid}/prayers
+reports/{rid}                      a report of a post or profile: who sent it, whose it is, the
+                                   document's path, the reason and the post's words; the app can
+                                   send one but never read it
 ```
 
-A day is the reader's own calendar date on their phone. A group's streak grows on each day
-every member checks in.
+A day is the reader's own calendar date on their phone, and weeks run Monday to Sunday. A
+group's streak grows on each day every member checks in.
+
+Lifetime reading in `settings/stats` is counted from the check-ins the app reads to recount
+your streak, the last 400 days. Chapters counted once stay counted, so reading older than
+that is missing only for accounts that logged it before the stats document existed.
+
+## Reports and blocking
+
+Anyone can report someone else's chat message, prayer request, shared quiet time, comment or
+profile, and block a person from their profile or from anything they posted. Blocking is
+private: it ends any friendship or request between you and hides their posts, comments, friend
+requests and nudges on your phone. They aren't told, and they can still see what you post in
+groups you share.
+
+Reports are only readable in the Firebase console: **Firestore Database > Data > reports**.
+The Terms of Use promise a review within 24 hours, so check the collection every day once the
+app is public. Each report has `path`, the document reported, and `text`, the words of the
+post, so a report still makes sense after the post is gone. To act on one:
+
+- Delete the document at `path` when it breaks the Terms.
+- Stop the person posting again: **Authentication > Users**, find their uid (the report's
+  `about`), then **⋮ > Disable account**. Disabling keeps their data for review; deleting the
+  sign-in alone would leave their posts behind. Delete their posts as you would a reported one.
+
+Posts with strong profanity or slurs are refused before they're saved
+(`application/src/domain/moderation.ts`). The list leaves out words the Bible uses. The check
+runs in the app, so it doesn't stop someone writing to Firestore with their own code; reports
+cover that.
 
 When an owner deletes a group, the group and its code are removed, and its check-ins,
 comments and messages can no longer be read by anyone, because the rules only let members
@@ -82,3 +150,10 @@ npm run test:emulator          # needs Java 21
 
 To point a development build at a local emulator, set `EXPO_PUBLIC_FIREBASE_EMULATOR_HOST`
 in `application/.env` to the computer's LAN address and run `npx firebase emulators:start`.
+For the iOS Simulator, `127.0.0.1` works, and the `.env` can use a `demo-` project id with
+placeholder values, so nothing reaches a real project.
+
+A development build pointed at the emulator also shows "Sign in as a test person" on the
+sign-in screen. Each tap makes a new anonymous account on the emulator, so you can try the
+app without an Apple ID and sign out to come back as someone else. Release builds and builds
+against the real project never show it.

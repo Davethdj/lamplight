@@ -1,13 +1,14 @@
 import { useEffect, useState } from 'react';
 import { FlatList, Pressable, Share, Switch, View } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { act, messageFor } from '../src/act.ts';
-import { BOOKS, nextPassage, type Book } from '../src/domain/passages.ts';
+import { BOOKS, makePassage, nextPassage, type Book } from '../src/domain/passages.ts';
 import { readChapter, SCRIPTURE_EDITIONS, type ScriptureEdition } from '../src/scripture.ts';
+import { savePrefs, usePrefs } from '../src/prefs.ts';
 import { useSession } from '../src/session.tsx';
-import { space } from '../src/theme.ts';
-import { Button, Card, Field, Screen, T, styles, useTheme } from '../src/ui.tsx';
+import { palette, space } from '../src/theme.ts';
+import { Button, Card, Field, Screen, T, styles } from '../src/ui.tsx';
 
 type Mark = { highlight: boolean; note: string };
 type ChapterMarks = Record<string, Mark>;
@@ -52,7 +53,6 @@ function Chapter({ book, chapter, edition, previous, next, choose, chooseEdition
   choose: () => void;
   chooseEdition: () => void;
 }) {
-  const { palette } = useTheme();
   const { status } = useSession();
   const [marks, setMarks] = useState<ChapterMarks>();
   const [markError, setMarkError] = useState<string>();
@@ -100,12 +100,14 @@ function Chapter({ book, chapter, edition, previous, next, choose, chooseEdition
     <FlatList
       data={readChapter(edition, book, chapter).filter(([, text]) => text)}
       keyExtractor={([number]) => String(number)}
-      contentContainerStyle={{ paddingHorizontal: space.lg, paddingBottom: space.xl }}
+      contentContainerStyle={{ paddingHorizontal: space.lg, paddingTop: space.md, paddingBottom: space.xl }}
+      // Starts below the see-through header, as Screen does.
+      contentInsetAdjustmentBehavior="automatic"
       ListHeaderComponent={
         <View>
           <T variant="heading">{name}</T>
           <Button label={title} kind="quiet" onPress={chooseEdition} />
-          {markError ? <T color="inkSoft">{markError}</T> : null}
+          {markError ? <T color="textSecondary">{markError}</T> : null}
           <Button label="Choose book and chapter" kind="secondary" onPress={choose} />
         </View>
       }
@@ -120,10 +122,10 @@ function Chapter({ book, chapter, edition, previous, next, choose, chooseEdition
               if (marks) setSelectedVerse(item);
               else void act(() => Share.share({ message: `${name}:${number} (${abbreviation})\n${text}` }));
             }}
-            style={{ paddingVertical: space.sm, backgroundColor: mark?.highlight ? palette.cardAlt : undefined }}
+            style={{ paddingVertical: space.sm, backgroundColor: mark?.highlight ? palette.track : undefined }}
           >
-            <T><T variant="caption" color="inkSoft">{number} </T>{text}</T>
-            {mark?.note ? <T variant="caption" color="inkSoft" style={{ marginTop: space.xs }}>{mark.note}</T> : null}
+            <T><T variant="caption" color="textSecondary">{number} </T>{text}</T>
+            {mark?.note ? <T variant="caption" color="textSecondary" style={{ marginTop: space.xs }}>{mark.note}</T> : null}
           </Pressable>
         );
       }}
@@ -131,7 +133,7 @@ function Chapter({ book, chapter, edition, previous, next, choose, chooseEdition
         <View>
           {status === 'ready' ? (
             <Button
-              label="Check in with this chapter"
+              label="Log this chapter"
               kind="secondary"
               onPress={() => router.push({ pathname: '/check-in', params: { readingBook: book.name, readingChapter: String(chapter) } })}
             />
@@ -147,10 +149,17 @@ function Chapter({ book, chapter, edition, previous, next, choose, chooseEdition
 }
 
 export default function ScriptureScreen() {
-  const [location, setLocation] = useState({ book: 'John', from: 1, to: 1 });
-  const [edition, setEdition] = useState<ScriptureEdition>('webp');
+  // `choose=1` opens on the book list, for Main's "Choose book and chapter".
+  const params = useLocalSearchParams<{ book?: string; chapter?: string; choose?: string }>();
+  const [location, setLocation] = useState(() => {
+    const opened = params.book && params.chapter ? makePassage(params.book, Number(params.chapter)) : null;
+    return opened ?? { book: 'John', from: 1, to: 1 };
+  });
+  // The translation is a setting, shared with Settings and kept on the phone.
+  const edition = usePrefs().translation;
+  const setEdition = (next: ScriptureEdition) => void savePrefs({ translation: next });
   const [choosingEdition, setChoosingEdition] = useState(false);
-  const [choosing, setChoosing] = useState(false);
+  const [choosing, setChoosing] = useState(params.choose === '1');
   const [selectedBook, setSelectedBook] = useState<string>();
   const [search, setSearch] = useState('');
   const bookIndex = BOOKS.findIndex((book) => book.name === location.book);
@@ -204,7 +213,7 @@ export default function ScriptureScreen() {
                       setChoosing(false);
                     }}
                   >
-                    <T color="lampText">{number}</T>
+                    <T color="accent">{number}</T>
                   </Pressable>
                 ))}
               </View>

@@ -55,8 +55,9 @@ export function weekday(key: DayKey): number {
 }
 
 /** The seven days of the week (Sunday first) that contains `key`. */
+/** The week holding `key`, Monday to Sunday. */
 export function weekOf(key: DayKey): DayKey[] {
-  const start = addDays(key, -weekday(key));
+  const start = addDays(key, -((weekday(key) + 6) % 7));
   return Array.from({ length: 7 }, (_, i) => addDays(start, i));
 }
 
@@ -76,4 +77,39 @@ export function relativeDay(key: DayKey, today: DayKey): string {
   if (diff > 1 && diff < 7) return LONG_DAYS[weekday(key)];
   const d = toUtc(key);
   return `${MONTHS[d.getUTCMonth()]} ${d.getUTCDate()}`;
+}
+
+/** "Mar 4". */
+export function shortDate(key: DayKey): string {
+  const d = toUtc(key);
+  return `${MONTHS[d.getUTCMonth()]} ${d.getUTCDate()}`;
+}
+
+/** A calendar month as YYYY-MM. */
+export type MonthKey = string;
+
+export function monthOf(day: DayKey): MonthKey {
+  return day.slice(0, 7);
+}
+
+export function addMonths(month: MonthKey, count: number): MonthKey {
+  const [y, m] = month.split('-').map(Number);
+  const index = y * 12 + (m - 1) + count;
+  return `${Math.floor(index / 12)}-${String((index % 12) + 1).padStart(2, '0')}`;
+}
+
+/** The month's days in rows of seven, Sunday first. null fills the cells outside the month. */
+/** Each weekday's initial, Monday first, as weeks and calendars show them. */
+export const WEEK_INITIALS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'] as const;
+
+export function monthGrid(month: MonthKey): (DayKey | null)[][] {
+  const first = `${month}-01`;
+  const length = daysBetween(first, `${addMonths(month, 1)}-01`);
+  const cells: (DayKey | null)[] = [
+    // Weeks start on Monday.
+    ...Array.from({ length: (weekday(first) + 6) % 7 }, () => null),
+    ...Array.from({ length }, (_, i) => addDays(first, i)),
+  ];
+  while (cells.length % 7) cells.push(null);
+  return Array.from({ length: cells.length / 7 }, (_, row) => cells.slice(row * 7, row * 7 + 7));
 }

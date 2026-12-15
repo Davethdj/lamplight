@@ -1,0 +1,123 @@
+# App Store submission
+
+What's in the app for App Review, and what to enter in App Store Connect. Uploading builds and
+everything in App Store Connect are Nathan's to do; `docs/TESTFLIGHT.md` covers the build and
+upload. The listing text below is a draft to edit.
+
+## In the app already
+
+| App Review asks for | Where it is |
+| --- | --- |
+| Terms that rule out objectionable content and abusive users, agreed to before use (guideline 1.2) | Sign-in screen: "By continuing, you agree to the Terms of Use…". Text in `application/src/legal.ts`; also Settings > Help and policies |
+| A way to report content (1.2) | Long-press a chat message or comment, tap a prayer request, or tap ••• on a quiet time or profile, then Report. Saved to `reports/` |
+| A way to block abusive users (1.2) | Block in the same menus and on profiles; Settings > Blocked people |
+| Filtering objectionable content (1.2) | Posts, names, usernames, group names and verses with strong profanity or slurs are refused (`application/src/domain/moderation.ts`) |
+| Contact information (1.2) | Settings > Help and policies > Contact us, the website's home page, and the end of both policies |
+| Account deletion in the app (5.1.1) | Settings > Delete account, which also revokes the Apple sign-in |
+| Privacy policy in the app and on the web (5.1.1) | Settings > Help and policies > Privacy Policy, and `/privacy` on the website |
+| Sign in with Apple (4.8) | The only sign-in |
+| A privacy manifest and purpose strings (5.1.1) | `application/app.json`: name, user id, photos, messages and other posts, for app functionality only; camera and photo prompts say what they're for. The widget has its own manifest in `application/targets/widget/PrivacyInfo.xcprivacy` |
+| Export compliance | `ITSAppUsesNonExemptEncryption` is false |
+
+## Before the first submission
+
+1. In `application/.env`, set `EXPO_PUBLIC_SUPPORT_EMAIL` (an inbox someone reads daily) and,
+   after step 2, `EXPO_PUBLIC_LINK_HOST`.
+2. Deploy the website and the data rules and indexes (`docs/BACKEND.md`, steps 4 and 6):
+
+   ```sh
+   cd application
+   npx firebase deploy --only firestore,hosting --project <your-project-id>
+   ```
+
+3. If the project has groups from before unlimited groups, copy their members with
+   `application/scripts/migrate-members.mjs` (its header has the commands; run it without
+   `--write` first to see what it would change).
+4. Make a demo group for the reviewer, so there's something to report and block: create it
+   on one account, join it from a second (a second Apple ID on another device or the Simulator),
+   and post a quiet time, a chat message and a prayer request from the second account. Leave
+   Joining on "Anyone with the code", so the reviewer gets in without waiting for an admin.
+   Note the group code for the review notes.
+5. Build, archive and upload version 1.0.0 as in `docs/TESTFLIGHT.md`, and try it from
+   TestFlight on a clean iPhone.
+6. Once the app record exists, its App Store link is
+   `https://apps.apple.com/app/id<Apple ID>` (App Information > Apple ID). Put it in
+   `EXPO_PUBLIC_APP_STORE_URL` and deploy the website again, so invite pages link to it.
+
+## App Store Connect
+
+**App Information**
+- Name: Wellspring. If it's taken, "Wellspring: Read Together"; the name under the icon stays
+  Wellspring.
+- Subtitle (30 characters): Read the Bible with friends
+- Category: Reference, with Lifestyle second.
+- Content rights: the app shows no third-party content. The Bible translations are public
+  domain.
+- Age rating: answer Yes to user-generated content and to messaging or chat, and No to the
+  rest. The Terms require people to be 13 or older whatever the rating comes out as.
+- License agreement: Apple's standard one works, because the Terms people agree to in the app
+  carry the zero-tolerance rule. To use the Terms as the license agreement instead, paste the
+  text from `https://<host>/terms`; it includes the terms Apple requires of a custom one.
+
+**App Privacy**
+- Privacy Policy URL: `https://<host>/privacy`
+- Data collection, all linked to the person, none used for tracking, all for App
+  Functionality: Contact Info > Name; Identifiers > User ID; User Content > Photos or Videos,
+  Emails or Text Messages (group chat) and Other User Content (quiet times, comments, prayer
+  requests). This matches the privacy manifest in `application/app.json`.
+
+**Version 1.0.0**
+- Support URL: `https://<host>/`
+- Promotional text: Read the Bible each day with your friends and groups. Log a quiet time in
+  seconds, keep your streak, and see who has read today.
+- Keywords: `bible,quiet time,devotional,reading plan,streak,accountability,prayer,small group,scripture,church`
+- Description:
+
+  > Wellspring helps you read the Bible every day with the people you care about.
+  >
+  > Log your quiet time with a photo, the passages you read and a note. Your streak grows a
+  > tree on the main page, and a calendar shows every day you've read.
+  >
+  > Read together in groups of any size. See who has read today, follow a shared reading plan,
+  > set a weekly goal, and keep a group streak. Comment on each other's quiet times, chat, share
+  > prayer requests and nudge a friend who hasn't read yet.
+  >
+  > The Bible is built in and works offline, in the World English Bible, the American Standard
+  > Version, Reina-Valera 1909 and Louis Segond 1910, with highlights and notes.
+  >
+  > Home Screen and Lock Screen widgets show your streak and your groups' progress, and a daily
+  > reminder comes at the time you pick.
+  >
+  > No ads, no tracking.
+
+- Screenshots: the 6.9-inch size (1320 × 2868) is required; App Store Connect scales it for
+  smaller iPhones. `docs/app-store-screenshots/` has seven at that size, in upload order:
+  the main page, a group, a quiet time, a profile, chat, prayer requests and the Bible. They
+  come from the iPhone 18 Pro Max Simulator with demo people and photos drawn for them, so no
+  real person or photo appears.
+- App Review notes:
+
+  > Wellspring is for reading the Bible each day with friends and groups. Sign in with Apple
+  > creates an account.
+  >
+  > To see group features with other people's posts, join our demo group: Main > Add or join a
+  > group > Join, code XXXXXX.
+  >
+  > Report: long-press a chat message or a comment, tap a prayer request, or tap ••• on a
+  > quiet time or a profile. Block: the same menus, or a profile. Settings > Blocked people
+  > lists blocked users (Settings is the gear on your profile: tap your picture at the top
+  > right). Posts with profanity or slurs are refused. The Terms of Use, agreed to
+  > at sign-in and in Settings > Help and policies, don't allow objectionable content or
+  > abusive users. We review reports within 24 hours and remove the content and the user.
+  >
+  > Delete account: Settings > Delete account. The camera and photo library are only used to add
+  > photos to a quiet time. Reminders are local notifications.
+
+## After release
+
+- Check **Firestore Database > Data > reports** and the support inbox every day. The Terms
+  promise a review within 24 hours; `docs/BACKEND.md` > Reports and blocking says how to
+  remove a post and stop a person.
+- If the Terms or Privacy Policy change, change `application/src/legal.ts` (with its date) and
+  deploy the website; the app picks up the text in its next build.
+- Raise `ios.buildNumber` for every upload, and `version` for every App Store release.
