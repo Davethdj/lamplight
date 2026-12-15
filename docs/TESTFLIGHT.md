@@ -37,8 +37,13 @@ testers happen on Nathan's Mac and under his Apple Developer account.
    cd application
    npm ci
    npm run check
+   npm run check:release
    npx expo prebuild --platform ios --clean
    ```
+
+   `check:release` says what `.env` still lacks. A Release build (step 3) runs the same check
+   and stops with that error, rather than archiving an app that opens on a setup screen.
+   Release builds ignore `EXPO_PUBLIC_FIREBASE_EMULATOR_HOST` and always use the real project.
 
 3. Archive and export:
 

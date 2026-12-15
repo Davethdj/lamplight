@@ -100,18 +100,26 @@ upload. The listing text below is a draft to edit.
   > Wellspring is for reading the Bible each day with friends and groups. Sign in with Apple
   > creates an account.
   >
-  > To see group features with other people's posts, join our demo group: Main > Add or join a
-  > group > Join, code XXXXXX.
+  > To see group features with other people's posts, join our demo group: People > + next to
+  > Your groups > Join a group, code XXXXXX. (Before you're in any group, Main also has an
+  > "Add or join a group" card.)
   >
   > Report: long-press a chat message or a comment, tap a prayer request, or tap ••• on a
-  > quiet time or a profile. Block: the same menus, or a profile. Settings > Blocked people
+  > quiet time, a profile, a friend's quiet time in Activity or a note in a group's Notes. A
+  > group can be reported from its Group settings. Block: the same menus (each says Block and
+  > the person's name), or a profile; blocking also notifies us. Settings > Blocked people
   > lists blocked users (Settings is the gear on your profile: tap your picture at the top
-  > right). Posts with profanity or slurs are refused. The Terms of Use, agreed to
-  > at sign-in and in Settings > Help and policies, don't allow objectionable content or
-  > abusive users. We review reports within 24 hours and remove the content and the user.
+  > right). Posts with profanity or slurs are refused. Before using the app, people tick that
+  > they agree to the Terms of Use, which don't allow objectionable content or abusive users;
+  > they're also in Settings > Help and policies. We review reports within 24 hours and remove
+  > the content and the user.
   >
   > Delete account: Settings > Delete account. The camera and photo library are only used to add
-  > photos to a quiet time. Reminders are local notifications.
+  > photos to a quiet time, a chat message, your profile or a group. Reminders are local
+  > notifications.
+
+- Before submitting, Nathan replaces `XXXXXX` with the demo group's code. The group must have
+  posts from at least one other account, and its code must let anyone join.
 
 ## After release
 

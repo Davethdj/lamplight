@@ -20,7 +20,9 @@ module.exports = function withReleaseEnvCheck(config) {
     const present = Object.values(phases).some((phase) => typeof phase === 'object' && String(phase.name).replace(/"/g, '') === NAME);
     if (!present) {
       const target = project.findTargetKey(cfg.modRequest.projectName) ?? project.getFirstTarget().uuid;
-      project.addBuildPhase([], 'PBXShellScriptBuildPhase', NAME, target, { shellPath: '/bin/sh', shellScript: SCRIPT });
+      const { buildPhase } = project.addBuildPhase([], 'PBXShellScriptBuildPhase', NAME, target, { shellPath: '/bin/sh', shellScript: SCRIPT });
+      // It reads .env, which Xcode doesn't track, so it runs on every build.
+      buildPhase.alwaysOutOfDate = 1;
     }
     return cfg;
   });
