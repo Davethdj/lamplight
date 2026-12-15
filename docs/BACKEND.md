@@ -23,8 +23,14 @@ Signing in to Firebase and accepting its terms are yours to do.
 1. Open https://console.firebase.google.com with your Google account and choose
    **Create a project**. Any name works, for example `lamplight`. Google Analytics can stay off.
 2. **Build > Authentication > Get started > Sign-in method > Apple > Enable > Save.**
-   An iPhone-only app needs nothing else on this screen (the Services ID and key fields are
-   for web and Android sign-in).
+   Signing in on an iPhone works without the other fields. Deleting an account also revokes the
+   person's Sign in with Apple, which App Review expects, and Firebase's
+   [guide](https://firebase.google.com/docs/auth/ios/apple#token_revocation) says to fill them in
+   first: the **Services ID**, and under **OAuth code flow configuration** the **Apple Team ID**,
+   **Key ID** and **private key**. Make the Services ID and a Sign in with Apple key under
+   Certificates, Identifiers & Profiles on developer.apple.com. Paste the key into Firebase only,
+   never into the repository. The app doesn't report a failed revoke, so check it: delete a test
+   account, then see that Wellspring is gone from iPhone Settings > your name > Sign in with Apple.
 3. **Build > Firestore Database > Create database.** Pick a location near your testers
    (for example `nam5 (United States)`) and start in **production mode**.
 4. Put the data rules and indexes in place, from `application/`:
@@ -65,6 +71,39 @@ Signing in to Firebase and accepting its terms are yours to do.
 
 `application/.env` is ignored by git. The values in it identify the project; the data rules
 decide who can read and write.
+
+## Moving the first build's data
+
+Build 0.1.0 kept a group's members in a list on the group. Now each has a document, so groups it
+made have to be converted once. These steps were rehearsed on the emulator, not on a real project.
+
+**Deploy the new rules first, then run the script straight away.** The new rules freeze the old
+data; under the old ones, someone who joins while the script runs is lost. From the deploy on,
+0.1.0 can't list groups, log, join or delete an account, so everyone on it needs the new build.
+
+To keep the data, from `application/` in one terminal:
+
+1. Run `npm ci` and `npx firebase login`.
+2. Make a key under **Project settings > Service accounts > Generate new private key**, and keep
+   it outside the repository: `export GOOGLE_APPLICATION_CREDENTIALS=/path/to/key.json`
+3. Dry run. Keep its output, the only record of the old member lists, since exports need a paid
+   plan. Stop if a "skipped" warning names a group's owner.
+
+   ```sh
+   npx --yes -p firebase-admin@13 node scripts/migrate-members.mjs --project <your-project-id> | tee ~/wellspring-dry-run.txt
+   ```
+
+4. `npx firebase deploy --only firestore --project <your-project-id>`
+5. At once, the command from step 3 with `--write` and without `| tee …`. Run it a second time:
+   it should say it made 0 writes. Running it again is safe.
+6. Wait until **Firestore > Indexes** shows every index ready. The app can't list groups before.
+7. `unset GOOGLE_APPLICATION_CREDENTIALS`, delete the key file, and delete the key in the console.
+
+To start fresh instead, skip the key and the script: deploy as in step 4, then delete everything
+with `npx firebase firestore:delete --all-collections --project <your-project-id>`. That's
+permanent, and there's no backup on the free plan.
+
+The Editor role is enough for all of this, going by Google's role reference.
 
 ## Free plan headroom
 
@@ -107,8 +146,7 @@ a time (7 days x 3 copies), roughly 3 MB, so 1 GiB is enough for about 300 such 
 
 Check-ins from builds before photo documents kept photos inside the check-in, as `photos` (a
 list) or `photo` (one); the app still shows them, and they stay until the check-in is deleted.
-The rules no longer accept new photos inside a check-in, so an older build can still log a
-quiet time, but not one with photos.
+The rules no longer accept new photos inside a check-in.
 
 ## Data layout
 

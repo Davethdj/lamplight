@@ -1,16 +1,20 @@
 # App Store submission
 
-What's in the app for App Review, and what to enter in App Store Connect. Uploading builds and
-everything in App Store Connect are Nathan's to do; `docs/TESTFLIGHT.md` covers the build and
-upload. The listing text below is a draft to edit.
+What's in the app for App Review, and what goes in App Store Connect. Nathan is the account
+holder and David is an App Manager. `docs/TESTFLIGHT.md` covers the build and upload.
+
+The listing below was entered in App Store Connect on December 14, 2026 and hasn't been submitted.
+Still missing there: the support and privacy links, the demo group's code, the contact details for
+App Review, and the build. The privacy answers are saved but not published, because they need the
+privacy link first.
 
 ## In the app already
 
 | App Review asks for | Where it is |
 | --- | --- |
-| Terms that rule out objectionable content and abusive users, agreed to before use (guideline 1.2) | Sign-in screen: "By continuing, you agree to the Terms of Use…". Text in `application/src/legal.ts`; also Settings > Help and policies |
-| A way to report content (1.2) | Long-press a chat message or comment, tap a prayer request, or tap ••• on a quiet time or profile, then Report. Saved to `reports/` |
-| A way to block abusive users (1.2) | Block in the same menus and on profiles; Settings > Blocked people |
+| Terms that rule out objectionable content and abusive users, agreed to before use (guideline 1.2) | A box to tick when setting up a profile, and the links on the sign-in screen. Text in `application/src/legal.ts`; also Settings > Help and policies |
+| A way to report content (1.2) | Long-press a chat message or comment, tap a prayer request, or tap ••• on a quiet time, a note or a profile, then Report; a group from its settings. Saved to `reports/` |
+| A way to block abusive users (1.2) | Block in the same menus and on profiles, which also files a report; Settings > Blocked people |
 | Filtering objectionable content (1.2) | Posts, names, usernames, group names and verses with strong profanity or slurs are refused (`application/src/domain/moderation.ts`) |
 | Contact information (1.2) | Settings > Help and policies > Contact us, the website's home page, and the end of both policies |
 | Account deletion in the app (5.1.1) | Settings > Delete account, which also revokes the Apple sign-in |
@@ -30,9 +34,9 @@ upload. The listing text below is a draft to edit.
    npx firebase deploy --only firestore,hosting --project <your-project-id>
    ```
 
-3. If the project has groups from before unlimited groups, copy their members with
-   `application/scripts/migrate-members.mjs` (its header has the commands; run it without
-   `--write` first to see what it would change).
+3. If the project has groups from build 0.1.0, don't start with step 2's command: follow
+   `docs/BACKEND.md` > Moving the first build's data, which deploys the rules and converts the
+   groups right after. Then deploy the website with `--only hosting`.
 4. Make a demo group for the reviewer, so there's something to report and block: create it
    on one account, join it from a second (a second Apple ID on another device or the Simulator),
    and post a quiet time, a chat message and a prayer request from the second account. Leave
@@ -47,14 +51,18 @@ upload. The listing text below is a draft to edit.
 ## App Store Connect
 
 **App Information**
-- Name: Wellspring. If it's taken, "Wellspring: Read Together"; the name under the icon stays
+- Name: Wellspring: Read Together ("Wellspring" alone is taken). The name under the icon stays
   Wellspring.
 - Subtitle (30 characters): Read the Bible with friends
 - Category: Reference, with Lifestyle second.
 - Content rights: the app shows no third-party content. The Bible translations are public
   domain.
-- Age rating: answer Yes to user-generated content and to messaging or chat, and No to the
-  rest. The Terms require people to be 13 or older whatever the rating comes out as.
+- Age rating: 13+. Yes to user-generated content and to messaging and chat, No or None to the
+  rest. Apple works that out as 4+, and "Override to Higher Age Rating" raises it: Apple requires
+  the rating to match the minimum age in the Terms, which is 13 (`MINIMUM_AGE` in
+  `application/src/legal.ts`). Change both together.
+- Price: free. Availability: the United States only, so the EU's trader status and mainland
+  China's filings aren't needed yet.
 - License agreement: Apple's standard one works, because the Terms people agree to in the app
   carry the zero-tolerance rule. To use the Terms as the license agreement instead, paste the
   text from `https://<host>/terms`; it includes the terms Apple requires of a custom one.
@@ -90,8 +98,10 @@ upload. The listing text below is a draft to edit.
   >
   > No ads, no tracking.
 
-- Screenshots: the 6.9-inch size (1320 × 2868) is required; App Store Connect scales it for
-  smaller iPhones. `docs/app-store-screenshots/` has seven at that size, in upload order:
+- Copyright: 2026 Nathaniel Mapaye and David Joseph
+- Screenshots: Apple requires the medium iPhone size (1206 × 2622) and uses it for every iPhone;
+  the 6.9-inch size (1320 × 2868) is optional. `docs/app-store-screenshots/` has seven at 1320 ×
+  2868, and `sips -z 2622 1206 <file> --out <copy>` makes the required size. In upload order:
   the main page, a group, a quiet time, a profile, chat, prayer requests and the Bible. They
   come from the iPhone 18 Pro Max Simulator with demo people and photos drawn for them, so no
   real person or photo appears.
@@ -118,7 +128,7 @@ upload. The listing text below is a draft to edit.
   > photos to a quiet time, a chat message, your profile or a group. Reminders are local
   > notifications.
 
-- Before submitting, Nathan replaces `XXXXXX` with the demo group's code. The group must have
+- Before submitting, replace `XXXXXX` with the demo group's code. The group must have
   posts from at least one other account, and its code must let anyone join.
 
 ## After release
