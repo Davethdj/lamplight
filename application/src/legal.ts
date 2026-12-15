@@ -7,7 +7,7 @@ export type LegalSection = { heading: string; blocks: (string | string[])[] };
 export type LegalDoc = { slug: LegalSlug; title: string; updated: string; intro: string; sections: LegalSection[] };
 export type LegalSlug = 'terms' | 'privacy';
 
-export const LEGAL_UPDATED = 'December 14, 2026';
+export const LEGAL_UPDATED = 'December 15, 2026';
 
 /** The youngest age Wellspring is for. */
 export const MINIMUM_AGE = 13;
@@ -139,8 +139,8 @@ export function privacyPolicy(contact: string | null): LegalDoc {
       {
         heading: 'Deleting your data',
         blocks: [
-          'Settings > Delete account removes your profile, quiet times and their photos (on the servers, and in the app on the iPhone you delete it from), comments, chat messages, prayer requests, nudges, friendships, blocked list, friend code, username and sign-in account, takes you out of your groups and ends Wellspring’s access to your Apple ID. A group you own passes to another member, or is deleted if you’re its only member.',
-          'Reactions and “praying” marks you left on other people’s posts stay, without your name. Reports stay so the Wellspring team can act on them.',
+          'Settings > Delete account removes your profile, quiet times and their photos (on the servers, and in the app on the iPhone you delete it from), comments, chat messages, prayer requests, reactions, nudges, friendships, blocked list, friend code, username and sign-in account, takes you out of your groups and ends Wellspring’s access to your Apple ID. A group you own passes to another member, or is deleted if you’re its only member.',
+          'Reactions and “praying” marks stay, without your name, on posts in groups you had already left. Reports stay so the Wellspring team can act on them.',
         ],
       },
       {
