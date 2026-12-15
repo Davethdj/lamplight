@@ -1,14 +1,16 @@
 import { useCallback, useState } from 'react';
 import { RefreshControl, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
-import { recentFriendCheckIns, recentGroupCheckIns } from '../../src/backend/checkins.ts';
-import type { CheckIn } from '../../src/backend/types.ts';
-import { CheckInCard } from '../../src/components.tsx';
-import { relativeDay } from '../../src/domain/dates.ts';
-import { formatPassage } from '../../src/domain/passages.ts';
-import { useReady } from '../../src/session.tsx';
-import { space } from '../../src/theme.ts';
-import { Avatar, Button, Card, Empty, Pill, Screen, T, styles, useTheme } from '../../src/ui.tsx';
+import { recentFriendCheckIns, recentGroupCheckIns } from '../src/backend/checkins.ts';
+import type { CheckIn } from '../src/backend/types.ts';
+import { CheckInPhotos } from '../src/CheckInPhotos.tsx';
+import { CheckInCard } from '../src/components.tsx';
+import { relativeDay } from '../src/domain/dates.ts';
+import { namesSentence } from '../src/domain/groups.ts';
+import { formatPassages } from '../src/domain/passages.ts';
+import { useReady } from '../src/session.tsx';
+import { palette, space } from '../src/theme.ts';
+import { Avatar, Button, Card, Chip, Empty, Screen, T, styles } from '../src/ui.tsx';
 
 type Item =
   | { kind: 'group'; key: string; checkIn: CheckIn; groupId: string; groupName: string; sortAt: number }
@@ -17,12 +19,14 @@ type Item =
 const at = (c: CheckIn) => c.createdAt?.toMillis() ?? Date.parse(`${c.day}T12:00:00`);
 
 export default function Activity() {
-  const { db, me, groups, friends, today, nameOf, incoming } = useReady();
-  const { palette } = useTheme();
-  const [items, setItems] = useState<Item[] | null>(null);
+  const { db, me, groups, friends, today, todayCheckIn, nudges, blocked, nameOf, photoOf, incoming } = useReady();
+  const [loaded, setItems] = useState<Item[] | null>(null);
+  // People you blocked are left out as you block them, without reloading.
+  const items = loaded?.filter((item) => !blocked.has(item.checkIn.uid)) ?? null;
   const [refreshing, setRefreshing] = useState(false);
   const groupKey = groups.map((g) => g.id).join(',');
   const friendKey = friends.join(',');
+  const nudgedBy = [...new Set(nudges.filter((n) => n.day === today).map((n) => n.from))];
 
   const load = useCallback(async () => {
     const seen = new Set<string>();
@@ -37,10 +41,10 @@ export default function Activity() {
         out.push({ kind: 'group', key: `${g.id}/${c.id}`, checkIn: c, groupId: g.id, groupName: g.name, sortAt: at(c) });
       }
     });
-    const inGroups = new Set(groups.flatMap((g) => g.memberIds));
-    const outside = friends.filter((f) => !inGroups.has(f));
-    const friendLists = await Promise.all(outside.map((f) => recentFriendCheckIns(db, f, 5).catch(() => [] as CheckIn[])));
+    // A friend's check-in already shown from a shared group is left out.
+    const friendLists = await Promise.all(friends.map((f) => recentFriendCheckIns(db, f, 5).catch(() => [] as CheckIn[])));
     friendLists.flat().forEach((c) => {
+      if (seen.has(`${c.uid}_${c.day}`)) return;
       out.push({ kind: 'friend', key: `f/${c.uid}/${c.id}`, checkIn: c, sortAt: at(c) });
     });
     out.sort((a, b) => b.sortAt - a.sortAt);
@@ -62,16 +66,22 @@ export default function Activity() {
   };
 
   return (
-    <Screen refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={palette.lamp} />}>
-      <T variant="title">Activity</T>
-      <T color="inkSoft" style={{ marginTop: space.xs }}>Check-ins from your groups and friends.</T>
+    <Screen padTop={false} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={palette.accent} />}>
+      <T color="textSecondary" style={{ marginTop: space.xs }}>Quiet times from your groups and friends.</T>
+
+      {nudgedBy.length > 0 && !todayCheckIn ? (
+        <Card onPress={() => router.push('/check-in')}>
+          <T variant="bodyStrong">{namesSentence(nudgedBy.map(nameOf))} nudged you to read today</T>
+          <T variant="caption" color="accent" style={{ marginTop: space.xs }}>Open today’s quiet time</T>
+        </Card>
+      ) : null}
 
       {incoming.length > 0 ? (
-        <Card onPress={() => router.navigate('/people')}>
+        <Card onPress={() => router.push('/friends')}>
           <T variant="bodyStrong">
             {incoming.length === 1 ? `${nameOf(incoming[0])} wants to be friends` : `${incoming.length} friend requests`}
           </T>
-          <T variant="caption" color="lampText" style={{ marginTop: space.xs }}>Open People to answer</T>
+          <T variant="caption" color="accent" style={{ marginTop: space.xs }}>Open Friends to answer</T>
         </Card>
       ) : null}
 
@@ -96,14 +106,15 @@ export default function Activity() {
         ) : (
           <Card key={item.key} onPress={() => router.push(`/person/${item.checkIn.uid}`)}>
             <View style={[styles.row, { gap: space.md }]}>
-              <Avatar uid={item.checkIn.uid} name={nameOf(item.checkIn.uid)} size={40} />
+              <Avatar uid={item.checkIn.uid} name={nameOf(item.checkIn.uid)} size={40} photo={photoOf(item.checkIn.uid)} />
               <View style={{ flex: 1 }}>
                 <T variant="bodyStrong">{nameOf(item.checkIn.uid)}</T>
-                <T variant="caption" color="inkSoft">{relativeDay(item.checkIn.day, today)} · Friend</T>
+                <T variant="caption" color="textSecondary">{relativeDay(item.checkIn.day, today)} · Friend</T>
               </View>
-              {item.checkIn.passage ? <Pill label={formatPassage(item.checkIn.passage)} tone="soft" /> : null}
+              {item.checkIn.passages.length ? <Chip label={formatPassages(item.checkIn.passages)} /> : null}
             </View>
             {item.checkIn.note ? <T style={{ marginTop: space.md }}>{item.checkIn.note}</T> : null}
+            <CheckInPhotos checkIn={item.checkIn} style={{ marginTop: space.md }} />
           </Card>
         ),
       )}

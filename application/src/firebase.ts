@@ -20,6 +20,9 @@ const emulatorHost = process.env.EXPO_PUBLIC_FIREBASE_EMULATOR_HOST;
 
 export const isConfigured = Boolean(config.apiKey && config.projectId && config.appId);
 
+/** A development build against the local emulators, where test sign-ins are allowed. */
+export const isLocalSandbox = __DEV__ && Boolean(emulatorHost);
+
 type Backend = { app: FirebaseApp; auth: Auth; db: Firestore };
 let backend: Backend | null = null;
 

@@ -5,12 +5,14 @@ import {
   OAuthProvider,
   deleteUser,
   reauthenticateWithCredential,
+  signInAnonymously,
   signInWithCredential,
   signOut as firebaseSignOut,
   type User,
 } from 'firebase/auth';
 import { deleteMyData } from './backend/account.ts';
-import { firebase } from './firebase.ts';
+import { removeAllFromPhone } from './phonePhotos.ts';
+import { firebase, isLocalSandbox } from './firebase.ts';
 
 type AppleResult = { user: User; suggestedName: string | null; authorizationCode: string | null };
 
@@ -41,6 +43,15 @@ export async function signInWithApple(): Promise<AppleResult> {
   return { user: result.user, suggestedName, authorizationCode };
 }
 
+/**
+ * A new throwaway account on the local emulator, for trying the app in the Simulator without
+ * an Apple ID. Refused outside a development build pointed at the emulator.
+ */
+export async function signInForTesting(): Promise<User> {
+  if (!isLocalSandbox) throw new Error('Test sign-in only works against the local emulator.');
+  return (await signInAnonymously(firebase().auth)).user;
+}
+
 export async function signOut(): Promise<void> {
   await firebaseSignOut(firebase().auth);
 }
@@ -63,8 +74,8 @@ async function revokeAppleToken(user: User, authorizationCode: string | null) {
 }
 
 /**
- * Deletes the signed-in person's data and account. Apple's sheet shows once more first,
- * because Firebase only deletes an account after a fresh sign-in.
+ * Deletes the signed-in person's data, the photos kept on this phone, and the account. Apple's
+ * sheet shows once more first, because Firebase only deletes an account after a fresh sign-in.
  */
 export async function deleteAccount(): Promise<void> {
   const { auth, db } = firebase();
@@ -73,6 +84,7 @@ export async function deleteAccount(): Promise<void> {
   const { credential, authorizationCode } = await appleCredential();
   await reauthenticateWithCredential(user, credential);
   await deleteMyData(db, user.uid);
+  removeAllFromPhone(user.uid);
   await revokeAppleToken(user, authorizationCode);
   await deleteUser(user);
 }
