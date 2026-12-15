@@ -17,10 +17,12 @@ import { usePrefs } from '../src/prefs.ts';
 import { useReady } from '../src/session.tsx';
 import { BottomSheet, useAfterClose } from '../src/sheets.tsx';
 import { palette, radius, sizes, space } from '../src/theme.ts';
-import { Button, Icon, T, styles, type IconName } from '../src/ui.tsx';
+import { Button, GlassFill, Icon, T, liquidGlass, styles, type IconName } from '../src/ui.tsx';
 
 const SHUTTER = 76;
 const THUMB = 52;
+/** The "Your quiet time" chip's height. */
+const CHIP = 28;
 /** How long the front camera gets to start before the selfie, at most. */
 const SELFIE_WAIT_MS = 1200;
 
@@ -35,11 +37,15 @@ function Control({ icon, label, onPress, disabled }: { icon: IconName; label: st
       onPress={onPress}
       disabled={disabled}
       style={({ pressed }) => [
-        { width: sizes.iconButton, height: sizes.iconButton, borderRadius: radius.round, backgroundColor: palette.cameraControl, alignItems: 'center', justifyContent: 'center', opacity: disabled ? 0.4 : 1 },
-        pressed && styles.pressed,
+        { width: sizes.iconButton, height: sizes.iconButton, borderRadius: radius.round, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', opacity: disabled && !liquidGlass ? 0.4 : 1 },
+        pressed && !liquidGlass && styles.pressed,
       ]}
     >
-      <Icon name={icon} size={20} color="onCamera" />
+      <GlassFill corner={sizes.iconButton / 2} dark interactive />
+      {/* Glass doesn't draw under a faded parent, so only the icon fades. */}
+      <View style={{ opacity: disabled && liquidGlass ? 0.4 : 1 }}>
+        <Icon name={icon} size={20} color="onCamera" />
+      </View>
     </Pressable>
   );
 }
@@ -172,7 +178,8 @@ export default function CameraScreen() {
 
       <View style={[styles.row, { position: 'absolute', top: insets.top + space.sm, left: space.lg, right: space.lg, justifyContent: 'space-between' }]}>
         <Control icon="xmark" label="Close" onPress={() => router.back()} />
-        <View style={{ paddingHorizontal: space.md, paddingVertical: space.xs, borderRadius: radius.round, backgroundColor: palette.cameraControl }}>
+        <View style={{ paddingHorizontal: space.md, paddingVertical: space.xs, borderRadius: CHIP / 2, minHeight: CHIP, justifyContent: 'center', overflow: 'hidden' }}>
+          <GlassFill corner={CHIP / 2} dark />
           <T variant="captionStrong" color="onCamera">Your quiet time</T>
         </View>
         <Control icon={flash ? 'bolt.fill' : 'bolt.slash.fill'} label={flash ? 'Flash on' : 'Flash off'} onPress={() => setFlash((f) => !f)} />
