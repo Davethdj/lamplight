@@ -59,17 +59,3 @@ export function usePrefs(): Prefs {
   }, []);
   return prefs;
 }
-
-const INVITE_KEY = 'lamplight.pendingInvite';
-
-/** A group code from a link opened before sign-in, used once the profile is set up. */
-export async function savePendingInvite(code: string | null): Promise<void> {
-  if (code) await AsyncStorage.setItem(INVITE_KEY, code);
-  else await AsyncStorage.removeItem(INVITE_KEY);
-}
-
-export async function takePendingInvite(): Promise<string | null> {
-  const code = await AsyncStorage.getItem(INVITE_KEY);
-  if (code) await AsyncStorage.removeItem(INVITE_KEY);
-  return code;
-}

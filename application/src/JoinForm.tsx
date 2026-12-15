@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { router } from 'expo-router';
 import { act } from './act.ts';
 import { cancelRequest, joinGroupByCode, type JoinResult } from './backend/groups.ts';
@@ -7,11 +7,17 @@ import { useReady } from './session.tsx';
 import { space, typography } from './theme.ts';
 import { Button, Card, Field, Screen, T } from './ui.tsx';
 
+/** How long a group you joined can take to show in your groups before its page opens anyway, in ms. */
+const JOIN_WAIT = 8000;
+
 export function JoinForm({ initialCode = '' }: { initialCode?: string }) {
   const { db, me, meNamed, groups } = useReady();
   const [code, setCode] = useState(normalizeCode(initialCode));
   const [busy, setBusy] = useState(false);
   const [requested, setRequested] = useState<JoinResult | null>(null);
+  // The group you joined. Its page opens once it shows in your groups, so it doesn't open empty.
+  const [joined, setJoined] = useState<string | null>(null);
+  const opened = useRef(false);
   const join = () =>
     act(async () => {
       const result = await joinGroupByCode(db, meNamed, code);
@@ -19,9 +25,26 @@ export function JoinForm({ initialCode = '' }: { initialCode?: string }) {
         setRequested(result);
         return;
       }
-      router.dismiss();
-      router.push(`/group/${result.groupId}`);
+      setJoined(result.groupId);
     }, setBusy);
+
+  const arrived = joined !== null && groups.some((g) => g.id === joined);
+  useEffect(() => {
+    if (!joined) return;
+    const open = () => {
+      if (opened.current) return;
+      opened.current = true;
+      router.dismiss();
+      router.push(`/group/${joined}`);
+    };
+    if (arrived) {
+      open();
+      return;
+    }
+    const timer = setTimeout(open, JOIN_WAIT);
+    return () => clearTimeout(timer);
+  }, [joined, arrived]);
+
   const onChange = (text: string) => {
     const link = parseInvite(text);
     setCode(link?.code ?? normalizeCode(text).slice(0, CODE_LENGTH));
@@ -66,7 +89,7 @@ export function JoinForm({ initialCode = '' }: { initialCode?: string }) {
         returnKeyType="join"
         onSubmitEditing={() => ready && join()}
       />
-      <Button label="Join group" onPress={join} busy={busy} disabled={!ready} style={{ marginTop: space.xl }} />
+      <Button label="Join group" onPress={join} busy={busy || joined !== null} disabled={!ready} style={{ marginTop: space.xl }} />
       {groups.length > 0 ? (
         <T variant="caption" color="iconInactive" align="center" style={{ marginTop: space.md }}>
           You’re in {groups.length} {groups.length === 1 ? 'group' : 'groups'}. Joining adds one more.

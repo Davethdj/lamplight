@@ -112,7 +112,7 @@ export function PersonProfile({ uid }: { uid: string }) {
     : [];
   const add = (groupId: string) =>
     act(async () => {
-      const { added } = await addMembers(db, groupId, [{ uid, name }]);
+      const { added } = await addMembers(db, groupId, [{ uid }]);
       if (added.length === 0) throw new AppError(`${name} couldn’t be added. Check that you’re still friends.`);
       setMemberOf((prev) => new Set([...(prev ?? []), groupId]));
     }, busyFor(groupId));
