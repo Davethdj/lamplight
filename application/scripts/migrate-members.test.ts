@@ -142,7 +142,8 @@ test('a dry run lists the changes and writes nothing', async () => {
 test('--write applies the move, and a second run changes nothing', async () => {
   const out = run('--write');
   assert.match(out, /Writing changes/);
-  assert.match(out, /16 document writes made/);
+  // Five members, two days, two codes, one weekly goal, one message and two groups.
+  assert.match(out, /13 document writes made/);
   const once1 = await dump();
   assert.deepEqual(once1['groups/morning'], {
     name: 'Morning readers',
