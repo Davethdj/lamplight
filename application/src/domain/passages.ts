@@ -196,3 +196,59 @@ export function passagesBetween(start: number, end: number): Passage[] {
 export function chapterCount(list: readonly Passage[]): number {
   return list.reduce((sum, p) => sum + (p.to - p.from + 1), 0);
 }
+
+export type Testament = Book['testament'];
+
+/** Splits a search into a book and an optional chapter at the end, as in "Psalm 150". */
+export function parseBookSearch(raw: string): { text: string; chapter: number | null } {
+  const collapsed = raw.trim().replace(/\s+/g, ' ');
+  if (!collapsed) return { text: '', chapter: null };
+  const match = collapsed.match(/^(.*\S)\s+(\d{1,3})$/);
+  if (!match) return { text: collapsed, chapter: null };
+  const [, head, digits] = match;
+  // "1 John" is a book, not chapter 1 of "1".
+  if (/^[123]$/.test(head)) return { text: collapsed, chapter: null };
+  return { text: head, chapter: Number(digits) };
+}
+
+/**
+ * Books matching a search in either testament, names that start with it first. With no search,
+ * the books of `testament`, or all of them.
+ */
+export function filterBooks(query: string, testament?: Testament): Book[] {
+  const { text } = parseBookSearch(query);
+  if (!text) return testament ? BOOKS.filter((b) => b.testament === testament) : [...BOOKS];
+  const lower = text.toLowerCase();
+  const compact = lower.replace(/\s+/g, '');
+  const prefix: Book[] = [];
+  const contains: Book[] = [];
+  for (const book of BOOKS) {
+    const name = book.name.toLowerCase();
+    const nameCompact = name.replace(/\s+/g, '');
+    if (name.startsWith(lower) || nameCompact.startsWith(compact)) prefix.push(book);
+    else if (name.includes(lower) || nameCompact.includes(compact)) contains.push(book);
+  }
+  return [...prefix, ...contains];
+}
+
+/** The chapter a search like "Psalm 150" names, when that chapter exists. */
+export function quickJumpTarget(query: string): { book: Book; chapter: number } | null {
+  const { text, chapter } = parseBookSearch(query);
+  if (!text || chapter === null || chapter < 1) return null;
+  const [book] = filterBooks(text);
+  if (!book || chapter > book.chapters) return null;
+  return { book, chapter };
+}
+
+/** 1 to the last chapter of a book. */
+export function chapterNumbers(book: Book): number[] {
+  return Array.from({ length: book.chapters }, (_, i) => i + 1);
+}
+
+/** Columns in the chapter grid: 3 to 6, fewer as the text size grows. */
+export function chapterGridColumns(contentWidth: number, fontScale: number): number {
+  const scale = Math.max(1, Math.min(fontScale, 2.5));
+  const minCellWidth = Math.max(48, Math.ceil(44 * scale));
+  const gap = 8;
+  return Math.max(3, Math.min(6, Math.floor((contentWidth + gap) / (minCellWidth + gap))));
+}
