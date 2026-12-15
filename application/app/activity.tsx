@@ -8,9 +8,10 @@ import { CheckInCard } from '../src/components.tsx';
 import { relativeDay } from '../src/domain/dates.ts';
 import { namesSentence } from '../src/domain/groups.ts';
 import { formatPassages } from '../src/domain/passages.ts';
+import { useSafety } from '../src/safety.tsx';
 import { useReady } from '../src/session.tsx';
 import { palette, space } from '../src/theme.ts';
-import { Avatar, Button, Card, Chip, Empty, Screen, T, styles } from '../src/ui.tsx';
+import { Avatar, Button, Card, Chip, Empty, IconButton, Screen, T, styles } from '../src/ui.tsx';
 
 type Item =
   | { kind: 'group'; key: string; checkIn: CheckIn; groupId: string; groupName: string; sortAt: number }
@@ -20,6 +21,7 @@ const at = (c: CheckIn) => c.createdAt?.toMillis() ?? Date.parse(`${c.day}T12:00
 
 export default function Activity() {
   const { db, me, groups, friends, today, todayCheckIn, nudges, blocked, nameOf, photoOf, incoming } = useReady();
+  const safety = useSafety();
   const [loaded, setItems] = useState<Item[] | null>(null);
   // People you blocked are left out as you block them, without reloading.
   const items = loaded?.filter((item) => !blocked.has(item.checkIn.uid)) ?? null;
@@ -67,6 +69,7 @@ export default function Activity() {
 
   return (
     <Screen padTop={false} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={palette.accent} />}>
+      {safety.sheet}
       <T color="textSecondary" style={{ marginTop: space.xs }}>Quiet times from your groups and friends.</T>
 
       {nudgedBy.length > 0 && !todayCheckIn ? (
@@ -112,6 +115,19 @@ export default function Activity() {
                 <T variant="caption" color="textSecondary">{relativeDay(item.checkIn.day, today)} · Friend</T>
               </View>
               {item.checkIn.passages.length ? <Chip label={formatPassages(item.checkIn.passages)} /> : null}
+              <IconButton
+                icon="ellipsis"
+                label="Report or block"
+                color="textSecondary"
+                onPress={() =>
+                  safety.menu({
+                    kind: 'checkin',
+                    about: item.checkIn.uid,
+                    path: `users/${item.checkIn.uid}/checkins/${item.checkIn.id}`,
+                    text: item.checkIn.note,
+                  })
+                }
+              />
             </View>
             {item.checkIn.note ? <T style={{ marginTop: space.md }}>{item.checkIn.note}</T> : null}
             <CheckInPhotos checkIn={item.checkIn} style={{ marginTop: space.md }} />

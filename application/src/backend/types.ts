@@ -153,7 +153,7 @@ export const REPORT_REASONS = ['offensive', 'harassment', 'spam', 'other'] as co
 export type ReportReason = (typeof REPORT_REASONS)[number];
 
 /** What a report is about. */
-export const REPORT_KINDS = ['message', 'prayer', 'checkin', 'comment', 'profile'] as const;
+export const REPORT_KINDS = ['message', 'prayer', 'checkin', 'comment', 'profile', 'group'] as const;
 export type ReportKind = (typeof REPORT_KINDS)[number];
 
 export const REACTIONS = ['🙏', '🔥', '❤️', '🙌', '💡'] as const;

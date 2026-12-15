@@ -36,7 +36,7 @@ export default function AddMembers() {
 
   const add = () =>
     act(async () => {
-      const result = await addMembers(db, group.id, picked.map((uid) => ({ uid, name: nameOf(uid) })));
+      const result = await addMembers(db, group.id, picked.map((uid) => ({ uid })));
       setPicked([]);
       setInGroup((s) => new Set([...(s ?? []), ...result.added]));
       refreshCounts();

@@ -73,9 +73,26 @@ async function revokeAppleToken(user: User, authorizationCode: string | null) {
   }
 }
 
+let deleting = false;
+const deletingListeners = new Set<(on: boolean) => void>();
+
+function setDeleting(on: boolean) {
+  deleting = on;
+  deletingListeners.forEach((listener) => listener(on));
+}
+
+/** Follows whether an account deletion is under way, so the app can wait instead of showing setup. */
+export function onDeleting(listener: (on: boolean) => void): () => void {
+  deletingListeners.add(listener);
+  listener(deleting);
+  return () => deletingListeners.delete(listener);
+}
+
 /**
  * Deletes the signed-in person's data, the photos kept on this phone, and the account. Apple's
  * sheet shows once more first, because Firebase only deletes an account after a fresh sign-in.
+ * If the data is gone but the account can't be deleted, it signs out rather than leave a
+ * half-deleted account signed in.
  */
 export async function deleteAccount(): Promise<void> {
   const { auth, db } = firebase();
@@ -83,8 +100,18 @@ export async function deleteAccount(): Promise<void> {
   if (!user) return;
   const { credential, authorizationCode } = await appleCredential();
   await reauthenticateWithCredential(user, credential);
-  await deleteMyData(db, user.uid);
-  removeAllFromPhone(user.uid);
-  await revokeAppleToken(user, authorizationCode);
-  await deleteUser(user);
+  setDeleting(true);
+  let dataDeleted = false;
+  try {
+    await deleteMyData(db, user.uid);
+    dataDeleted = true;
+    removeAllFromPhone(user.uid);
+    await revokeAppleToken(user, authorizationCode);
+    await deleteUser(user);
+  } catch (failure) {
+    if (dataDeleted) await firebaseSignOut(auth).catch(() => undefined);
+    throw failure;
+  } finally {
+    setDeleting(false);
+  }
 }

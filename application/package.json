@@ -11,6 +11,7 @@
     "typecheck": "tsc --noEmit",
     "lint": "eslint src app test plugins targets",
     "check": "npm run typecheck && npm run lint && npm test",
+    "check:release": "node scripts/check-release-env.mjs",
     "site": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/build-site.ts"
   },
   "dependencies": {

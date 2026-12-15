@@ -89,6 +89,11 @@ export async function scheduleReminders(input: {
 
 const RECAP_ID = 'weekly-recap';
 
+/** Cancels every reminder and recap queued on this phone, as when you sign out. */
+export async function cancelAllNotifications(): Promise<void> {
+  await Notifications.cancelAllScheduledNotificationsAsync().catch(() => undefined);
+}
+
 /** Schedules Sunday evening's recap of the week, replacing the one already queued. */
 export async function scheduleWeeklyRecap(input: { enabled: boolean; today: DayKey; days: readonly DayKey[] }): Promise<void> {
   await Notifications.cancelScheduledNotificationAsync(RECAP_ID).catch(() => undefined);

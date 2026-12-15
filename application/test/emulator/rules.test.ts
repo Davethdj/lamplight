@@ -9,6 +9,7 @@ import {
   doc,
   getDoc,
   getDocs,
+  increment,
   query,
   serverTimestamp,
   setDoc,
@@ -19,8 +20,11 @@ import {
 } from 'firebase/firestore';
 import { createProfile } from '../../src/backend/profiles.ts';
 import { acceptFriend, requestFriend } from '../../src/backend/friends.ts';
-import { createGroup, joinGroupByCode, leaveGroup } from '../../src/backend/groups.ts';
-import { checkIn, checkInHistory } from '../../src/backend/checkins.ts';
+import { createGroup, joinGroupByCode, leaveGroup, saveReadingGoal } from '../../src/backend/groups.ts';
+import { addComment, checkIn, checkInHistory } from '../../src/backend/checkins.ts';
+import { sendMessage } from '../../src/backend/messages.ts';
+import { addPrayer } from '../../src/backend/prayers.ts';
+import { sendNudge } from '../../src/backend/nudges.ts';
 import type { Group } from '../../src/backend/types.ts';
 import { dbFor, seeded, startEnv } from './env.ts';
 
@@ -384,7 +388,7 @@ test('your blocked list is yours alone, never holds you and has room for 500', a
   await assertSucceeds(setDoc(mine, { pinnedGroups: [], blocked: [] }));
 });
 
-test('reports: sent as yourself about someone else; the app never reads or changes them', async () => {
+test('reports: sent as yourself about someone else, including blocks; the app never reads or changes them', async () => {
   const db = dbFor(env, member);
   const report = { reporter: member, kind: 'message', about: owner, path: `groups/${group.id}/messages/m1`, reason: 'offensive', text: 'Words', createdAt: serverTimestamp() };
   const ref = doc(collection(db, 'reports'));
@@ -397,7 +401,9 @@ test('reports: sent as yourself about someone else; the app never reads or chang
   await assertFails(setDoc(fresh(), { ...report, reporter: outsider }));
   await assertFails(setDoc(fresh(), { ...report, about: member }));
   await assertFails(setDoc(fresh(), { ...report, reason: 'boring' }));
-  await assertFails(setDoc(fresh(), { ...report, kind: 'group' }));
+  await assertSucceeds(setDoc(fresh(), { ...report, kind: 'group', path: `groups/${group.id}` }));
+  await assertSucceeds(setDoc(fresh(), { ...report, kind: 'profile', reason: 'blocked', text: '' }));
+  await assertFails(setDoc(fresh(), { ...report, kind: 'reading' }));
   await assertFails(setDoc(fresh(), { ...report, text: 'x'.repeat(1001) }));
   await assertFails(setDoc(fresh(), { ...report, path: '' }));
   await assertFails(setDoc(fresh(), { ...report, seen: true }));
@@ -477,4 +483,121 @@ test('a new profile carries a username only when it claims it in the same write'
   await assertFails(profile('newcomer1', 'NEWC22', { username: 'newcomer1' }));
   await assertSucceeds(profile('newcomer2', 'NEWD22', {}));
   await assertSucceeds(createProfile(dbFor(env, 'newcomer3'), 'newcomer3', 'New', seeded(60), 'newcomer3'));
+});
+
+test('after leaving, you still delete your own posts in the group, and nobody else’s', async () => {
+  const [admin, leaver, stayer] = ['left-admin', 'left-poster', 'left-stayer'];
+  for (const [i, uid] of [admin, leaver, stayer].entries()) await createProfile(dbFor(env, uid), uid, uid, seeded(i + 120));
+  const crew = await createGroup(dbFor(env, admin), { uid: admin, name: admin }, { name: 'Left behind' }, seeded(125));
+  for (const uid of [leaver, stayer]) await joinGroupByCode(dbFor(env, uid), { uid, name: uid }, crew.inviteCode);
+  const date = '2026-12-15';
+  for (const uid of [admin, leaver, stayer]) {
+    await checkIn(dbFor(env, uid), uid, { day: date, passages: [], note: uid, photos: uid === leaver ? [{ base64: 'YQ==' }] : [] }, [crew.id]);
+  }
+  for (const uid of [leaver, stayer]) {
+    await addComment(dbFor(env, uid), uid, crew.id, `${admin}_${date}`, `From ${uid}`);
+    await sendMessage(dbFor(env, uid), uid, crew.id, `From ${uid}`);
+    await addPrayer(dbFor(env, uid), uid, crew.id, `For ${uid}`);
+  }
+  const at = (uid: string, ...path: string[]) => doc(dbFor(env, uid), 'groups', crew.id, ...path);
+  const idOf = async (by: string, ...path: string[]) => {
+    const snap = await getDocs(query(collection(dbFor(env, admin), 'groups', crew.id, ...path), where('uid', '==', by)));
+    return snap.docs[0].id;
+  };
+  const posts = async (by: string) => ({
+    comment: ['checkins', `${admin}_${date}`, 'comments', await idOf(by, 'checkins', `${admin}_${date}`, 'comments')],
+    message: ['messages', await idOf(by, 'messages')],
+    prayer: ['prayers', await idOf(by, 'prayers')],
+    checkIn: ['checkins', `${by}_${date}`],
+  });
+  const mine = await posts(leaver);
+  const theirs = await posts(stayer);
+  await leaveGroup(dbFor(env, leaver), leaver, crew);
+
+  // Members other than an admin, and outsiders, can't delete what the leaver wrote.
+  for (const uid of [stayer, outsider]) {
+    for (const path of Object.values(mine)) await assertFails(deleteDoc(at(uid, ...path)));
+  }
+  // The leaver reads nothing of the group's and deletes nobody else's posts there.
+  await assertFails(getDocs(collection(dbFor(env, leaver), 'groups', crew.id, 'messages')));
+  await assertFails(getDoc(at(leaver, ...theirs.message)));
+  for (const path of Object.values(theirs)) await assertFails(deleteDoc(at(leaver, ...path)));
+  // Their own posts turn up across groups for them alone.
+  for (const sub of ['checkins', 'comments', 'messages', 'prayers']) {
+    await assertSucceeds(getDocs(query(collectionGroup(dbFor(env, leaver), sub), where('uid', '==', leaver))));
+    await assertFails(getDocs(query(collectionGroup(dbFor(env, stayer), sub), where('uid', '==', leaver))));
+  }
+  // Outside the group, the comment count and the day's readers don't move, except their own mark
+  // leaving with their check-in.
+  const day = at(leaver, 'days', date);
+  await assertFails(updateDoc(at(leaver, 'checkins', `${admin}_${date}`), { commentCount: increment(-1) }));
+  await assertFails(setDoc(day, { readers: { [stayer]: deleteField() } }, { merge: true }));
+  await assertFails(setDoc(day, { readers: { [leaver]: deleteField() } }, { merge: true })); // the check-in is still there
+  await assertFails(setDoc(at(leaver, 'days', '2026-12-16'), { readers: {} })); // a day the group doesn't have
+
+  await assertSucceeds(deleteDoc(at(leaver, ...mine.comment)));
+  await assertSucceeds(deleteDoc(at(leaver, ...mine.message)));
+  await assertSucceeds(deleteDoc(at(leaver, ...mine.prayer)));
+  const db = dbFor(env, leaver);
+  const copy = doc(db, 'groups', crew.id, ...mine.checkIn);
+  const batch = writeBatch(db);
+  batch.delete(doc(copy, 'photos', '0'));
+  batch.delete(copy);
+  batch.set(doc(db, 'groups', crew.id, 'days', date), { readers: { [leaver]: deleteField() } }, { merge: true });
+  await assertSucceeds(batch.commit());
+  const readers = (await getDoc(at(admin, 'days', date))).data()!.readers as Record<string, boolean>;
+  if (Object.keys(readers).sort().join() !== [admin, stayer].join()) throw new Error(`Expected the others' marks to stay, got ${Object.keys(readers)}`);
+  // Leaving doesn't let them mark the day read again.
+  await assertFails(setDoc(day, { readers: { [leaver]: true } }, { merge: true }));
+});
+
+test('in a group the first build deleted, you delete your check-in copy and take your mark off', async () => {
+  const [poster, date] = ['first-build-poster', '2026-12-17'];
+  await createProfile(dbFor(env, poster), poster, poster, seeded(130));
+  // The first build's group deletes left check-ins and messages, and it kept no days.
+  await env.withSecurityRulesDisabled(async (context) => {
+    const db = context.firestore();
+    await setDoc(doc(db, 'groups', 'first-build', 'checkins', `${poster}_${date}`), { uid: poster, day: date, passage: null, note: 'old', createdAt: serverTimestamp() });
+    await setDoc(doc(db, 'groups', 'first-build', 'messages', 'm1'), { uid: poster, text: 'old', createdAt: serverTimestamp() });
+  });
+  const db = dbFor(env, poster);
+  const day = doc(db, 'groups', 'first-build', 'days', date);
+  await assertFails(setDoc(day, { readers: { [poster]: true } }));
+  await assertFails(deleteDoc(doc(dbFor(env, outsider), 'groups', 'first-build', 'checkins', `${poster}_${date}`)));
+  const batch = writeBatch(db);
+  batch.delete(doc(db, 'groups', 'first-build', 'checkins', `${poster}_${date}`));
+  batch.set(day, { readers: { [poster]: deleteField() } }, { merge: true });
+  await assertSucceeds(batch.commit());
+  await assertSucceeds(deleteDoc(doc(db, 'groups', 'first-build', 'messages', 'm1')));
+});
+
+test('join requests: you find and withdraw your own, in any group; nobody else’s', async () => {
+  const [approver, asker] = ['requests-admin', 'requests-asker'];
+  for (const [i, uid] of [approver, asker].entries()) await createProfile(dbFor(env, uid), uid, uid, seeded(i + 132));
+  const crew = await createGroup(dbFor(env, approver), { uid: approver, name: approver }, { name: 'Asks', joinMode: 'approval' }, seeded(135));
+  await joinGroupByCode(dbFor(env, asker), { uid: asker, name: asker }, crew.inviteCode);
+  const mine = query(collectionGroup(dbFor(env, asker), 'requests'), where('uid', '==', asker));
+  await assertSucceeds(getDocs(mine));
+  await assertFails(getDocs(collectionGroup(dbFor(env, asker), 'requests')));
+  await assertFails(getDocs(query(collectionGroup(dbFor(env, outsider), 'requests'), where('uid', '==', asker))));
+  await assertFails(deleteDoc(doc(dbFor(env, outsider), 'groups', crew.id, 'requests', asker)));
+  await assertSucceeds(deleteDoc(doc(dbFor(env, asker), 'groups', crew.id, 'requests', asker)));
+});
+
+test('nudges: the sender finds and deletes the ones they sent; nobody else does', async () => {
+  const date = '2026-12-08';
+  if (!(await sendNudge(dbFor(env, member), member, owner, group.id, date))) throw new Error('Expected the nudge to be sent');
+  const sent = doc(dbFor(env, member), 'users', owner, 'nudges', `${member}_${date}`);
+  await assertSucceeds(getDocs(query(collectionGroup(dbFor(env, member), 'nudges'), where('from', '==', member))));
+  await assertFails(getDocs(query(collectionGroup(dbFor(env, outsider), 'nudges'), where('from', '==', member))));
+  await assertFails(deleteDoc(doc(dbFor(env, outsider), 'users', owner, 'nudges', `${member}_${date}`)));
+  await assertSucceeds(deleteDoc(sent));
+});
+
+test('only admins delete a group’s reading goals', async () => {
+  const goal = (uid: string) => doc(dbFor(env, uid), 'groups', group.id, 'readingWeeks', '2026-12-14');
+  await saveReadingGoal(dbFor(env, owner), group.id, '2026-12-14', { days: 5, stake: 'Lunch' });
+  await assertFails(deleteDoc(goal(member)));
+  await assertFails(deleteDoc(goal(outsider)));
+  await assertSucceeds(deleteDoc(goal(owner)));
 });

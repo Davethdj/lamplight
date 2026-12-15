@@ -1,16 +1,23 @@
 import { useEffect } from 'react';
-import { Stack, router } from 'expo-router';
+import { Stack, router, type ErrorBoundaryProps } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import * as Notifications from 'expo-notifications';
 import { StatusBar } from 'expo-status-bar';
 import { Newsreader_500Medium_Italic, Newsreader_600SemiBold } from '@expo-google-fonts/newsreader';
 import { Figtree_400Regular, Figtree_600SemiBold } from '@expo-google-fonts/figtree';
 import { useFonts } from 'expo-font';
+import { setInvitesReady, takePendingInvite } from '../src/invites.ts';
 import { SessionProvider, useSession } from '../src/session.tsx';
 import { useBackgroundSync } from '../src/sync.ts';
 import { palette, typography } from '../src/theme.ts';
+import { Button, Empty, Screen } from '../src/ui.tsx';
 
 SplashScreen.preventAutoHideAsync().catch(() => undefined);
+
+/** How long the splash can stay up while the app loads, in ms. */
+const SPLASH_WAIT = 4000;
+
+const FONTS = { Newsreader_500Medium_Italic, Newsreader_600SemiBold, Figtree_400Regular, Figtree_600SemiBold };
 
 function useReminderTaps(ready: boolean) {
   const last = Notifications.useLastNotificationResponse();
@@ -22,16 +29,38 @@ function useReminderTaps(ready: boolean) {
   }, [ready, last]);
 }
 
+/** Invite links open their screens while you're ready; one kept from before then opens now. */
+function usePendingInvites(ready: boolean) {
+  useEffect(() => {
+    setInvitesReady(ready);
+    if (ready) {
+      takePendingInvite()
+        .then((href) => {
+          if (href) router.push(href);
+        })
+        .catch(() => undefined);
+    }
+    return () => setInvitesReady(false);
+  }, [ready]);
+}
+
 function RootStack() {
   const { status } = useSession();
-  const [fontsLoaded, fontError] = useFonts({ Newsreader_500Medium_Italic, Newsreader_600SemiBold, Figtree_400Regular, Figtree_600SemiBold });
+  const [fontsLoaded, fontError] = useFonts(FONTS);
   const fontsReady = fontsLoaded || fontError !== null;
   useBackgroundSync();
   useReminderTaps(status === 'ready');
+  usePendingInvites(status === 'ready');
 
   useEffect(() => {
     if (status !== 'loading' && fontsReady) SplashScreen.hideAsync().catch(() => undefined);
   }, [status, fontsReady]);
+  // Without a connection, loading can take a while: after a few seconds the loading screen, which
+  // says so, replaces the splash.
+  useEffect(() => {
+    const timer = setTimeout(() => SplashScreen.hideAsync().catch(() => undefined), SPLASH_WAIT);
+    return () => clearTimeout(timer);
+  }, []);
 
   if (!fontsReady) return null;
 
@@ -90,6 +119,20 @@ function RootStack() {
         <Stack.Screen name="legal/[doc]" options={{ title: '' }} />
       </Stack>
     </>
+  );
+}
+
+/** Shown in place of the app when something in it fails to draw. Try again draws it again. */
+export function ErrorBoundary({ retry }: ErrorBoundaryProps) {
+  // The failure can come before the app has loaded its fonts.
+  const [fontsLoaded, fontError] = useFonts(FONTS);
+  if (!fontsLoaded && fontError === null) return null;
+  return (
+    <Screen scroll={false} contentStyle={{ justifyContent: 'center' }}>
+      <Empty title="Something went wrong" body="Wellspring couldn’t show this screen.">
+        <Button label="Try again" onPress={() => void retry()} />
+      </Empty>
+    </Screen>
   );
 }
 

@@ -37,8 +37,13 @@ testers happen on Nathan's Mac and under his Apple Developer account.
    cd application
    npm ci
    npm run check
+   npm run check:release
    npx expo prebuild --platform ios --clean
    ```
+
+   `check:release` says what `.env` still lacks. A Release build (step 3) runs the same check
+   and stops with that error, rather than archiving an app that opens on a setup screen.
+   Release builds ignore `EXPO_PUBLIC_FIREBASE_EMULATOR_HOST` and always use the real project.
 
 3. Archive and export:
 
@@ -63,11 +68,9 @@ testers happen on Nathan's Mac and under his Apple Developer account.
 
 Each upload needs a higher `ios.buildNumber` in `application/app.json`, then prebuild again.
 
-If Apple's email after an upload reports ITMS-90683 for `NSMicrophoneUsageDescription`, the
-camera library's video code tripped the check even though the app never asks for the
-microphone. Replace `"microphonePermission": false` under `expo-camera` in `app.json` with a
-sentence such as "Wellspring doesn't record sound. The camera only takes photos.", raise the
-build number, prebuild and upload again.
+`app.json` gives a microphone purpose string ("Wellspring doesn't record sound. The camera only
+takes photos.") even though the app never asks for the microphone: the camera library's video
+code is in the binary, and without the string an upload fails Apple's check with ITMS-90683.
 
 ## Trying it before uploading
 

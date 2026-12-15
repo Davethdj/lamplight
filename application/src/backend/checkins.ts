@@ -37,7 +37,7 @@ import {
 } from 'firebase/firestore';
 import { addDays, type DayKey } from '../domain/dates.ts';
 import { groupCheckInId } from '../domain/groups.ts';
-import type { Passage } from '../domain/passages.ts';
+import { makePassage, type Passage } from '../domain/passages.ts';
 import { streakFromDays, type Streak } from '../domain/streaks.ts';
 import { addToMyStats } from './settings.ts';
 import {
@@ -54,11 +54,31 @@ import {
 
 const DAY_MS = 86_400_000;
 
+function isCount(v: unknown): v is number {
+  return typeof v === 'number' && Number.isInteger(v) && v > 0;
+}
+
+/**
+ * A stored passage, or null when it isn't one: a known book, chapters as whole numbers from 1,
+ * and verses, if any, the same. Any member can write a group's check-ins, so what's stored isn't
+ * taken on trust. Chapters and verses are clamped into the book, as makePassage does.
+ */
+export function readPassage(v: unknown): Passage | null {
+  if (typeof v !== 'object' || v === null) return null;
+  const { book, from, to, verses } = v as Record<string, unknown>;
+  if (typeof book !== 'string' || !isCount(from) || !isCount(to)) return null;
+  if (verses === undefined || verses === null) return makePassage(book, from, to);
+  if (typeof verses !== 'object') return null;
+  const range = verses as Record<string, unknown>;
+  if (!isCount(range.from) || !isCount(range.to)) return null;
+  return makePassage(book, from, to, { from: range.from, to: range.to });
+}
+
+/** A check-in's passages, leaving out any that aren't well formed. */
 function readPassages(data: Record<string, unknown>): Passage[] {
-  if (Array.isArray(data.passages)) return data.passages as Passage[];
   // Check-ins from the first build stored a single passage.
-  if (data.passage && typeof data.passage === 'object') return [data.passage as Passage];
-  return [];
+  const stored: unknown[] = Array.isArray(data.passages) ? data.passages : data.passage ? [data.passage] : [];
+  return stored.flatMap((p) => readPassage(p) ?? []).slice(0, LIMITS.passages);
 }
 
 /** Photos kept inside the check-in by builds before photos had their own documents. */
@@ -82,7 +102,7 @@ export function toCheckIn(id: string, data: Record<string, unknown>): CheckIn {
     photoCount: typeof data.photoCount === 'number' ? data.photoCount : 0,
     photosPostedAt: isTimestamp(data.photosPostedAt) ? data.photosPostedAt : null,
     inlinePhotos: readInlinePhotos(data),
-    createdAt: (data.createdAt as CheckIn['createdAt']) ?? null,
+    createdAt: isTimestamp(data.createdAt) ? data.createdAt : null,
     groupId: typeof data.groupId === 'string' ? data.groupId : undefined,
     reactions: (data.reactions as Record<string, string>) ?? {},
     commentCount: typeof data.commentCount === 'number' ? data.commentCount : 0,
@@ -130,7 +150,8 @@ function storedPhotos(data: DocumentData | undefined): number {
   return data?.photosPostedAt ? Math.min(Number(data.photoCount ?? 0), LIMITS.photos) : 0;
 }
 
-function deletePhotos(batch: WriteBatch, ref: DocumentReference, data: DocumentData | undefined) {
+/** Deletes, in `batch`, the photo slots of the check-in at `ref` whose stored data is `data`. */
+export function deletePhotos(batch: WriteBatch, ref: DocumentReference, data: DocumentData | undefined) {
   for (let i = 0; i < storedPhotos(data); i += 1) batch.delete(photoRef(ref, i));
 }
 
@@ -155,11 +176,54 @@ function putPhotos(batch: WriteBatch, ref: DocumentReference, me: string, photos
   return { photoCount: 0 };
 }
 
+/** What checking in did: your streak after it, and the groups whose copy couldn't be written. */
+export type CheckInResult = { streak: Streak; missed: string[] };
+
+/** Writes your check-in's copy in a group, with its photos; a new copy marks you read that day. */
+async function putGroupCopy(db: Firestore, me: string, input: CheckInInput, gid: string): Promise<void> {
+  const text = { passages: input.passages, note: input.note };
+  const ref = doc(db, 'groups', gid, 'checkins', groupCheckInId(me, input.day));
+  const existing = await getDoc(ref);
+  const write = writeBatch(db);
+  const copy = putPhotos(write, ref, me, input.photos, existing.data());
+  if (existing.exists()) {
+    write.update(ref, {
+      ...text,
+      photoCount: copy.photoCount,
+      photosPostedAt: copy.photosPostedAt ?? deleteField(),
+      // Builds before photo documents kept photos here: `photo` held one, `photos` up to three.
+      photo: deleteField(),
+      photos: deleteField(),
+    });
+  } else {
+    write.set(ref, {
+      uid: me,
+      day: input.day,
+      ...text,
+      ...copy,
+      createdAt: serverTimestamp(),
+      groupId: gid,
+      reactions: {},
+      commentCount: 0,
+    });
+    markRead(write, db, me, gid, input.day);
+  }
+  await write.commit();
+}
+
 /**
- * Checks you in for a day (today, or yesterday if you forgot): your own record plus a copy and
- * a reader mark in each group, each with its photos. Then recomputes your streak.
+ * Checks you in for a day (today, or yesterday if you forgot): your own record, then a copy and
+ * a reader mark in each group, each with its photos. `onSaved` runs once your own record is
+ * written. A group that fails doesn't stop the others; it comes back in `missed`. Then
+ * recomputes your streak, whether or not every group got it.
  */
-export async function checkIn(db: Firestore, me: string, raw: CheckInInput, groupIds: readonly string[]): Promise<Streak> {
+export async function checkIn(
+  db: Firestore,
+  me: string,
+  raw: CheckInInput,
+  groupIds: readonly string[],
+  onSaved?: () => Promise<void>,
+): Promise<CheckInResult> {
   const input = cleanCheckIn(raw);
   const text = { passages: input.passages, note: input.note };
   const mine = doc(db, 'users', me, 'checkins', input.day);
@@ -167,37 +231,17 @@ export async function checkIn(db: Firestore, me: string, raw: CheckInInput, grou
   const record = putPhotos(batch, mine, me, input.photos, (await getDoc(mine)).data());
   batch.set(mine, { uid: me, day: input.day, ...text, ...record, createdAt: serverTimestamp() });
   await batch.commit();
+  await onSaved?.();
   // One write per group, so the rules' document reads per write stay few however many groups.
+  const missed: string[] = [];
   for (const gid of groupIds) {
-    const ref = doc(db, 'groups', gid, 'checkins', groupCheckInId(me, input.day));
-    const existing = await getDoc(ref);
-    const write = writeBatch(db);
-    const copy = putPhotos(write, ref, me, input.photos, existing.data());
-    if (existing.exists()) {
-      write.update(ref, {
-        ...text,
-        photoCount: copy.photoCount,
-        photosPostedAt: copy.photosPostedAt ?? deleteField(),
-        // Builds before photo documents kept photos here: `photo` held one, `photos` up to three.
-        photo: deleteField(),
-        photos: deleteField(),
-      });
-    } else {
-      write.set(ref, {
-        uid: me,
-        day: input.day,
-        ...text,
-        ...copy,
-        createdAt: serverTimestamp(),
-        groupId: gid,
-        reactions: {},
-        commentCount: 0,
-      });
-      markRead(write, db, me, gid, input.day);
+    try {
+      await putGroupCopy(db, me, input, gid);
+    } catch {
+      missed.push(gid);
     }
-    await write.commit();
   }
-  return refreshMyStreak(db, me, input.day);
+  return { streak: await refreshMyStreak(db, me, input.day), missed };
 }
 
 /** Recomputes your stored streak from your last 400 days of check-ins, and adds them to your lifetime reading. */
@@ -211,7 +255,7 @@ export async function refreshMyStreak(db: Firestore, me: string, today: DayKey):
   const streak: Streak = latest ? { count, lastDay: latest } : { count: 0, lastDay: null };
   await updateDoc(doc(db, 'users', me), { streak });
   // The same days count toward your lifetime reading and longest streak.
-  const read = snap.docs.map((d) => ({ day: String(d.data().day), passages: (d.data().passages ?? []) as Passage[] }));
+  const read = snap.docs.map((d) => ({ day: String(d.data().day), passages: readPassages(d.data()) }));
   await addToMyStats(db, me, read, count).catch(() => undefined);
   return streak;
 }

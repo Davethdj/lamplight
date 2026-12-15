@@ -1,6 +1,7 @@
 import {
   addDoc,
   collection,
+  collectionGroup,
   deleteDoc,
   deleteField,
   doc,
@@ -85,4 +86,9 @@ export function watchMessages(
 
 export async function myMessages(db: Firestore, me: string, groupId: string) {
   return getDocs(query(collection(db, 'groups', groupId, 'messages'), where('uid', '==', me)));
+}
+
+/** Every message you sent, in any group, also ones you left or were removed from. */
+export function allMyMessages(db: Firestore, me: string) {
+  return query(collectionGroup(db, 'messages'), where('uid', '==', me));
 }

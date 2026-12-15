@@ -15,6 +15,7 @@ import { getProfiles, toProfile } from './backend/profiles.ts';
 import { watchBlocked, watchMyStats, watchPinnedGroups, type MyStats } from './backend/settings.ts';
 import type { CheckIn, Friendship, Nudge, Profile } from './backend/types.ts';
 import { addDays, dayKey, type DayKey } from './domain/dates.ts';
+import { onDeleting } from './auth.ts';
 import { firebase, isConfigured } from './firebase.ts';
 
 /** How many days back your own check-ins stay loaded. Older months load on demand. */
@@ -125,6 +126,9 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
   const [names, setNames] = useState<Record<string, string>>({});
   const [suggestedName, setSuggestedName] = useState<string | null>(null);
   const requested = useRef(new Set<string>());
+  // While your account is being deleted, your profile disappears before the sign-in does.
+  const [deleting, setDeleting] = useState(false);
+  useEffect(() => onDeleting(setDeleting), []);
 
   useEffect(() => {
     if (!isConfigured) return;
@@ -155,8 +159,14 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     if (!db || !me) return;
     return onSnapshot(
       doc(db, 'users', me),
-      (snap) => setProfile(snap.exists() ? toProfile(snap.id, snap.data()) : null),
-      () => setProfile(null),
+      (snap) => {
+        // Offline, the cache is empty on a fresh launch: that says nothing about whether you have
+        // a profile, so wait for the server rather than ask for your name again.
+        if (!snap.exists() && snap.metadata.fromCache) return;
+        setProfile(snap.exists() ? toProfile(snap.id, snap.data()) : null);
+      },
+      // Keep a profile that already loaded; only a first read that fails asks for a name.
+      () => setProfile((current) => current ?? null),
     );
   }, [db, me]);
 
@@ -295,7 +305,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
   if (!isConfigured) status = 'unconfigured';
   else if (user === undefined) status = 'loading';
   else if (user === null) status = 'signedOut';
-  else if (profile === undefined) status = 'loading';
+  else if (profile === undefined || deleting) status = 'loading';
   else if (profile === null) status = 'needsName';
   else status = 'ready';
 

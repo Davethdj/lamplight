@@ -1,9 +1,9 @@
 // One quiet time shared with a group, with its comments. Someone else's can be reported, and its
-// poster blocked, from the header; long-press a comment to report or delete it. Quiet times and
-// comments from people you blocked are left out.
+// poster blocked, from the header; long-press a comment to report or delete it or to block who
+// wrote it. Quiet times and comments from people you blocked are left out.
 import { useEffect, useRef, useState } from 'react';
 import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, View, type TextInputInstance } from 'react-native';
-import { Stack, useLocalSearchParams } from 'expo-router';
+import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { doc, onSnapshot } from 'firebase/firestore';
 import { act, confirm } from '../../../../src/act.ts';
 import { addComment, deleteComment, toCheckIn, watchComments } from '../../../../src/backend/checkins.ts';
@@ -73,7 +73,10 @@ export default function CheckInDetail() {
     confirm('Delete comment?', 'It disappears for everyone in the group.', 'Delete', () => act(() => deleteComment(db, id, cid, c.id)));
   const commentMenu = (c: Comment) => {
     const options: { text: string; style?: 'destructive' | 'cancel'; onPress?: () => void }[] = [];
-    if (c.uid !== me) options.push({ text: 'Report', onPress: () => reportComment(c) });
+    if (c.uid !== me) {
+      options.push({ text: 'Report', onPress: () => reportComment(c) });
+      options.push({ text: `Block ${firstName(nameOf(c.uid))}`, style: 'destructive', onPress: () => safety.block(c.uid) });
+    }
     if (canDelete(c)) options.push({ text: 'Delete', style: 'destructive', onPress: () => removeComment(c) });
     if (options.length === 0) return;
     options.push({ text: 'Cancel', style: 'cancel' });
@@ -92,11 +95,21 @@ export default function CheckInDetail() {
     <Pressable
       key={c.id}
       onLongPress={() => commentMenu(c)}
-      accessibilityActions={[...(c.uid !== me ? [{ name: 'report', label: 'Report' }] : []), ...(canDelete(c) ? [{ name: 'delete', label: 'Delete' }] : [])]}
-      onAccessibilityAction={(e) => (e.nativeEvent.actionName === 'report' ? reportComment(c) : removeComment(c))}
+      accessibilityActions={[
+        ...(c.uid !== me ? [{ name: 'report', label: 'Report' }, { name: 'block', label: `Block ${firstName(nameOf(c.uid))}` }] : []),
+        ...(canDelete(c) ? [{ name: 'delete', label: 'Delete' }] : []),
+      ]}
+      onAccessibilityAction={(e) => {
+        const action = e.nativeEvent.actionName;
+        if (action === 'report') reportComment(c);
+        else if (action === 'block') safety.block(c.uid);
+        else removeComment(c);
+      }}
       style={[styles.row, { alignItems: 'flex-start', gap: space.sm, marginLeft: c.replyTo ? space.lg : 0 }]}
     >
-      <Avatar uid={c.uid} name={nameOf(c.uid)} size={30} photo={photoOf(c.uid)} />
+      <Pressable accessibilityRole="button" accessibilityLabel={`${nameOf(c.uid)}’s profile`} onPress={() => router.push(`/person/${c.uid}`)}>
+        <Avatar uid={c.uid} name={nameOf(c.uid)} size={30} photo={photoOf(c.uid)} />
+      </Pressable>
       <View style={{ flex: 1 }}>
         <T variant="caption" color="textSecondary">{c.uid === me ? 'You' : nameOf(c.uid)}</T>
         <T>{c.text}</T>

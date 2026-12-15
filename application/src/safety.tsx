@@ -4,7 +4,7 @@
 import { useState } from 'react';
 import { Alert } from 'react-native';
 import { act, confirm } from './act.ts';
-import { sendReport, type ReportTarget } from './backend/reports.ts';
+import { recordBlock, sendReport, type ReportTarget } from './backend/reports.ts';
 import { blockPerson, unblockPerson } from './backend/settings.ts';
 import { REPORT_REASONS, type ReportKind, type ReportReason } from './backend/types.ts';
 import { useReady } from './session.tsx';
@@ -27,6 +27,7 @@ export const KIND_LABELS: Record<ReportKind, string> = {
   checkin: 'quiet time',
   comment: 'comment',
   profile: 'profile',
+  group: 'group',
 };
 
 export function firstName(name: string): string {
@@ -50,6 +51,8 @@ export function useSafety() {
       () =>
         void act(async () => {
           await blockPerson(db, me, uid, { blockedCount: blocked.size, friendship: friendships.some((f) => f.members.includes(uid)) });
+          // The block is already saved; telling the team is extra, so a failure here isn't shown.
+          await recordBlock(db, me, uid).catch(() => undefined);
           onDone?.();
         }),
     );

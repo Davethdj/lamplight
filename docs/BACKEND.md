@@ -35,9 +35,10 @@ Signing in to Firebase and accepting its terms are yours to do.
    ```
 
    This deploys `firebase/firestore.rules` and `firebase/firestore.indexes.json`. Pasting the
-   rules into the console is not enough: "My groups", your comments and the prayer list need
-   the indexes, and the emulator doesn't check for them. New indexes take a few minutes to
-   build; **Firestore > Indexes** shows when they are ready.
+   rules into the console is not enough: "My groups", the prayer list and deleting an account
+   need the indexes, and the emulator doesn't check for them. New indexes take a few minutes to
+   build; **Firestore > Indexes** shows when they are ready. Run this again whenever either file
+   changes, before a build that needs the change goes to TestFlight or App Review.
 
 5. **Project settings (gear) > General > Your apps > Add app > Web (`</>`).** Name it
    `Wellspring`; leave its hosting box unticked (step 6 sets up Hosting). Firebase shows a
@@ -94,7 +95,8 @@ photo documents by id and clears `photosPostedAt`. That query needs the `checkin
 collection-group index on `uid` and `photosPostedAt` in `firebase/firestore.indexes.json`;
 deploy it with the rules (step 4 above). Until the index is built, the query fails and nothing
 is removed, but the rules still hide the photos on time. A photo stays on the server past its
-days until its poster opens the app again.
+days until its poster opens the app again. Deleting your account deletes every photo with its
+check-in (see "Deleting an account" below).
 
 Your own photos are also saved in the app's documents folder on the phone you posted from
 (`photos/{uid}/{day}/`), so you keep seeing them after their 7 days. iPhone backups include
@@ -124,6 +126,8 @@ users/{uid}/settings/main          the up to 3 groups you pinned to Main, and th
 users/{uid}/settings/stats         your lifetime reading: every chapter you've logged (a hex
                                    bitmap, one bit per chapter of the Bible) and your longest
                                    streak; updated each time you log; only you read it
+users/{uid}/nudges/{from_day}      a group member's reminder to read today: `from`, the group
+                                   and the day; you and the sender delete it
 friendCodes/{code}                 friend code -> uid
 usernames/{name}                   username -> uid; claimed with the profile change, so each is
                                    taken once, and freed when you change it or delete your account
@@ -131,13 +135,15 @@ friendships/{a_b}                  pending request or friendship between two peo
 groups/{gid}                       name, owner, invite code, join mode, reading plan, this
                                    week's passage (set by admins, shown at the top of Notes)
 groups/{gid}/members/{uid}         one per member, any number: name, role, how they joined
+groups/{gid}/requests/{uid}        a request to join a group that approves new members: `uid`,
+                                   name and the code used; admins approve or decline it
 groups/{gid}/days/{day}            who read on a day, for the week, calendar and group streak
 groupCodes/{code}                  invite code -> group id
 groups/{gid}/checkins/{uid_day}    a member's check-in as shared with the group, with the same
                                    photo record
 groups/{gid}/checkins/{id}/photos/{0|1|2}
                                    the group copy's photos; members read them for 7 days
-groups/{gid}/readingWeeks/{day}    member-visible weekly goal and optional stake, set by the owner
+groups/{gid}/readingWeeks/{day}    member-visible weekly goal and optional stake, set by admins
 groups/{gid}/checkins/{id}/comments
 groups/{gid}/messages
 groups/{gid}/prayers
@@ -152,6 +158,21 @@ group's streak grows on each day every member checks in.
 Lifetime reading in `settings/stats` is counted from the check-ins the app reads to recount
 your streak, the last 400 days. Chapters counted once stay counted, so reading older than
 that is missing only for accounts that logged it before the stats document existed.
+
+### Deleting an account
+
+Settings > Delete account deletes the person's check-ins with their photos, comments, chat
+messages, prayer requests and join requests in every group, including ones they left or were
+removed from, then their place in each group, the nudges they sent and got, and their
+friendships, settings, codes, username and profile (`src/backend/account.ts`). The rules let
+whoever wrote a post delete it without being a member.
+
+Posts are found with collection-group queries that need the indexes in
+`firebase/firestore.indexes.json`. Deploy the rules and indexes together (step 4 above). While
+an index is missing, deletion still finishes but leaves posts in groups the person had left,
+their join requests and the nudges they sent. Two things stay by design: other people's comments
+on a check-in in a group the person left, and that check-in's comment count, which can read one
+too high after a former member's comment is deleted.
 
 ## Reports and blocking
 

@@ -6,7 +6,7 @@ import { buildWidgetSnapshot, type WidgetSnapshot } from './domain/widget.ts';
 import { countsByDay } from './backend/days.ts';
 import { groupStreak } from './domain/groups.ts';
 import { formatPassages } from './domain/passages.ts';
-import { loadReminderPrefs, scheduleReminders, scheduleWeeklyRecap } from './notifications.ts';
+import { cancelAllNotifications, loadReminderPrefs, scheduleReminders, scheduleWeeklyRecap } from './notifications.ts';
 import { usePrefs } from './prefs.ts';
 import { useSession } from './session.tsx';
 
@@ -50,7 +50,10 @@ export function useBackgroundSync() {
 
   useEffect(() => {
     if (status !== 'ready' || !profile) {
-      if (status === 'signedOut') writeWidget(null);
+      if (status === 'signedOut') {
+        writeWidget(null);
+        void cancelAllNotifications();
+      }
       return;
     }
     writeWidget(

@@ -3,6 +3,7 @@
 import {
   addDoc,
   collection,
+  collectionGroup,
   deleteDoc,
   deleteField,
   doc,
@@ -80,4 +81,9 @@ export function watchPrayers(
 
 export async function myPrayers(db: Firestore, me: string, groupId: string) {
   return getDocs(query(collection(db, 'groups', groupId, 'prayers'), where('uid', '==', me)));
+}
+
+/** Every prayer request you asked, in any group, also ones you left or were removed from. */
+export function allMyPrayers(db: Firestore, me: string) {
+  return query(collectionGroup(db, 'prayers'), where('uid', '==', me));
 }

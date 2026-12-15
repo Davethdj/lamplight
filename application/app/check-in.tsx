@@ -1,20 +1,24 @@
 import { useEffect, useState } from 'react';
 import { Pressable, Switch, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
-import { act, confirm, messageFor } from '../src/act.ts';
-import { LIMITS } from '../src/backend/types.ts';
+import { act, confirm } from '../src/act.ts';
+import { getMyCheckIn } from '../src/backend/checkins.ts';
+import { LIMITS, type CheckIn } from '../src/backend/types.ts';
 import { addDays, type DayKey } from '../src/domain/dates.ts';
 import { makePassage, type Passage } from '../src/domain/passages.ts';
 import { PassageEditor, suggestedReading } from '../src/PassagePicker.tsx';
 import { choosePhoto } from '../src/photo.ts';
 import { dataUri } from '../src/phonePhotos.ts';
-import { logQuietTime, PHOTO_NOTICE, photosToEdit, takeBackQuietTime, type EditPhoto } from '../src/quietTime.ts';
+import { logQuietTime, PHOTO_NOTICE, photosToEdit, takeBackQuietTime, tellMissed, useLogScreen, type EditPhoto } from '../src/quietTime.ts';
 import { useReady } from '../src/session.tsx';
 import { palette, space } from '../src/theme.ts';
 import { Button, Card, Field, GlassFill, Icon, Photo, Screen, SectionTitle, Segmented, T, styles } from '../src/ui.tsx';
 
 /** The remove button on a photo. */
 const REMOVE = 24;
+
+/** A day's quiet time as read from the server, none, or that it couldn't be read. */
+type Stored = { day: DayKey; checkIn: CheckIn | null } | { day: DayKey; failed: true };
 
 export default function CheckInScreen() {
   const { db, me, today, myCheckIns, groups } = useReady();
@@ -23,9 +27,9 @@ export default function CheckInScreen() {
     readingBook?: string;
     readingChapter?: string;
   }>();
+  const { stillHere, saving } = useLogScreen();
   const yesterday = addDays(today, -1);
   const [day, setDay] = useState<DayKey>(today);
-  const existing = myCheckIns.find((c) => c.day === day) ?? null;
   // Opened from the Bible reader with the chapter just read.
   const fromReader = readingBook && readingChapter && /^\d{1,3}$/.test(readingChapter)
     ? makePassage(readingBook, Number(readingChapter))
@@ -33,52 +37,71 @@ export default function CheckInScreen() {
 
   const suggestion = suggestedReading(groups, myCheckIns, day, planGroup);
 
-  const [passages, setPassages] = useState<Passage[]>(() => {
-    if (!fromReader) return existing?.passages ?? suggestion;
-    const kept = existing?.passages ?? [];
-    const already = kept.some((p) => p.book === fromReader.book && p.from <= fromReader.from && fromReader.from <= p.to);
-    return already ? kept : [...kept, fromReader].slice(0, LIMITS.passages);
-  });
-  const [note, setNote] = useState(existing?.note ?? '');
+  // The day's quiet time and its photos, read fresh. The app's own list may not have it yet,
+  // for example when a reminder opens the app here, and saving before it's read could replace it.
+  const [stored, setStored] = useState<Stored | null>(null);
   const [photos, setPhotos] = useState<EditPhoto[]>([]);
-  // The day whose photos are loaded: until then, saving would drop them.
-  const [photosOf, setPhotosOf] = useState<{ day: DayKey; error?: string } | null>(null);
-  const [share, setShare] = useState<string[]>(groups.map((g) => g.id));
-  const [busy, setBusy] = useState<string | null>(null);
-
-  const switchDay = (next: DayKey) => {
-    setDay(next);
-    const found = myCheckIns.find((c) => c.day === next) ?? null;
-    setPassages(found?.passages ?? (next === today ? suggestion : []));
-    setNote(found?.note ?? '');
-  };
-
-  // A day's photos come from this phone, or the server while they're shared.
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let live = true;
-    photosToEdit(db, me, myCheckIns.find((c) => c.day === day) ?? null).then(
-      (found) => {
+    (async () => {
+      const found = await getMyCheckIn(db, me, day);
+      // Photos come from this phone, or the server while they're shared.
+      return { found, kept: await photosToEdit(db, me, found) };
+    })().then(
+      ({ found, kept }) => {
         if (!live) return;
-        setPhotos(found);
-        setPhotosOf({ day });
+        setPhotos(kept);
+        setStored({ day, checkIn: found });
       },
-      (e) => {
-        if (live) setPhotosOf({ day, error: messageFor(e) });
+      () => {
+        if (live) setStored({ day, failed: true });
       },
     );
     return () => {
       live = false;
     };
-    // Loaded once per day shown, so edits in progress aren't replaced.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [db, me, day, attempt]);
-  const photosReady = photosOf?.day === day && !photosOf.error;
+  const ready = stored?.day === day && 'checkIn' in stored ? stored : null;
+  const failed = stored?.day === day && 'failed' in stored;
+  const cached = myCheckIns.find((c) => c.day === day) ?? null;
+  // What the fields start from: the stored quiet time once it's read, the app's copy until then.
+  const base = ready ? ready.checkIn : cached;
+  // The app's copy also has it straight after a save on this screen.
+  const existing = base ?? cached;
+
+  // What you've changed. The other fields follow `base`, so they fill in when it's read.
+  const [edits, setEdits] = useState<{ passages?: Passage[]; note?: string }>({});
+  const startingPassages = (): Passage[] => {
+    const kept = base?.passages ?? [];
+    if (day !== today) return kept;
+    if (!fromReader) return base ? kept : suggestion;
+    const already = kept.some((p) => p.book === fromReader.book && p.from <= fromReader.from && fromReader.from <= p.to);
+    return already ? kept : [...kept, fromReader].slice(0, LIMITS.passages);
+  };
+  const passages = edits.passages ?? startingPassages();
+  const note = edits.note ?? base?.note ?? '';
+  // Groups you switched off; groups that load later are shared with too.
+  const [unshared, setUnshared] = useState<string[]>([]);
+  const share = groups.map((g) => g.id).filter((id) => !unshared.includes(id));
+  const [busy, setBusy] = useState<string | null>(null);
+
+  const switchDay = (next: DayKey) => {
+    setDay(next);
+    setEdits({});
+  };
 
   const save = () =>
     act(async () => {
-      await logQuietTime(db, me, { day, passages, note: note.trim() || null, photos }, share);
-      router.back();
+      const logged = await saving(() => logQuietTime(db, me, { day, passages, note: note.trim() || null, photos }, share));
+      if (logged.missed.length === 0) {
+        if (stillHere()) router.back();
+        return;
+      }
+      // Saved, but not everywhere: the screen now shows what's saved, to try those groups again.
+      setEdits({ passages, note });
+      setPhotos(logged.photos);
+      tellMissed(logged.missed, groups);
     }, (b) => setBusy(b ? 'save' : null));
 
   const addPhoto = (source: 'camera' | 'library') =>
@@ -91,7 +114,7 @@ export default function CheckInScreen() {
     confirm(`Take back ${day === today ? 'today’s' : 'yesterday’s'} quiet time?`, 'It comes off your groups and your streak is counted again.', 'Take back', () =>
       act(async () => {
         await takeBackQuietTime(db, me, day, groups.map((g) => g.id));
-        router.back();
+        if (stillHere()) router.back();
       }, (b) => setBusy(b ? 'undo' : null)),
     );
 
@@ -109,12 +132,12 @@ export default function CheckInScreen() {
         <T variant="caption" color="textSecondary" style={{ marginTop: space.sm }}>Forgot to check in yesterday? Add it here and your streak counts it.</T>
       ) : null}
 
-      <PassageEditor passages={passages} onChange={setPassages} suggested={suggestion[0] ?? null} />
+      <PassageEditor passages={passages} onChange={(next) => setEdits((e) => ({ ...e, passages: next }))} suggested={suggestion[0] ?? null} />
 
       <Field
         label="A thought to share (optional)"
         value={note}
-        onChangeText={setNote}
+        onChangeText={(next) => setEdits((e) => ({ ...e, note: next }))}
         placeholder="What stood out to you?"
         multiline
         maxLength={LIMITS.note}
@@ -123,20 +146,7 @@ export default function CheckInScreen() {
 
       <SectionTitle>{`Photos (optional, up to ${LIMITS.photos})`}</SectionTitle>
       <T variant="caption" color="textSecondary" style={{ marginBottom: space.sm }}>{PHOTO_NOTICE}</T>
-      {photosOf?.error ? (
-        <View style={[styles.row, { gap: space.sm }]}>
-          <T color="textSecondary" style={{ flex: 1 }}>Couldn’t load this quiet time’s photos.</T>
-          <Button
-            label="Try again"
-            kind="quiet"
-            onPress={() => {
-              setPhotosOf(null);
-              setAttempt((n) => n + 1);
-            }}
-          />
-        </View>
-      ) : null}
-      {photosReady && photos.length ? (
+      {ready && photos.length ? (
         <View style={[styles.row, { gap: space.xs, alignItems: 'flex-start' }]}>
           {photos.map((p, i) => (
             <View key={`${i}-${p.slot ?? 'new'}-${p.uri.length}`} style={{ flex: 1 }}>
@@ -155,7 +165,7 @@ export default function CheckInScreen() {
           ))}
         </View>
       ) : null}
-      {photosReady && photos.length < LIMITS.photos ? (
+      {ready && photos.length < LIMITS.photos ? (
         <View style={[styles.row, { gap: space.sm, marginTop: photos.length ? space.sm : 0 }]}>
           <Button label="Camera" icon="camera" kind="secondary" busy={busy === 'photo'} onPress={() => addPhoto('camera')} style={{ flex: 1 }} />
           <Button label="Library" icon="photo" kind="secondary" busy={busy === 'photo'} onPress={() => addPhoto('library')} style={{ flex: 1 }} />
@@ -171,7 +181,7 @@ export default function CheckInScreen() {
                 <T style={{ flex: 1 }} numberOfLines={1}>{g.name}</T>
                 <Switch
                   value={share.includes(g.id)}
-                  onValueChange={(on) => setShare((s) => (on ? [...s, g.id] : s.filter((x) => x !== g.id)))}
+                  onValueChange={(on) => setUnshared((s) => (on ? s.filter((x) => x !== g.id) : [...s, g.id]))}
                   trackColor={{ true: palette.accent }}
                   accessibilityLabel={`Share with ${g.name}`}
                 />
@@ -182,7 +192,20 @@ export default function CheckInScreen() {
         </>
       ) : null}
 
-      <Button label={existing ? 'Save changes' : 'Log'} icon="checkmark" busy={busy === 'save'} disabled={!photosReady} onPress={save} style={{ marginTop: space.xl }} />
+      {failed ? (
+        <View style={[styles.row, { gap: space.sm, marginTop: space.xl }]}>
+          <T color="textSecondary" style={{ flex: 1 }}>Couldn’t load this day’s quiet time.</T>
+          <Button
+            label="Try again"
+            kind="quiet"
+            onPress={() => {
+              setStored(null);
+              setAttempt((n) => n + 1);
+            }}
+          />
+        </View>
+      ) : null}
+      <Button label={existing ? 'Save changes' : 'Log'} icon="checkmark" busy={busy === 'save'} disabled={!ready} onPress={save} style={{ marginTop: failed ? space.sm : space.xl }} />
       {existing ? <Button label={`Take back ${day === today ? 'today’s' : 'yesterday’s'} quiet time`} kind="danger" busy={busy === 'undo'} onPress={undo} style={{ marginTop: space.sm }} /> : null}
     </Screen>
   );

@@ -10,7 +10,7 @@ import { logDraft, takeMorePhotos, type LogDraft } from '../src/capture.ts';
 import type { Passage } from '../src/domain/passages.ts';
 import { PassageEditor, suggestedReading } from '../src/PassagePicker.tsx';
 import { dataUri } from '../src/phonePhotos.ts';
-import { logQuietTime, PHOTO_NOTICE, photosToEdit, photoTotal } from '../src/quietTime.ts';
+import { logQuietTime, PHOTO_NOTICE, photosToEdit, photoTotal, tellMissed, useLogScreen, type EditPhoto } from '../src/quietTime.ts';
 import { useReady } from '../src/session.tsx';
 import { palette, radius, space } from '../src/theme.ts';
 import { Button, Field, Icon, IconButton, Screen, T, styles } from '../src/ui.tsx';
@@ -18,12 +18,12 @@ import { Button, Field, Icon, IconButton, Screen, T, styles } from '../src/ui.ts
 const THUMB = 76;
 
 /** The photos so far, then a dashed "+" while there's room for more. Tapping a photo deletes it. */
-function Thumbnails({ photos, canAdd, onAdd, onDelete }: { photos: readonly string[]; canAdd: boolean; onAdd: () => void; onDelete: (index: number) => void }) {
+function Thumbnails({ photos, canAdd, onAdd, onDelete }: { photos: readonly EditPhoto[]; canAdd: boolean; onAdd: () => void; onDelete: (index: number) => void }) {
   return (
     <View style={[styles.row, { gap: space.sm, flexWrap: 'wrap' }]}>
       {photos.map((p, i) => (
-        <Pressable key={`${i}-${p.length}`} accessibilityRole="button" accessibilityLabel={`Photo ${i + 1}. Delete`} onPress={() => onDelete(i)}>
-          <Image source={{ uri: dataUri(p) }} style={{ width: THUMB, height: THUMB, borderRadius: radius.control }} />
+        <Pressable key={`${i}-${p.uri.length}`} accessibilityRole="button" accessibilityLabel={`Photo ${i + 1}. Delete`} onPress={() => onDelete(i)}>
+          <Image source={{ uri: p.uri }} style={{ width: THUMB, height: THUMB, borderRadius: radius.control }} />
         </Pressable>
       ))}
       {canAdd ? (
@@ -54,10 +54,15 @@ export default function LogQtScreen() {
 
 function LogQt({ start }: { start: LogDraft }) {
   const { db, me, groups, myCheckIns } = useReady();
+  const { stillHere, saving } = useLogScreen();
   const existing: CheckIn | null = start.existing;
+  // After a Log that saved it but missed some groups: the next Log tries them again, and the
+  // photos on screen are all of the quiet time's, so they replace what's saved.
+  const [missed, setMissed] = useState<string[]>([]);
+  const [mode, setMode] = useState(start.mode);
   // Adding to today's entry leaves room only for the photos it doesn't have yet.
-  const room = start.mode === 'add' && existing ? LIMITS.photos - photoTotal(existing) : LIMITS.photos;
-  const [photos, setPhotos] = useState<string[]>(start.photos.slice(0, room));
+  const room = mode === 'add' && existing ? LIMITS.photos - photoTotal(existing) : LIMITS.photos;
+  const [photos, setPhotos] = useState<EditPhoto[]>(() => start.photos.slice(0, room).map((p) => ({ uri: dataUri(p) })));
   const [passages, setPassages] = useState<Passage[]>(existing?.passages ?? []);
   const [note, setNote] = useState(existing?.note ?? '');
   const [busy, setBusy] = useState(false);
@@ -65,7 +70,7 @@ function LogQt({ start }: { start: LogDraft }) {
 
   const addPhotos = async () => {
     const more = await takeMorePhotos(room - photos.length);
-    if (more.length) setPhotos((list) => [...list, ...more].slice(0, room));
+    if (more.length) setPhotos((list) => [...list, ...more.map((p) => ({ uri: dataUri(p) }))].slice(0, room));
   };
 
   const remove = (index: number) =>
@@ -74,23 +79,34 @@ function LogQt({ start }: { start: LogDraft }) {
       { text: 'Delete', style: 'destructive', onPress: () => setPhotos((list) => list.filter((_, i) => i !== index)) },
     ]);
 
-  const close = () => confirm('Discard this quiet time?', 'Nothing has been logged yet.', 'Discard', () => router.back());
+  // Once a Log has saved it, there's nothing to discard.
+  const close = () =>
+    missed.length ? router.back() : confirm('Discard this quiet time?', 'Nothing has been logged yet.', 'Discard', () => router.back());
 
   const log = () =>
     act(async () => {
-      const groupIds = groups.map((g) => g.id);
-      // Read the entry fresh: it may have changed since the camera opened.
-      const latest = await getMyCheckIn(db, me, start.day);
-      const kept = start.mode === 'add' ? await photosToEdit(db, me, latest) : [];
-      const shareWith = latest ? await groupsWithCheckIn(db, me, start.day, groupIds) : groupIds;
-      const taken = photos.map((p) => ({ uri: dataUri(p) }));
-      await logQuietTime(
-        db,
-        me,
-        { day: start.day, passages, note: note.trim() || null, photos: [...kept, ...taken].slice(0, LIMITS.photos) },
-        shareWith,
-      );
-      router.back();
+      const logged = await saving(async () => {
+        const groupIds = groups.map((g) => g.id);
+        // Read the entry fresh: it may have changed since the camera opened.
+        const latest = await getMyCheckIn(db, me, start.day);
+        const kept = mode === 'add' ? await photosToEdit(db, me, latest) : [];
+        const have = latest ? await groupsWithCheckIn(db, me, start.day, groupIds) : groupIds;
+        const shareWith = groupIds.filter((gid) => have.includes(gid) || missed.includes(gid));
+        return logQuietTime(
+          db,
+          me,
+          { day: start.day, passages, note: note.trim() || null, photos: [...kept, ...photos].slice(0, LIMITS.photos) },
+          shareWith,
+        );
+      });
+      if (logged.missed.length === 0) {
+        if (stillHere()) router.back();
+        return;
+      }
+      setMode('replace');
+      setPhotos(logged.photos);
+      setMissed(logged.missed);
+      tellMissed(logged.missed, groups);
     }, setBusy);
 
   return (

@@ -211,18 +211,28 @@ export async function declineRequest(db: Firestore, groupId: string, uid: string
   await deleteDoc(doc(db, 'groups', groupId, 'requests', uid));
 }
 
-/** Adds friends to a group. The rules check each one is your friend. Returns who was added. */
+/**
+ * Adds friends to a group. The rules check each one is your friend and that the name on their
+ * place is their profile's, so the name is read from the profile here. Returns who was added.
+ */
 export async function addMembers(
   db: Firestore,
   groupId: string,
-  friends: readonly { uid: string; name: string }[],
+  friends: readonly { uid: string }[],
 ): Promise<{ added: string[]; failed: string[] }> {
   const added: string[] = [];
   const failed: string[] = [];
   for (const f of friends) {
     const ref = doc(db, 'groups', groupId, 'members', f.uid);
     try {
-      await setDoc(ref, { uid: f.uid, ...memberDoc(f.name, 'member', 'friend') });
+      // The current name, in case they renamed since their profile last loaded on this phone.
+      const profile = await getDoc(doc(db, 'users', f.uid));
+      if (!profile.exists()) {
+        failed.push(f.uid);
+        continue;
+      }
+      const name = String(profile.data().name ?? '');
+      await setDoc(ref, { uid: f.uid, ...memberDoc(name, 'member', 'friend') });
       added.push(f.uid);
     } catch (e) {
       if (!isPermissionError(e)) throw e;
@@ -386,7 +396,18 @@ export async function deleteGroup(db: Firestore, me: string, group: Group): Prom
 
 export type MyGroup = Group & { myRole: Role };
 
-/** Your groups, live: each membership you hold, joined to its group document. */
+/** How many times a group's document is asked for again after the server refuses it. */
+const GROUP_RETRIES = 5;
+/** The wait before the first ask again, in ms. It doubles each time. */
+const GROUP_RETRY_MS = 1000;
+
+/**
+ * Your groups, live: each membership you hold, joined to its group document.
+ * The rules only let members read a group, and they check on the server. A membership you just
+ * wrote shows on the phone before the server has it, so its group is watched only once the
+ * server does. If the server still refuses a group, it is asked again a few times, waiting
+ * longer each time.
+ */
 export function watchMyGroups(
   db: Firestore,
   me: string,
@@ -395,6 +416,7 @@ export function watchMyGroups(
 ): Unsubscribe {
   const roles = new Map<string, Role>();
   const groups = new Map<string, Group>();
+  // Per group: stops its document's listener, or the wait before asking for it again.
   const subs = new Map<string, Unsubscribe>();
   // Groups whose document has answered at least once, so the first list isn't missing any.
   const settled = new Set<string>();
@@ -408,34 +430,43 @@ export function watchMyGroups(
     }
     onChange(out.sort((a, b) => a.name.localeCompare(b.name)));
   };
+  const watchGroup = (gid: string, attempt = 0) => {
+    subs.set(
+      gid,
+      onSnapshot(
+        doc(db, 'groups', gid),
+        (g) => {
+          settled.add(gid);
+          if (g.exists()) groups.set(gid, toGroup(g.id, g.data()));
+          else groups.delete(gid);
+          emit();
+        },
+        () => {
+          // A refused listener stops for good. The list goes on without the group meanwhile.
+          settled.add(gid);
+          groups.delete(gid);
+          emit();
+          if (attempt >= GROUP_RETRIES) return;
+          const timer = setTimeout(() => watchGroup(gid, attempt + 1), GROUP_RETRY_MS * 2 ** attempt);
+          subs.set(gid, () => clearTimeout(timer));
+        },
+      ),
+    );
+  };
   const stopMembers = onSnapshot(
     query(collectionGroup(db, 'members'), where('uid', '==', me)),
+    // Says when a membership written here reaches the server.
+    { includeMetadataChanges: true },
     (snap) => {
       const seen = new Set<string>();
       for (const d of snap.docs) {
         const gid = d.ref.parent.parent?.id;
         if (!gid) continue;
         seen.add(gid);
+        // A new membership the server doesn't have yet waits: the group's rules would refuse it.
+        if (!subs.has(gid) && d.metadata.hasPendingWrites) continue;
         roles.set(gid, d.data().role === 'admin' ? 'admin' : 'member');
-        if (!subs.has(gid)) {
-          subs.set(
-            gid,
-            onSnapshot(
-              doc(db, 'groups', gid),
-              (g) => {
-                settled.add(gid);
-                if (g.exists()) groups.set(gid, toGroup(g.id, g.data()));
-                else groups.delete(gid);
-                emit();
-              },
-              () => {
-                settled.add(gid);
-                groups.delete(gid);
-                emit();
-              },
-            ),
-          );
-        }
+        if (!subs.has(gid)) watchGroup(gid);
       }
       for (const gid of [...subs.keys()]) {
         if (!seen.has(gid)) {
@@ -518,4 +549,14 @@ export async function syncMyName(db: Firestore, me: string, name: string, groupI
   for (const gid of groupIds) {
     await updateDoc(doc(db, 'groups', gid, 'members', me), { name, sortName: sortName(name) }).catch(() => undefined);
   }
+}
+
+/** Your join requests waiting in any group, found by uid. Each carries your name. */
+export function myJoinRequests(db: Firestore, me: string) {
+  return query(collectionGroup(db, 'requests'), where('uid', '==', me));
+}
+
+/** Deletes the group's weekly reading goals. Admins only, before the group itself goes. */
+export async function deleteReadingWeeks(db: Firestore, groupId: string): Promise<void> {
+  await deleteEvery(db, ['groups', groupId, 'readingWeeks']);
 }

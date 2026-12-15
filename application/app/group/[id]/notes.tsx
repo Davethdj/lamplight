@@ -11,12 +11,13 @@ import { relativeDay, weekOf } from '../../../src/domain/dates.ts';
 import { canManage } from '../../../src/domain/groups.ts';
 import { formatPassage, formatPassages } from '../../../src/domain/passages.ts';
 import { PassagePicker } from '../../../src/PassagePicker.tsx';
+import { useSafety } from '../../../src/safety.tsx';
 import { useReady } from '../../../src/session.tsx';
 import { palette, space } from '../../../src/theme.ts';
 import { Avatar, Button, Card, IconButton, Screen, T, styles } from '../../../src/ui.tsx';
 
-/** One member's note: who, which day, the passage, and what they wrote. */
-function NoteCard({ note }: { note: CheckIn }) {
+/** One member's note: who, which day, the passage, and what they wrote. `onMore` reports or blocks. */
+function NoteCard({ note, onMore }: { note: CheckIn; onMore?: () => void }) {
   const { me, today, nameOf, photoOf } = useReady();
   return (
     <Card>
@@ -26,6 +27,7 @@ function NoteCard({ note }: { note: CheckIn }) {
           <T variant="bodyStrong" numberOfLines={1}>{note.uid === me ? 'You' : nameOf(note.uid)}</T>
           <T variant="caption" color="textSecondary">{relativeDay(note.day, today)}</T>
         </View>
+        {onMore && note.uid !== me ? <IconButton icon="ellipsis" label="Report or block" color="textSecondary" onPress={onMore} /> : null}
       </View>
       {note.passages.length ? <T variant="heading" style={{ marginTop: space.md }}>{formatPassages(note.passages)}</T> : null}
       <T style={{ marginTop: space.sm }}>{note.note}</T>
@@ -36,6 +38,7 @@ function NoteCard({ note }: { note: CheckIn }) {
 export default function GroupNotes() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { db, me, groups, today, blocked } = useReady();
+  const safety = useSafety();
   const openReading = useOpenReading();
   const group = groups.find((g) => g.id === id);
   const [feed, setFeed] = useState<CheckIn[]>([]);
@@ -54,6 +57,7 @@ export default function GroupNotes() {
 
   return (
     <Screen padTop={false}>
+      {safety.sheet}
       <Stack.Screen options={{ headerRight: () => <IconButton icon="plus" label="Add a note" onPress={() => router.push('/check-in')} /> }} />
 
       <Card style={{ borderColor: palette.accent, borderWidth: 1.5 }}>
@@ -76,7 +80,13 @@ export default function GroupNotes() {
       {notes.length === 0 ? (
         <T color="textSecondary" align="center" style={{ marginTop: space.xl }}>Notes from members’ quiet times show here.</T>
       ) : (
-        notes.map((n) => <NoteCard key={n.id} note={n} />)
+        notes.map((n) => (
+          <NoteCard
+            key={n.id}
+            note={n}
+            onMore={() => safety.menu({ kind: 'checkin', about: n.uid, path: `groups/${group.id}/checkins/${n.id}`, text: n.note })}
+          />
+        ))
       )}
 
       <PassagePicker
