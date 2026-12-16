@@ -199,7 +199,8 @@ reports/{rid}                      a report of a post or profile: who sent it, w
 A day uses the reader's local calendar and weeks run Sunday through Saturday. A group streak
 still counts consecutive days when at least half the group checked in.
 
-Group completion uses the people who belonged to the group at any time on that local date.
+Group completion uses the people who belonged to the group at any time on that local date, and
+anyone who read that day: someone who joins today and logs yesterday counts on both days.
 Leaving or being removed archives the membership period in the same write. Older day marks
 can establish that a former reader belonged to the group, but departures that predate the
 archive cannot reveal former members who did not check in. Deploy the membership history

@@ -176,7 +176,8 @@ function Chapter({ book, chapter, edition, previous, next, choose, chooseEdition
                 style={marks?.[verse[0]]?.highlight ? { backgroundColor: palette.track } : undefined}
               >
                 {index > 0 ? ' ' : ''}
-                <T variant="verseNumber" color="accent">{verseNumber(verse[0])} </T>{verse[1]}
+                {/* A no-break space keeps the number on its verse's first line. */}
+                <T variant="verseNumber" color="accent">{`${verseNumber(verse[0])}\u00A0`}</T>{verse[1]}
               </T>
             ))}
           </T>
