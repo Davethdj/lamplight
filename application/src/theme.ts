@@ -18,6 +18,8 @@ export type Palette = {
   todayText: string;
   todayCapsuleFill: string;
   todayCapsuleBorder: string;
+  /** The empty part of today's ring, which `track` would lose against the capsule. */
+  todayTrack: string;
   sky: string;
   skyText: string;
   skyTint: string;
@@ -66,6 +68,7 @@ export const palette: Palette = {
   todayText: '#1A713B',
   todayCapsuleFill: 'rgba(67,168,90,0.12)',
   todayCapsuleBorder: 'rgba(67,168,90,0.25)',
+  todayTrack: '#B4D2BE',
   sky: '#3A9FD8',
   skyText: '#226A97',
   skyTint: 'rgba(58,159,216,0.12)',

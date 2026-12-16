@@ -4,7 +4,7 @@ import { useLocalSearchParams } from 'expo-router';
 import { act, messageFor } from '../../../src/act.ts';
 import { watchDays, type ReadersByDay } from '../../../src/backend/days.ts';
 import { MAX_WEEKLY_STAKE_LENGTH, saveReadingGoal, watchReadingGoal, type MyGroup, type ReadingGoal } from '../../../src/backend/groups.ts';
-import { groupDayCompletion, groupWeekPopulation } from '../../../src/domain/completion.ts';
+import { groupWeekPopulation } from '../../../src/domain/completion.ts';
 import { addDays, parseDayKey, weekOf } from '../../../src/domain/dates.ts';
 import { canManage, weekTally } from '../../../src/domain/groups.ts';
 import { useReady } from '../../../src/session.tsx';
@@ -50,10 +50,7 @@ function Recap({ group, start, current }: { group: MyGroup; start: string; curre
   }, [db, group.id, start, end]);
 
   const week = weekOf(start);
-  const eligibleDays = days && periods ? Object.fromEntries(week.map((day) => [
-    day, groupDayCompletion(periods, days[day] ?? [], day, me).readers,
-  ])) : days;
-  const tally = eligibleDays ? weekTally(eligibleDays, week) : [];
+  const tally = days ? weekTally(days, week) : [];
   const listed = tally.slice(0, LISTED);
   const listedKey = listed.map((t) => t.uid).join(',');
   useEffect(() => {

@@ -15,50 +15,50 @@ export type GroupDayCompletion = {
 };
 
 function rosterInRange(periods: readonly MembershipPeriod[], from: DayKey, to: DayKey) {
-  const known = new Set<string>();
   const members = new Set<string>();
   let anonymous = 0;
   for (const period of periods) {
-    if (period.uid) known.add(period.uid);
     if ((period.joined && period.joined > to) || (period.left && period.left < from)) continue;
     if (period.uid) members.add(period.uid);
     else anonymous += 1;
   }
-  return { known, members, anonymous };
+  return { members, anonymous };
 }
 
-/** Number of people who belonged to the group during the displayed week. */
+/** Number of people who belonged to the group during the displayed week, or read in it. */
 export function groupWeekPopulation(
   periods: readonly MembershipPeriod[],
   from: DayKey,
   to: DayKey,
   readers: Iterable<string>,
 ): number {
-  const { known, members, anonymous } = rosterInRange(periods, from, to);
-  for (const uid of readers) if (!known.has(uid)) members.add(uid);
+  const { members, anonymous } = rosterInRange(periods, from, to);
+  for (const uid of readers) members.add(uid);
   return members.size + anonymous;
 }
 
-/** Member periods include the join and departure dates. On a rejoin date a person counts once. */
+/**
+ * Member periods include the join and departure dates. On a rejoin date a person counts once.
+ * Everyone with a reader mark counts too: only members can make one, so a mark outside the
+ * recorded dates is someone who joined and then logged yesterday, or whose dates weren't kept.
+ */
 export function groupDayCompletion(
   periods: readonly MembershipPeriod[] | null,
-  readers: readonly string[],
+  marks: readonly string[],
   day: DayKey,
   me: string,
   fallbackCount: number | null = null,
 ): GroupDayCompletion {
-  const read = [...new Set(readers)];
-  const { known, members: memberIds, anonymous } = rosterInRange(periods ?? [], day, day);
-  // An old check-in can establish membership when no roster record survived from that period.
-  const eligible = read.filter((uid) => memberIds.has(uid) || !known.has(uid));
-  for (const uid of eligible) memberIds.add(uid);
-  const total = periods ? memberIds.size + anonymous : Math.max(fallbackCount ?? 0, eligible.length);
+  const readers = [...new Set(marks)];
+  const { members: memberIds, anonymous } = rosterInRange(periods ?? [], day, day);
+  for (const uid of readers) memberIds.add(uid);
+  const total = periods ? memberIds.size + anonymous : Math.max(fallbackCount ?? 0, readers.length);
   return {
-    readers: eligible,
+    readers,
     memberIds,
     total,
-    share: total ? eligible.length / total : 0,
-    mine: eligible.includes(me),
+    share: total ? readers.length / total : 0,
+    mine: readers.includes(me),
   };
 }
 

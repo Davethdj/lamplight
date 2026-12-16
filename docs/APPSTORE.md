@@ -114,6 +114,8 @@ privacy link first.
   > Your groups > Join a group, code XXXXXX. (Before you're in any group, Main also has an
   > "Add or join a group" card.)
   >
+  > Group chat, prayer requests and settings are under ••• on a group's page.
+  >
   > Report: long-press a chat message or a comment, tap a prayer request, or tap ••• on a
   > quiet time, a profile, a friend's quiet time in Activity or a note in a group's Notes. A
   > group can be reported from its Group settings. Block: the same menus (each says Block and

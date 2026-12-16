@@ -103,10 +103,11 @@ export function GroupProgressBar({ share, mine }: { share: number; mine: boolean
 }
 
 /** A group ring has a contribution dot. A personal ring leaves its center clear. */
-export function DayRing({ share, mine, size, future = false }: {
+export function DayRing({ share, mine, size, today = false, future = false }: {
   share: number;
   mine?: boolean;
   size: number;
+  today?: boolean;
   future?: boolean;
 }) {
   const id = useId().replace(/[^a-zA-Z0-9-]/g, '');
@@ -133,7 +134,7 @@ export function DayRing({ share, mine, size, future = false }: {
           </LinearGradient>
           {full ? <Filter id={glow} x="-25%" y="-25%" width="150%" height="150%"><FeGaussianBlur stdDeviation={completion.amberBlur / 2} /></Filter> : null}
         </Defs>
-        <Circle cx={center} cy={center} r={arcRadius} stroke={palette.track} strokeWidth={strokeWidth} fill="none" />
+        <Circle cx={center} cy={center} r={arcRadius} stroke={today ? palette.todayTrack : palette.track} strokeWidth={strokeWidth} fill="none" />
         {full ? (
           <>
             <Circle cx={center} cy={center} r={arcRadius} stroke={completion.amberGlowColor} opacity={completion.amberGlowOpacity} strokeWidth={strokeWidth} fill="none" filter={`url(#${glow})`} />
@@ -177,7 +178,7 @@ export function DayCell({ label, today, future, share, mine, size, calendar, onP
       <T variant={today ? 'captionStrong' : 'caption'} color={today ? 'todayText' : 'textSecondary'} style={{ fontSize: completion.dayText }} numberOfLines={1}>
         {label}
       </T>
-      <DayRing share={share} mine={mine} size={size} future={future} />
+      <DayRing share={share} mine={mine} size={size} today={today} future={future} />
     </>
   );
   return onPress && !future ? (

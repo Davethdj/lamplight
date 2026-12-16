@@ -25,6 +25,7 @@ import { allMyMessages, myMessages } from './messages.ts';
 import { clearMyNudges } from './nudges.ts';
 import { allMyPrayers, myPrayers } from './prayers.ts';
 import { deleteSettings } from './settings.ts';
+import { AppError } from './types.ts';
 
 /** Whether a query failed because the index it needs isn't deployed yet. */
 function needsIndex(failure: unknown): boolean {
@@ -179,7 +180,7 @@ export async function deleteMyData(db: Firestore, me: string): Promise<void> {
     docs.forEach((entry) => batch.update(entry.ref, { uid: deleteField() }));
     await batch.commit();
   });
-  if (!historyUnlinked) throw new Error('Couldn’t unlink your group membership history. Try again later.');
+  if (!historyUnlinked) throw new AppError('Your account isn’t fully deleted yet. Try again later to finish.');
   await clearMyNudges(db, me);
   await deleteSettings(db, me);
   const friendships = await getDocsFromServer(query(collection(db, 'friendships'), where('members', 'array-contains', me)));

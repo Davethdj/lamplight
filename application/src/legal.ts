@@ -104,7 +104,7 @@ export function privacyPolicy(contact: string | null): LegalDoc {
             'Your account: an identifier from Sign in with Apple, and your name if you share it. Wellspring doesn’t ask Apple for your email address.',
             'Your profile: the name and username you choose, a friend code, your reading streak and the chapters you’ve logged, and the picture, color and favorite verse you add.',
             'Your quiet times: the day, the passages, your note and up to three photos. The photos stay on Wellspring’s servers for 7 days after you post them.',
-            'What you share with groups and friends: chat messages and photos, comments, reactions, prayer requests, nudges, weekly goals, groups you create and join, and friend requests.',
+            'What you share with groups and friends: chat messages and photos, comments, reactions, prayer requests, nudges, weekly goals, groups you create and join with the dates you joined and left, and friend requests.',
             'The people you block, and the reports you send, including the words of the post you reported.',
           ],
         ],
@@ -140,7 +140,7 @@ export function privacyPolicy(contact: string | null): LegalDoc {
         heading: 'Deleting your data',
         blocks: [
           'Settings > Delete account removes your profile, quiet times and their photos (on the servers, and in the app on the iPhone you delete it from), comments, chat messages, prayer requests, reactions, nudges, friendships, blocked list, friend code, username and sign-in account, takes you out of your groups and ends Wellspring’s access to your Apple ID. A group you own passes to another member, or is deleted if you’re its only member.',
-          'Reactions and “praying” marks stay, without your name, on posts in groups you had already left. Reports stay so the Wellspring team can act on them.',
+          'Reactions and “praying” marks stay, without your name, on posts in groups you had already left. The dates you were in a group stay too, without your name or account, so its past totals stay right. Reports stay so the Wellspring team can act on them.',
         ],
       },
       {
