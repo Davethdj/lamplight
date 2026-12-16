@@ -83,8 +83,8 @@ privacy link first.
 
   > Wellspring helps you read the Bible every day with the people you care about.
   >
-  > Log your quiet time with a photo, the passages you read and a note. Your streak grows a
-  > tree on the main page, and a calendar shows every day you've read.
+  > Log your quiet time with a photo, the passages you read and a note. Keep a daily streak, and
+  > see every day you've read on a calendar.
   >
   > Read together in groups of any size. See who has read today, follow a shared reading plan,
   > set a weekly goal, and keep a group streak. Comment on each other's quiet times, chat, share

@@ -1,7 +1,6 @@
-// Main: your growth tree behind the page, then this week, your pinned groups, your QT calendar,
-// the Bible and this month's insights.
+// Main: this week, your pinned groups, your QT calendar, the Bible and this month's insights.
 import { useState } from 'react';
-import { Animated, Pressable, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { act } from '../../src/act.ts';
@@ -19,7 +18,6 @@ import { ProgressBar, StatusAvatar, Streak, WeekCircles } from '../../src/progre
 import { QtCalendar } from '../../src/QtCalendar.tsx';
 import { useReady } from '../../src/session.tsx';
 import { PopOut, useAfterClose } from '../../src/sheets.tsx';
-import { GrowthTree } from '../../src/tree/GrowthTree.tsx';
 import { margin, sizes, space } from '../../src/theme.ts';
 import { Button, Card, CardTitle, Chip, Icon, IconButton, PageBackground, Screen, SectionTitle, T, styles } from '../../src/ui.tsx';
 
@@ -82,11 +80,6 @@ export default function Main() {
   const openReading = useOpenReading();
   const addGroup = useAddGroupSheet();
   const [allOpen, setAllOpen] = useState(false);
-  // The tree fades as the page scrolls over it.
-  const [scrollY] = useState(() => new Animated.Value(0));
-  // The page starts below the tree, which sits behind it.
-  const [treeHeight, setTreeHeight] = useState(0);
-  const [headerHeight, setHeaderHeight] = useState(0);
 
   const streak = liveStreak(profile?.streak, today);
   const week = weekOf(today);
@@ -109,9 +102,9 @@ export default function Main() {
 
   return (
     <View style={{ flex: 1 }}>
-      <PageBackground landscape />
+      <PageBackground />
       {/* The top bar stays put; the page scrolls under it. */}
-      <View onLayout={(e) => setHeaderHeight(e.nativeEvent.layout.height)} style={[styles.row, { justifyContent: 'space-between', paddingTop: insets.top + space.sm, paddingBottom: space.sm, paddingHorizontal: margin, zIndex: 1 }]}>
+      <View style={[styles.row, { justifyContent: 'space-between', paddingTop: insets.top + space.sm, paddingBottom: space.sm, paddingHorizontal: margin, zIndex: 1 }]}>
         <T variant="wordmark" accessibilityRole="header">Wellspring</T>
         <View style={[styles.row, { gap: space.md }]}>
           <Streak count={streak} personalBest={streak > 0 && myStats != null && streak >= myStats.longestStreak} />
@@ -121,70 +114,63 @@ export default function Main() {
         </View>
       </View>
 
-      <View style={{ flex: 1 }}>
-        {/* The tree stays in place behind the page. */}
-        <View style={{ position: 'absolute', top: 0, left: 0, right: 0, pointerEvents: 'none' }} onLayout={(e) => setTreeHeight(e.nativeEvent.layout.height)}>
-          <GrowthTree streak={streak} scrollY={scrollY} headerHeight={headerHeight || insets.top + 52} />
-        </View>
+      <Screen background={false} padTop={false} contentInsetAdjustmentBehavior="never" contentStyle={{ paddingTop: 0 }}>
+        <SectionTitle>This week</SectionTitle>
+        <WeekCircles days={week} today={today} shareOf={(d) => (myDays.has(d) ? 1 : 0)} onPick={(d) => d === today && router.push('/check-in')} />
 
-        <Screen scrollY={scrollY} background={false} padTop={false} contentInsetAdjustmentBehavior="never" style={{ flex: 1, backgroundColor: 'transparent' }} contentStyle={{ paddingTop: treeHeight }}>
-          <SectionTitle>This week</SectionTitle>
-          <WeekCircles days={week} today={today} shareOf={(d) => (myDays.has(d) ? 1 : 0)} onPick={(d) => d === today && router.push('/check-in')} />
+        <SectionTitle
+          action={
+            groups.length > 0 ? (
+              <Pressable accessibilityRole="button" accessibilityLabel="All groups" onPress={() => setAllOpen(true)} hitSlop={8} style={({ pressed }) => [styles.row, { gap: space.xs, minHeight: sizes.touch }, pressed && styles.pressed]}>
+                <T variant="captionStrong" color="accent">All groups</T>
+                <Icon name="chevron.right" size={12} color="sky" />
+              </Pressable>
+            ) : undefined
+          }
+        >
+          Groups
+        </SectionTitle>
+        {pinned.length === 0 ? (
+          <EmptyGroupsCard onPress={addGroup.open} />
+        ) : (
+          pinned.map((g) => (
+            <GroupCard key={g.id} group={g} days={groupDays[g.id] ?? {}} count={memberCounts[g.id] ?? null} today={today} me={me} />
+          ))
+        )}
 
-          <SectionTitle
-            action={
-              groups.length > 0 ? (
-                <Pressable accessibilityRole="button" accessibilityLabel="All groups" onPress={() => setAllOpen(true)} hitSlop={8} style={({ pressed }) => [styles.row, { gap: space.xs, minHeight: sizes.touch }, pressed && styles.pressed]}>
-                  <T variant="captionStrong" color="accent">All groups</T>
-                  <Icon name="chevron.right" size={12} color="sky" />
-                </Pressable>
-              ) : undefined
-            }
-          >
-            Groups
-          </SectionTitle>
-          {pinned.length === 0 ? (
-            <EmptyGroupsCard onPress={addGroup.open} />
-          ) : (
-            pinned.map((g) => (
-              <GroupCard key={g.id} group={g} days={groupDays[g.id] ?? {}} count={memberCounts[g.id] ?? null} today={today} me={me} />
-            ))
-          )}
+        <QtCalendar style={{ marginTop: space.xl }} />
 
-          <QtCalendar style={{ marginTop: space.xl }} />
-
-          <Card style={{ marginTop: space.lg }}>
-            <CardTitle action={<IconButton icon="list.bullet" label="Choose book and chapter" onPress={() => router.push('/scripture?choose=1')} />}>Bible</CardTitle>
-            {planned[0] ? (
-              <T variant="label" style={{ marginBottom: space.xs }}>
-                {planned[0].group.name} · Day {planned[0].status.dayNumber} of {planned[0].group.plan!.days}
-              </T>
-            ) : null}
-            <T variant="heading">{planned[0] ? formatPassages(planned[0].status.reading) : formatPassage(upNext)}</T>
-            {inBook.total > 0 ? (
-              <View style={{ marginTop: space.md, gap: space.xs }} accessible accessibilityLabel={`${inBook.read} of ${inBook.total} chapters of ${upNext.book} read`}>
-                <ProgressBar share={inBook.read / inBook.total} />
-                <T variant="caption" color="textSecondary">{inBook.read} of {inBook.total} chapters</T>
-              </View>
-            ) : null}
-            <Button label="Read" icon="book" onPress={() => openReading(upNext)} style={{ marginTop: space.lg }} />
-          </Card>
-
-          <Card style={{ marginTop: space.lg }}>
-            <CardTitle>Insights</CardTitle>
-            <T variant="label">This month</T>
-            <View style={[styles.row, { alignItems: 'baseline', gap: space.sm }]}>
-              <T variant="number">{insights.days}</T>
-              <T color="textSecondary">{insights.days === 1 ? 'day read' : 'days read'}</T>
+        <Card style={{ marginTop: space.lg }}>
+          <CardTitle action={<IconButton icon="list.bullet" label="Choose book and chapter" onPress={() => router.push('/scripture?choose=1')} />}>Bible</CardTitle>
+          {planned[0] ? (
+            <T variant="label" style={{ marginBottom: space.xs }}>
+              {planned[0].group.name} · Day {planned[0].status.dayNumber} of {planned[0].group.plan!.days}
+            </T>
+          ) : null}
+          <T variant="heading">{planned[0] ? formatPassages(planned[0].status.reading) : formatPassage(upNext)}</T>
+          {inBook.total > 0 ? (
+            <View style={{ marginTop: space.md, gap: space.xs }} accessible accessibilityLabel={`${inBook.read} of ${inBook.total} chapters of ${upNext.book} read`}>
+              <ProgressBar share={inBook.read / inBook.total} />
+              <T variant="caption" color="textSecondary">{inBook.read} of {inBook.total} chapters</T>
             </View>
-            {insights.books.length ? (
-              <View style={[styles.row, { flexWrap: 'wrap', gap: space.xs, marginTop: space.md }]}>
-                {insights.books.map((b) => <Chip key={b.book} label={b.book} />)}
-              </View>
-            ) : null}
-          </Card>
-        </Screen>
-      </View>
+          ) : null}
+          <Button label="Read" icon="book" onPress={() => openReading(upNext)} style={{ marginTop: space.lg }} />
+        </Card>
+
+        <Card style={{ marginTop: space.lg }}>
+          <CardTitle>Insights</CardTitle>
+          <T variant="label">This month</T>
+          <View style={[styles.row, { alignItems: 'baseline', gap: space.sm }]}>
+            <T variant="number">{insights.days}</T>
+            <T color="textSecondary">{insights.days === 1 ? 'day read' : 'days read'}</T>
+          </View>
+          {insights.books.length ? (
+            <View style={[styles.row, { flexWrap: 'wrap', gap: space.xs, marginTop: space.md }]}>
+              {insights.books.map((b) => <Chip key={b.book} label={b.book} />)}
+            </View>
+          ) : null}
+        </Card>
+      </Screen>
 
       <AllGroups open={allOpen} onClose={() => setAllOpen(false)} groups={ordered} shown={shown} />
       {addGroup.sheet}

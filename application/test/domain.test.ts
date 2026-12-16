@@ -1,6 +1,5 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { STREAK_BREAK, TREE_STAGES, treeStage } from '../src/domain/encouragement.ts';
 import { bookProgress, chaptersOf, decodeChapters, encodeChapters, longestRun, readingTotals } from '../src/domain/reading.ts';
 import { monthInsights, weeklyReport } from '../src/domain/insights.ts';
 import { addDays, addMonths, dayKey, parseDayKey, daysBetween, isDayKey, monthGrid, monthOf, relativeDay, weekOf } from '../src/domain/dates.ts';
@@ -63,31 +62,6 @@ test('months lay out as calendar rows, Sunday first', () => {
   assert.ok(december.every((row) => row.length === 7));
   assert.equal(monthGrid('2028-02').flat().filter(Boolean).length, 29);
   assert.equal(monthGrid('2026-02').flat().filter(Boolean).length, 28);
-});
-
-test('the growth tree has ten stages and resets to a seed', () => {
-  assert.equal(TREE_STAGES.length, 10);
-  assert.equal(STREAK_BREAK, 'reset');
-  const at = (days: number) => treeStage(days).stage.name;
-  assert.equal(at(0), 'Seed');
-  assert.equal(at(1), 'Sprout');
-  assert.equal(at(2), 'Sprout');
-  assert.equal(at(3), 'Seedling');
-  assert.equal(at(7), 'Sapling');
-  assert.equal(at(14), 'Young tree');
-  assert.equal(at(30), 'Leafy tree');
-  assert.equal(at(59), 'Leafy tree');
-  assert.equal(at(60), 'Full canopy');
-  assert.equal(at(100), 'Blossoming');
-  assert.equal(at(180), 'Bearing fruit');
-  assert.equal(at(364), 'Bearing fruit');
-  assert.equal(at(365), 'By the spring');
-  assert.equal(treeStage(400).next, null);
-  assert.equal(treeStage(9).index, 3);
-  assert.deepEqual([treeStage(4).next?.name, treeStage(4).daysToNext], ['Sapling', 3]);
-  // Stages are in order, starting from a broken streak.
-  assert.equal(TREE_STAGES[0].minDays, 0);
-  assert.ok(TREE_STAGES.every((s, i) => i === 0 || s.minDays > TREE_STAGES[i - 1].minDays));
 });
 
 test('lifetime reading: chapters round-trip through the bitmap, books count when finished', () => {

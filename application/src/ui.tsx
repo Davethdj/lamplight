@@ -33,8 +33,8 @@ export type IconName = SymbolViewProps['name'];
 type Tone = keyof Palette;
 
 /** The spring sky-to-grass page, with a soft continuation of the riverbank on Main. */
-export function PageBackground({ landscape = false }: { landscape?: boolean }) {
-  return <View style={[StyleSheet.absoluteFill, { backgroundColor: palette.background, backgroundImage: landscape ? glows.landscape : glows.page, pointerEvents: 'none' }]} />;
+export function PageBackground() {
+  return <View style={[StyleSheet.absoluteFill, { backgroundColor: palette.background, backgroundImage: glows.page, pointerEvents: 'none' }]} />;
 }
 
 /**
@@ -122,7 +122,6 @@ export function Screen({
   scroll = true,
   padTop = true,
   contentStyle,
-  scrollY,
   background = true,
   onScroll,
   ...rest
@@ -130,11 +129,9 @@ export function Screen({
   children: React.ReactNode;
   scroll?: boolean;
   padTop?: boolean;
-  /** Off when the page draws its own background with something on it, like Main's tree. */
+  /** Off when the page draws its own background, like Main under its fixed top bar. */
   background?: boolean;
   contentStyle?: StyleProp<ViewStyle>;
-  /** Follows how far the page is scrolled, for content that fades or moves as you scroll. */
-  scrollY?: Animated.Value;
 } & ScrollViewProps) {
   const insets = useSafeAreaInsets();
   const pad = { paddingTop: padTop ? insets.top + space.md : space.md, paddingBottom: insets.bottom + sizes.tabBar + space.xxl, paddingHorizontal: margin };
@@ -160,20 +157,9 @@ export function Screen({
   return (
     <View style={{ flex: 1 }}>
       {background ? <PageBackground /> : null}
-      {scrollY ? (
-        <Animated.ScrollView
-          {...common}
-          scrollEventThrottle={16}
-          onScroll={Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], { useNativeDriver: true, listener: scrolled })}
-          {...rest}
-        >
-          {children}
-        </Animated.ScrollView>
-      ) : (
-        <ScrollView {...common} scrollEventThrottle={100} onScroll={scrolled} {...rest}>
-          {children}
-        </ScrollView>
-      )}
+      <ScrollView {...common} scrollEventThrottle={100} onScroll={scrolled} {...rest}>
+        {children}
+      </ScrollView>
     </View>
   );
 }

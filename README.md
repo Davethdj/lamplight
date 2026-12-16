@@ -4,18 +4,17 @@ Wellspring (formerly Lamplight) is a free iPhone app for reading the Bible toget
 feature is available without a subscription. Friends log a quiet time (QT) each day with photos,
 what they read and what stood out to them, and their groups see it right away.
 
-- **Main**: a growth tree behind the page that grows through ten stages with your streak and
-  starts again from a seed when the streak breaks; this week as seven day circles; up to three
-  pinned groups (each with its leaf streak and a bar of how much of the group has read today,
-  outlined in gold once you have) and an All groups list to pin from; your QT calendar; the
-  Bible; and this month's insights. Until you're in a group, Main and People show a dashed card
+- **Main**: this week as seven day rings, Sunday first; up to three pinned groups (each with its
+  leaf streak and a bar of how much of the group has read today, gold once everyone has, with a
+  dot for whether you have) and an All groups list to pin from; your QT calendar; the Bible; and
+  this month's insights. Until you're in a group, Main and People show a dashed card
   that opens Join a group or Create a group.
 - **The camera** in the middle of the tab bar opens straight to the viewfinder: take several
   photos (or choose from the library), optionally with a selfie after each, then add the passage
   and what stood out to you. If today already has an entry, you choose to add to it or replace it.
   Friends and groups see the photos for 7 days; after that they stay in the app on your iPhone.
-- **Groups** of any size, with the group's week and a monthly calendar (each day a pie of who
-  read; tap a day to see who did their QT on it), members outlined in gold once they've read
+- **Groups** of any size, with the group's week and a monthly calendar (each day a ring of
+  who read; tap a day to see who did their QT on it), members outlined in gold once they've read
   today, a group history with reactions and threaded comments, a group chat with reading
   reminders, prayer requests, and Notes with this week's passage. Every group page has an Add
   member button: add friends straight in, or share the invite code.
@@ -51,7 +50,6 @@ application/            Expo app (React Native, expo-router)
   src/theme.ts          colors, fonts, sizes and motion: the only place they're defined
   src/ui.tsx, src/progress.tsx, src/sheets.tsx
                         shared components (cards, buttons, avatars, day circles, sheets)
-  src/tree/             the growth tree's stages
   src/safety.tsx        the report sheet and block actions every screen with others' posts uses
   src/legal.ts          the Terms of Use and Privacy Policy, shown in the app and on the website
   src/domain/           dates, streaks, codes, group rules, passages, reminders (pure, tested)
