@@ -15,8 +15,6 @@ export type Profile = {
   streak: Streak;
   /** A small square JPEG as base64, or null for initials. */
   photo: string | null;
-  /** Which of the profile colors your initials sit on (an index into profileColors); null for the default. */
-  color: number | null;
   /** A verse you chose to show on your profile. */
   verse: string | null;
   createdAt?: Timestamp | null;
@@ -127,8 +125,6 @@ export const LIMITS = {
   name: 40,
   /** A favorite verse on your profile. */
   verse: 120,
-  /** The profile colors there are to choose from. */
-  profileColors: 5,
   note: 1000,
   comment: 500,
   message: 1000,

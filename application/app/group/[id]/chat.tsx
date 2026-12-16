@@ -96,7 +96,7 @@ export default function Chat() {
         >
           {!mine ? (
             <Pressable accessibilityRole="button" accessibilityLabel={`${name}’s profile`} onPress={() => router.push(`/person/${m.uid}`)}>
-              <Avatar uid={m.uid} name={name} size={AVATAR} photo={photoOf(m.uid)} />
+              <Avatar name={name} size={AVATAR} photo={photoOf(m.uid)} />
             </Pressable>
           ) : null}
           <View

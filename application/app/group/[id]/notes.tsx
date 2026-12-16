@@ -7,7 +7,7 @@ import { watchGroupFeed } from '../../../src/backend/checkins.ts';
 import { setWeekPassage } from '../../../src/backend/groups.ts';
 import type { CheckIn } from '../../../src/backend/types.ts';
 import { useOpenReading } from '../../../src/components.tsx';
-import { relativeDay, weekOf } from '../../../src/domain/dates.ts';
+import { addDays, relativeDay, weekOf } from '../../../src/domain/dates.ts';
 import { canManage } from '../../../src/domain/groups.ts';
 import { formatPassage, formatPassages } from '../../../src/domain/passages.ts';
 import { PassagePicker } from '../../../src/PassagePicker.tsx';
@@ -22,7 +22,7 @@ function NoteCard({ note, onMore }: { note: CheckIn; onMore?: () => void }) {
   return (
     <Card>
       <View style={[styles.row, { gap: space.md }]}>
-        <Avatar uid={note.uid} name={nameOf(note.uid)} size={36} photo={photoOf(note.uid)} />
+        <Avatar name={nameOf(note.uid)} size={36} photo={photoOf(note.uid)} />
         <View style={{ flex: 1 }}>
           <T variant="bodyStrong" numberOfLines={1}>{note.uid === me ? 'You' : nameOf(note.uid)}</T>
           <T variant="caption" color="textSecondary">{relativeDay(note.day, today)}</T>
@@ -52,7 +52,8 @@ export default function GroupNotes() {
 
   if (!group) return <Screen padTop={false}><T color="textSecondary">You’re no longer in this group.</T></Screen>;
   const admin = canManage({ me, ownerId: group.ownerId, role: group.myRole });
-  const passage = group.weekPassage?.week === weekStart ? group.weekPassage.passage : null;
+  const weekPassage = group.weekPassage;
+  const passage = weekPassage && (weekPassage.week === weekStart || weekPassage.week === addDays(weekStart, 1)) ? weekPassage.passage : null;
   const notes = feed.filter((c) => c.note && !blocked.has(c.uid));
 
   return (

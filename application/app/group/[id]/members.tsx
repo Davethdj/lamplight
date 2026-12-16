@@ -223,7 +223,7 @@ export default function Members() {
             {listedRequests.map((r) => (
               <Row
                 key={r.uid}
-                leading={<Avatar uid={r.uid} name={r.name} size={36} />}
+                leading={<Avatar name={r.name} size={36} />}
                 title={r.name}
                 trailing={
                   <View style={{ flexDirection: 'row', gap: space.sm }}>
@@ -295,7 +295,7 @@ export default function Members() {
             return (
               <Row
                 key={m.uid}
-                leading={<StatusAvatar uid={m.uid} name={m.name} size={36} done={read} photo={photoOf(m.uid)} />}
+                leading={<StatusAvatar name={m.name} size={36} done={read} photo={photoOf(m.uid)} />}
                 title={m.uid === me ? `${m.name} (you)` : m.name}
                 subtitle={roleLabel(group, m)}
                 onPress={m.uid === me ? undefined : () => (admin ? manage(m) : router.push(`/person/${m.uid}`))}

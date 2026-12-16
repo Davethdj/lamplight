@@ -198,7 +198,7 @@ export function buildSite(outDir: string, settings: SiteSettings): string[] {
     '404.html': notFoundPage(settings),
   };
   for (const [name, html] of Object.entries(pages)) writeFileSync(join(outDir, name), html);
-  copyFileSync(join(appDir, 'assets', 'icon.png'), join(outDir, 'icon.png'));
+  copyFileSync(join(appDir, 'assets', 'site-icon.png'), join(outDir, 'icon.png'));
   return [...Object.keys(pages), 'icon.png'];
 }
 

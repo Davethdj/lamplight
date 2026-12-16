@@ -8,26 +8,14 @@ import { weeklyReport } from './domain/insights.ts';
 import { BOOKS } from './domain/passages.ts';
 import { readingTotals } from './domain/reading.ts';
 import { liveStreak } from './domain/streaks.ts';
-import { ProgressBar } from './progress.tsx';
+import { ProgressBar, Stat } from './progress.tsx';
 import { useReady } from './session.tsx';
 import { palette, radius, space } from './theme.ts';
-import { Card, CardTitle, Icon, T, styles } from './ui.tsx';
+import { Card, CardTitle, T, styles } from './ui.tsx';
 
 /** Weeks in the report. Your last 60 days of QTs are already on the phone, which covers them. */
 const WEEKS = 8;
 const BAR_HEIGHT = 96;
-
-function Stat({ value, label, leaf }: { value: string; label: string; leaf?: boolean }) {
-  return (
-    <View style={{ flex: 1, alignItems: 'center' }} accessible accessibilityLabel={`${label}: ${value}`}>
-      <View style={[styles.row, { gap: space.xs }]}>
-        {leaf ? <Icon name="leaf.fill" size={20} color="accent" /> : null}
-        <T variant="number">{value}</T>
-      </View>
-      <T variant="caption" color="textSecondary" align="center">{label}</T>
-    </View>
-  );
-}
 
 export function ProfileStats() {
   const { db, me, profile, today, myCheckIns, myStats } = useReady();

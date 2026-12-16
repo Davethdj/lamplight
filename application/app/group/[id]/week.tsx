@@ -4,9 +4,10 @@ import { useLocalSearchParams } from 'expo-router';
 import { act, messageFor } from '../../../src/act.ts';
 import { watchDays, type ReadersByDay } from '../../../src/backend/days.ts';
 import { MAX_WEEKLY_STAKE_LENGTH, saveReadingGoal, watchReadingGoal, type MyGroup, type ReadingGoal } from '../../../src/backend/groups.ts';
+import { groupWeekPopulation } from '../../../src/domain/completion.ts';
 import { addDays, parseDayKey, weekOf } from '../../../src/domain/dates.ts';
 import { canManage, weekTally } from '../../../src/domain/groups.ts';
-import { useReady } from '../../../src/session.tsx';
+import { useGroupToday, useReady } from '../../../src/session.tsx';
 import { space } from '../../../src/theme.ts';
 import { Button, Card, Field, Screen, T, styles } from '../../../src/ui.tsx';
 
@@ -37,6 +38,7 @@ function Recap({ group, start, current }: { group: MyGroup; start: string; curre
   const [goal, setGoal] = useState<ReadingGoal | null>();
   const [error, setError] = useState<string>();
   const end = addDays(start, 6);
+  const { periods } = useGroupToday(group.id);
   const admin = canManage({ me, ownerId: group.ownerId, role: group.myRole });
 
   useEffect(() => {
@@ -46,7 +48,8 @@ function Recap({ group, start, current }: { group: MyGroup; start: string; curre
     return () => { stopDays(); stopGoal(); };
   }, [db, group.id, start, end]);
 
-  const tally = days ? weekTally(days, weekOf(start)) : [];
+  const week = weekOf(start);
+  const tally = days ? weekTally(days, week) : [];
   const listed = tally.slice(0, LISTED);
   const listedKey = listed.map((t) => t.uid).join(',');
   useEffect(() => {
@@ -56,7 +59,7 @@ function Recap({ group, start, current }: { group: MyGroup; start: string; curre
   if (error) return <T color="textSecondary">{error}</T>;
   if (!days || goal === undefined) return <T color="textSecondary">Loading recap…</T>;
 
-  const members = memberCounts[group.id] ?? null;
+  const members = periods ? groupWeekPopulation(periods, start, end, tally.map(({ uid }) => uid)) : memberCounts[group.id] ?? null;
   const reached = goal ? tally.filter((t) => t.days >= goal.days).length : 0;
   const summary = [
     members === null

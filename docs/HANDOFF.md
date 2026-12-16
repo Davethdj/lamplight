@@ -87,8 +87,8 @@ What the reference branch does instead (a tested way through, port as needed)
   with prefix search on `sortName`.
 - `groups/{gid}/days/{day}` holds `{readers: {uid: true}}`, written in the same batch as each
   check-in, so "who read today" and the group streak cost one read per day.
-- Group streak counts days where at least half the members read, worked out on the device
-  from the last 60 day documents; nothing writes a shared streak field.
+- Group streak counts days where everyone in the group read, worked out on the device from the
+  day documents; nothing writes a shared streak field.
 - Roles: owner, admins, members. Admins approve requests, edit details, make codes, remove
   members. Owner hands over the group or deletes it.
 - Known limit: one `days` document per day holds every reader's id, so past about 20,000

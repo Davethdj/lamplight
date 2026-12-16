@@ -155,8 +155,8 @@ The rules no longer accept new photos inside a check-in.
 ## Data layout
 
 ```
-users/{uid}                        name, friend code, username, personal streak, profile color
-                                   (0-4, or null for one picked from the uid), favorite verse
+users/{uid}                        name, friend code, username, personal streak, picture,
+                                   favorite verse
 users/{uid}/checkins/{day}         your check-in for a day: passages, note, `photoCount` and
                                    `photosPostedAt` (when the newest photos were posted; removed
                                    once they're deleted); you and your friends read it
@@ -176,7 +176,9 @@ usernames/{name}                   username -> uid; claimed with the profile cha
 friendships/{a_b}                  pending request or friendship between two people
 groups/{gid}                       name, owner, invite code, join mode, reading plan, this
                                    week's passage (set by admins, shown at the top of Notes)
-groups/{gid}/members/{uid}         one per member, any number: name, role, how they joined
+groups/{gid}/members/{uid}         one per member: name, role, and how and when they joined
+groups/{gid}/membershipHistory/{period}
+                                   completed membership period: join and departure timestamps
 groups/{gid}/requests/{uid}        a request to join a group that approves new members: `uid`,
                                    name and the code used; admins approve or decline it
 groups/{gid}/days/{day}            who read on a day, for the week, calendar and group streak
@@ -194,8 +196,23 @@ reports/{rid}                      a report of a post or profile: who sent it, w
                                    send one but never read it
 ```
 
-A day is the reader's own calendar date on their phone, and weeks run Monday to Sunday. A
-group's streak grows on each day every member checks in.
+A day uses the reader's local calendar and weeks run Sunday through Saturday.
+
+A day is complete for a group when everyone who was in it at the end of that day read. The group
+streak is the complete days in a row up to today, or up to yesterday while today is still open,
+so one person missing a day ends it. Logging yesterday can still complete yesterday. The phone
+works this out from the day documents (`src/domain/completion.ts`); nothing stores a streak.
+Group stats, from the top of the group page, add up every day since the group started: quiet times logged and complete
+days. Days older than 60 are read once when they're needed, not watched.
+
+- Joining counts from that day. Leaving or being removed stops counting from that day and saves
+  the join and leave dates to `membershipHistory` in the same write, so past days still expect
+  the people who were there. Departures before this existed left no dates.
+- Anyone with a reader mark counts on that day, so joining today and logging yesterday counts.
+- Groups over 100 members (`ROSTER_LIMIT`) go by how many members they have now, because reading
+  every member's dates would use too much of the free plan's daily reads.
+
+Deploy the membership history rules and indexes before releasing a build that uses them.
 
 Lifetime reading in `settings/stats` is counted from the check-ins the app reads to recount
 your streak, the last 400 days. Chapters counted once stay counted, so reading older than
@@ -207,12 +224,14 @@ Settings > Delete account deletes the person's check-ins with their photos, comm
 messages, prayer requests and join requests in every group, including ones they left or were
 removed from, then their reactions and their place in each group they're in, the nudges they sent and got, and their
 friendships, settings, codes, username and profile (`src/backend/account.ts`). The rules let
-whoever wrote a post delete it without being a member.
+whoever wrote a post delete it without being a member. The dates they were in
+groups go too, so their group's past days count the people who are left.
 
 Posts are found with collection-group queries that need the indexes in
 `firebase/firestore.indexes.json`. Deploy the rules and indexes together (step 4 above). While
-an index is missing, deletion still finishes but leaves posts in groups the person had left,
-their join requests and the nudges they sent. Three things stay by design, all in groups the
+an older post index is missing, deletion can finish leaving posts in groups the person had left,
+their join requests and the nudges they sent. Deletion stops with an error
+while the membership-history index is missing, and can be run again. Three things stay by design, all in groups the
 person had already left: other people's comments on their check-ins, a comment count that can read
 one too high after their comment is deleted, and their reactions and praying marks, which carry
 their user id and no name. Deletion reads from the server only, so without a connection it stops

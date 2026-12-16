@@ -410,15 +410,13 @@ test('reports: sent as yourself about someone else, including blocks; the app ne
   await assertFails(setDoc(doc(collection(env.unauthenticatedContext().firestore(), 'reports')), report));
 });
 
-test('profile color and favorite verse: only your own, in range, short', async () => {
+test('favorite verse: only your own, and short', async () => {
   const mine = doc(dbFor(env, member), 'users', member);
-  await assertSucceeds(updateDoc(mine, { color: 4, verse: 'John 15:5' }));
-  await assertSucceeds(updateDoc(mine, { color: null, verse: null }));
-  await assertFails(updateDoc(mine, { color: 5 }));
-  await assertFails(updateDoc(mine, { color: -1 }));
-  await assertFails(updateDoc(mine, { color: 1.5 }));
+  await assertSucceeds(updateDoc(mine, { verse: 'John 15:5' }));
+  await assertSucceeds(updateDoc(mine, { verse: null }));
   await assertFails(updateDoc(mine, { verse: 'x'.repeat(121) }));
-  await assertFails(updateDoc(doc(dbFor(env, owner), 'users', member), { color: 1 }));
+  await assertFails(updateDoc(mine, { color: 1 }));
+  await assertFails(updateDoc(doc(dbFor(env, owner), 'users', member), { verse: 'John 1:1' }));
 });
 
 test('lifetime reading stats are yours alone and stay small', async () => {

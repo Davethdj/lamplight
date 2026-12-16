@@ -26,12 +26,14 @@ import {
   type DocumentSnapshot,
   type Firestore,
   type Unsubscribe,
+  type WriteBatch,
 } from 'firebase/firestore';
 import { generateCode, isValidCode, normalizeCode } from '../domain/codes.ts';
-import type { DayKey } from '../domain/dates.ts';
+import { addDays, type DayKey } from '../domain/dates.ts';
 import { cleanDescription, cleanGroupName, type Role } from '../domain/groups.ts';
 import type { Passage } from '../domain/passages.ts';
 import { cleanPlan, type Plan } from '../domain/plans.ts';
+import { MEMBERSHIP_HISTORY } from './membership.ts';
 import { AppError, LIMITS, isPermissionError, refuseBlockedLanguage, type Group, type JoinMode, type JoinRequest, type Member } from './types.ts';
 
 export const MAX_WEEKLY_STAKE_LENGTH = 120;
@@ -47,10 +49,20 @@ export function watchReadingGoal(
   onChange: (goal: ReadingGoal | null) => void,
   onError: (error: Error) => void,
 ): Unsubscribe {
-  return onSnapshot(doc(db, 'groups', groupId, 'readingWeeks', weekStart), (snapshot) => {
-    const data = snapshot.data();
-    onChange(data ? { days: data.days, stake: data.stake } : null);
-  }, onError);
+  let current: ReadingGoal | null | undefined;
+  let legacy: ReadingGoal | null | undefined;
+  const publish = () => {
+    if (current !== undefined && (current || legacy !== undefined)) onChange(current ?? legacy ?? null);
+  };
+  const listen = (day: DayKey, set: (goal: ReadingGoal | null) => void) =>
+    onSnapshot(doc(db, 'groups', groupId, 'readingWeeks', day), (snapshot) => {
+      const data = snapshot.data();
+      set(data ? { days: data.days, stake: data.stake } : null);
+      publish();
+    }, onError);
+  const stopCurrent = listen(weekStart, (goal) => { current = goal; });
+  const stopLegacy = listen(addDays(weekStart, 1), (goal) => { legacy = goal; });
+  return () => { stopCurrent(); stopLegacy(); };
 }
 
 export async function saveReadingGoal(db: Firestore, groupId: string, weekStart: DayKey, goal: ReadingTarget) {
@@ -258,10 +270,30 @@ export async function nextOwner(db: Firestore, groupId: string, owner: string): 
   return earliest.docs.find((d) => d.id !== owner)?.id ?? null;
 }
 
+/**
+ * Archives the dates in the same commit that removes a place from the current roster. Legacy
+ * places get a random id first; the id is immutable and each period can only be archived once.
+ */
+async function archiveDeparture(db: Firestore, batch: WriteBatch, groupId: string, uid: string): Promise<void> {
+  const member = doc(db, 'groups', groupId, 'members', uid);
+  const history = collection(db, 'groups', groupId, MEMBERSHIP_HISTORY);
+  const candidate = doc(history).id;
+  const period = await runTransaction(db, async (tx) => {
+    const existing = (await tx.get(member)).data();
+    if (!existing) return null;
+    const key = typeof existing.departureKey === 'string' ? existing.departureKey : candidate;
+    if (!existing.departureKey) tx.update(member, { departureKey: key });
+    return { key, joinedAt: existing.joinedAt ?? null };
+  });
+  if (!period) return;
+  batch.set(doc(history, period.key), { uid, joinedAt: period.joinedAt, leftAt: serverTimestamp() });
+  batch.delete(member);
+}
+
 /** Leaves a group. An owner hands it to the next owner; the last member deletes it. */
 export async function leaveGroup(db: Firestore, me: string, group: Group): Promise<void> {
   if (group.ownerId !== me) {
-    await deleteDoc(doc(db, 'groups', group.id, 'members', me));
+    await removeMember(db, group.id, me);
     return;
   }
   const heir = await nextOwner(db, group.id, me);
@@ -272,7 +304,7 @@ export async function leaveGroup(db: Firestore, me: string, group: Group): Promi
   const batch = writeBatch(db);
   batch.update(doc(db, 'groups', group.id), { ownerId: heir });
   batch.update(doc(db, 'groups', group.id, 'members', heir), { role: 'admin' });
-  batch.delete(doc(db, 'groups', group.id, 'members', me));
+  await archiveDeparture(db, batch, group.id, me);
   await batch.commit();
 }
 
@@ -288,7 +320,9 @@ export async function setRole(db: Firestore, groupId: string, uid: string, role:
 }
 
 export async function removeMember(db: Firestore, groupId: string, uid: string): Promise<void> {
-  await deleteDoc(doc(db, 'groups', groupId, 'members', uid));
+  const batch = writeBatch(db);
+  await archiveDeparture(db, batch, groupId, uid);
+  await batch.commit();
 }
 
 /** Changes the group's details. Admins only. The code's preview follows the name and join mode. */
@@ -379,7 +413,7 @@ export async function deleteGroup(db: Firestore, me: string, group: Group): Prom
     page.docs.forEach((d) => batch.delete(d.ref));
     await batch.commit();
   }
-  for (const sub of ['messages', 'prayers', 'days']) await deleteEvery(db, [...g, sub]);
+  for (const sub of ['messages', 'prayers', 'days', MEMBERSHIP_HISTORY]) await deleteEvery(db, [...g, sub]);
   const members = collection(db, 'groups', group.id, 'members');
   for (;;) {
     const page = await getDocsFromServer(query(members, where(documentId(), '!=', me), limit(400)));

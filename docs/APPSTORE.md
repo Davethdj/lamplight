@@ -83,8 +83,8 @@ privacy link first.
 
   > Wellspring helps you read the Bible every day with the people you care about.
   >
-  > Log your quiet time with a photo, the passages you read and a note. Your streak grows a
-  > tree on the main page, and a calendar shows every day you've read.
+  > Log your quiet time with a photo, the passages you read and a note. Keep a daily streak, and
+  > see every day you've read on a calendar.
   >
   > Read together in groups of any size. See who has read today, follow a shared reading plan,
   > set a weekly goal, and keep a group streak. Comment on each other's quiet times, chat, share
@@ -113,6 +113,8 @@ privacy link first.
   > To see group features with other people's posts, join our demo group: People > + next to
   > Your groups > Join a group, code XXXXXX. (Before you're in any group, Main also has an
   > "Add or join a group" card.)
+  >
+  > Group chat, prayer requests and settings are under ••• on a group's page.
   >
   > Report: long-press a chat message or a comment, tap a prayer request, or tap ••• on a
   > quiet time, a profile, a friend's quiet time in Activity or a note in a group's Notes. A

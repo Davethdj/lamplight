@@ -24,15 +24,14 @@ import { BlurView } from 'expo-blur';
 import { GlassView, isGlassEffectAPIAvailable, isLiquidGlassAvailable } from 'expo-glass-effect';
 import { SymbolView, type SymbolViewProps } from 'expo-symbols';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { avatarHue, initials } from './domain/groups.ts';
+import { initials } from './domain/groups.ts';
 import { reportScroll } from './onScreen.ts';
-import { useProfileColor } from './session.tsx';
-import { glows, margin, motion, palette, profileColors, radius, sizes, space, typography, type Palette, type TypeVariant } from './theme.ts';
+import { cardShadow, glows, margin, motion, palette, radius, sizes, space, typography, type Palette, type TypeVariant } from './theme.ts';
 
 export type IconName = SymbolViewProps['name'];
 type Tone = keyof Palette;
 
-/** The page: the background color with its soft top glow and faint lower-right blue glow. */
+/** The spring sky-to-grass page, with a soft continuation of the riverbank on Main. */
 export function PageBackground() {
   return <View style={[StyleSheet.absoluteFill, { backgroundColor: palette.background, backgroundImage: glows.page, pointerEvents: 'none' }]} />;
 }
@@ -113,7 +112,7 @@ type TProps = TextProps & { variant?: TypeVariant; color?: Tone; align?: TextSty
 
 /** Text in one of the type styles. Labels are accent by default; everything else is primary. */
 export function T({ variant = 'body', color, align, style, ...rest }: TProps) {
-  const tone = color ?? (variant === 'label' ? 'accent' : 'textPrimary');
+  const tone = color === 'accent' || (!color && variant === 'label') ? 'accentText' : color ?? 'textPrimary';
   return <Text {...rest} style={[typography[variant] as TextStyle, { color: palette[tone], textAlign: align }, style]} />;
 }
 
@@ -122,7 +121,6 @@ export function Screen({
   scroll = true,
   padTop = true,
   contentStyle,
-  scrollY,
   background = true,
   onScroll,
   ...rest
@@ -130,11 +128,9 @@ export function Screen({
   children: React.ReactNode;
   scroll?: boolean;
   padTop?: boolean;
-  /** Off when the page draws its own background with something on it, like Main's tree. */
+  /** Off when the page draws its own background, like Main under its fixed top bar. */
   background?: boolean;
   contentStyle?: StyleProp<ViewStyle>;
-  /** Follows how far the page is scrolled, for content that fades or moves as you scroll. */
-  scrollY?: Animated.Value;
 } & ScrollViewProps) {
   const insets = useSafeAreaInsets();
   const pad = { paddingTop: padTop ? insets.top + space.md : space.md, paddingBottom: insets.bottom + sizes.tabBar + space.xxl, paddingHorizontal: margin };
@@ -160,35 +156,27 @@ export function Screen({
   return (
     <View style={{ flex: 1 }}>
       {background ? <PageBackground /> : null}
-      {scrollY ? (
-        <Animated.ScrollView
-          {...common}
-          scrollEventThrottle={16}
-          onScroll={Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], { useNativeDriver: true, listener: scrolled })}
-          {...rest}
-        >
-          {children}
-        </Animated.ScrollView>
-      ) : (
-        <ScrollView {...common} scrollEventThrottle={100} onScroll={scrolled} {...rest}>
-          {children}
-        </ScrollView>
-      )}
+      <ScrollView {...common} scrollEventThrottle={100} onScroll={scrolled} {...rest}>
+        {children}
+      </ScrollView>
     </View>
   );
 }
 
 /** Frosted translucent white with a thin border, for any group of content. */
-export function Card({ children, style, onPress, accessibilityLabel }: {
+export function Card({ children, style, fill = palette.card, onPress, accessibilityLabel }: {
   children: React.ReactNode;
   style?: StyleProp<ViewStyle>;
+  fill?: string;
   onPress?: () => void;
   accessibilityLabel?: string;
 }) {
   const body = (
     <>
-      <BlurView intensity={24} tint="light" style={StyleSheet.absoluteFill} />
-      <View style={[StyleSheet.absoluteFill, { backgroundColor: palette.card }]} />
+      <View pointerEvents="none" style={[StyleSheet.absoluteFill, { borderRadius: radius.card, overflow: 'hidden' }]}>
+        <BlurView intensity={16} tint="light" style={StyleSheet.absoluteFill} />
+        <View style={[StyleSheet.absoluteFill, { backgroundColor: fill }]} />
+      </View>
       {children}
     </>
   );
@@ -281,7 +269,7 @@ export function Button({
   disabled?: boolean;
   style?: StyleProp<ViewStyle>;
 }) {
-  const fill = kind === 'primary' ? palette.accent : kind === 'secondary' ? palette.surface : 'transparent';
+  const fill = kind === 'primary' ? palette.accentText : kind === 'secondary' ? palette.surface : 'transparent';
   const text: Tone = kind === 'primary' ? 'onAccent' : kind === 'danger' ? 'danger' : 'accent';
   const off = disabled || busy;
   // As with IconButton, glass fades its label rather than itself.
@@ -399,19 +387,8 @@ export function Field(props: TextInputProps & { label?: string }) {
   );
 }
 
-/**
- * A face: the photo, or initials on the person's profile color. Always fully round. `color`
- * previews a profile color before it's saved.
- */
-/** The profile color someone has until they choose one: an index into profileColors. */
-export function defaultProfileColor(uid: string): number {
-  return avatarHue(uid) % profileColors.length;
-}
-
-export function Avatar({ uid, name, size = 36, photo, color: preview }: { uid: string; name: string; size?: number; photo?: string | null; color?: number | null }) {
-  const saved = useProfileColor(uid);
-  const chosen = preview !== undefined ? preview : saved;
-  const color = profileColors[chosen ?? defaultProfileColor(uid)];
+/** A round picture: the photo, or initials on gray. Groups pass their own `fill`. */
+export function Avatar({ name, size = 36, photo, fill = palette.noPhoto }: { name: string; size?: number; photo?: string | null; fill?: string }) {
   const frame = { width: size, height: size, borderRadius: radius.round, overflow: 'hidden' as const };
   if (photo) {
     return (
@@ -421,7 +398,7 @@ export function Avatar({ uid, name, size = 36, photo, color: preview }: { uid: s
     );
   }
   return (
-    <View accessibilityLabel={name} style={[frame, { backgroundColor: color, alignItems: 'center', justifyContent: 'center' }]}>
+    <View accessibilityLabel={name} style={[frame, { backgroundColor: fill, alignItems: 'center', justifyContent: 'center' }]}>
       <Text style={[typography.bodyStrong, { fontSize: size * 0.38, lineHeight: size * 0.5, color: palette.onAccent }]}>{initials(name)}</Text>
     </View>
   );
@@ -483,9 +460,9 @@ export function Segmented<V extends string>({ value, options, onChange }: {
               Haptics.selectionAsync().catch(() => undefined);
               onChange(o.value);
             }}
-            style={{ flex: 1, minHeight: 36, justifyContent: 'center', borderRadius: radius.control - 3, alignItems: 'center', backgroundColor: on ? palette.surface : 'transparent' }}
+            style={{ flex: 1, minHeight: 36, justifyContent: 'center', borderRadius: radius.control - 3, alignItems: 'center', backgroundColor: on ? palette.skyTint : 'transparent' }}
           >
-            <T variant="captionStrong" color={on ? 'textPrimary' : 'textSecondary'}>{o.label}</T>
+            <T variant="captionStrong" color={on ? 'skyText' : 'textSecondary'}>{o.label}</T>
           </Pressable>
         );
       })}
@@ -545,8 +522,8 @@ export function CardTitle({ children, action }: { children: string; action?: Rea
 
 /** A small rounded tag, such as a book you read. */
 export function Chip({ label, tone = 'plain' }: { label: string; tone?: 'plain' | 'accent' | 'complete' }) {
-  const bg = tone === 'plain' ? palette.track : tone === 'accent' ? palette.accent : palette.complete;
-  const fg: Tone = tone === 'plain' ? 'textPrimary' : tone === 'accent' ? 'onAccent' : 'onComplete';
+  const bg = tone === 'plain' ? palette.track : tone === 'accent' ? palette.skyTint : palette.complete;
+  const fg: Tone = tone === 'plain' ? 'textPrimary' : tone === 'accent' ? 'skyText' : 'onComplete';
   return (
     <View style={{ backgroundColor: bg, borderRadius: radius.round, paddingHorizontal: space.md, paddingVertical: space.xs }}>
       <T variant="captionStrong" color={fg}>{label}</T>
@@ -585,7 +562,7 @@ const SLOW_LOAD = 5000;
 
 export const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center' },
-  card: { borderRadius: radius.card, padding: space.lg, borderWidth: 1, borderColor: palette.border, marginTop: space.md, overflow: 'hidden' },
+  card: { borderRadius: radius.card, padding: space.lg, borderWidth: 1, borderColor: palette.border, marginTop: space.md, boxShadow: cardShadow },
   button: { minHeight: sizes.button, borderRadius: radius.control, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space.xl },
   buttonBorder: { borderWidth: 1, borderColor: palette.border },
   buttonQuiet: { minHeight: sizes.touch },

@@ -4,7 +4,7 @@ rules_version = '2';
 // Groups have no size limit: membership is one document per person, never a list on the group.
 //
 //   users/{uid}                          profile: name, friend code, username, streak, picture,
-//                                        profile color, favorite verse
+//                                        favorite verse
 //   users/{uid}/checkins/{day}           your check-in for a day; you and your friends read it.
 //                                        Passages, note, and a photo record: how many photos and
 //                                        when the newest were posted
@@ -145,7 +145,7 @@ service cloud.firestore {
         && request.resource.data.createdAt == request.time;
       // A new username must be claimed in usernames/ in the same write, and the old one freed.
       allow update: if signedIn() && me() == uid
-        && changed().hasOnly(['name', 'streak', 'photo', 'username', 'color', 'verse'])
+        && changed().hasOnly(['name', 'streak', 'photo', 'username', 'verse'])
         && (!changed().hasAny(['username']) || (
           isUsername(request.resource.data.username)
           && getAfter(/databases/$(database)/documents/usernames/$(request.resource.data.username)).data.uid == uid
@@ -154,8 +154,6 @@ service cloud.firestore {
         && shortText(request.resource.data.name, 40)
         && validStreak(request.resource.data.streak)
         && optionalImage(request.resource.data.get('photo', null), 40000)
-        && (request.resource.data.get('color', null) == null
-          || (request.resource.data.color is int && request.resource.data.color >= 0 && request.resource.data.color < 5))
         && (request.resource.data.get('verse', null) == null || shortText(request.resource.data.verse, 120));
       allow delete: if signedIn() && me() == uid;
 
@@ -249,6 +247,10 @@ service cloud.firestore {
     // deleting your account.
     match /{path=**}/members/{uid} {
       allow read: if signedIn() && resource.data.uid == me();
+    }
+    // Finds the dates you were in groups, to delete them with your account.
+    match /{path=**}/membershipHistory/{period} {
+      allow read: if signedIn() && resource.data.get('uid', '') == me();
     }
     match /{path=**}/comments/{commentId} {
       allow read: if signedIn() && resource.data.uid == me();
@@ -378,6 +380,12 @@ service cloud.firestore {
           (uid == me() && changed().hasOnly(['name', 'sortName'])
             && request.resource.data.name == profileName(uid)
             && request.resource.data.sortName == request.resource.data.name.lower())
+          // The opaque key is assigned once before a place is archived.
+          || ((uid == me() || isAdmin(gid))
+            && changed().hasOnly(['departureKey'])
+            && !('departureKey' in resource.data)
+            && request.resource.data.departureKey is string
+            && request.resource.data.departureKey.matches('^[a-zA-Z0-9]{20}$'))
           // Admins make or unmake admins. The owner stays an admin.
           || (isAdmin(gid) && changed().hasOnly(['role'])
             && request.resource.data.role in ['admin', 'member']
@@ -392,6 +400,21 @@ service cloud.firestore {
           || (uid != me() && isAdmin(gid) && uid != groupDoc(gid).ownerId
             && (resource.data.role != 'admin' || groupDoc(gid).ownerId == me()))
         );
+      }
+
+      match /membershipHistory/{period} {
+        allow read: if isMember(gid);
+        allow create: if signedIn()
+          && request.resource.data.keys().hasOnly(['uid', 'joinedAt', 'leftAt'])
+          && request.resource.data.uid is string
+          && (request.resource.data.uid == me() || isAdmin(gid))
+          && exists(memberPath(gid, request.resource.data.uid))
+          && get(memberPath(gid, request.resource.data.uid)).data.departureKey == period
+          && get(memberPath(gid, request.resource.data.uid)).data.get('joinedAt', null) == request.resource.data.joinedAt
+          && !existsAfter(memberPath(gid, request.resource.data.uid))
+          && request.resource.data.leftAt == request.time;
+        // Yours go with your account. Admins delete them all with the group.
+        allow delete: if isAdmin(gid) || (signedIn() && resource.data.get('uid', '') == me());
       }
 
       match /requests/{uid} {

@@ -8,7 +8,7 @@ import { readChapter, SCRIPTURE_EDITIONS, type ScriptureEdition } from '../src/s
 import { ScripturePicker } from '../src/ScripturePicker.tsx';
 import { savePrefs, usePrefs } from '../src/prefs.ts';
 import { useSession } from '../src/session.tsx';
-import { palette, space } from '../src/theme.ts';
+import { palette, radius, sizes, space } from '../src/theme.ts';
 import { Button, Card, Field, Screen, T, styles } from '../src/ui.tsx';
 
 type Mark = { highlight: boolean; note: string };
@@ -43,6 +43,34 @@ function VerseEditor({ reference, text, abbreviation, mark, save, close }: {
       <Button label="Back to chapter" kind="quiet" onPress={close} />
     </Screen>
   );
+}
+
+type Verse = [number, string];
+
+const SUPERSCRIPT = ['⁰', '¹', '²', '³', '⁴', '⁵', '⁶', '⁷', '⁸', '⁹'];
+
+function verseNumber(verse: number): string {
+  return String(verse).split('').map((digit) => SUPERSCRIPT[Number(digit)]).join('');
+}
+
+/** The bundled editions mark verses. Wrap groups of complete verses into readable blocks. */
+function readingBlocks(verses: readonly Verse[]): Verse[][] {
+  const blocks: Verse[][] = [];
+  let block: Verse[] = [];
+  let length = 0;
+  for (const verse of verses) {
+    const text = verse[1].trim();
+    if (!text) continue;
+    block.push([verse[0], text]);
+    length += text.length + 1;
+    if ((length >= 285 && /[.!?;:]["'”’»)]*$/.test(text)) || length >= 520) {
+      blocks.push(block);
+      block = [];
+      length = 0;
+    }
+  }
+  if (block.length > 0) blocks.push(block);
+  return blocks;
 }
 
 function Chapter({ book, chapter, edition, previous, next, choose, chooseEdition }: {
@@ -97,10 +125,16 @@ function Chapter({ book, chapter, edition, previous, next, choose, chooseEdition
     );
   }
 
+  const openVerse = (verse: Verse) => {
+    const [number, text] = verse;
+    if (marks) setSelectedVerse(verse);
+    else void act(() => Share.share({ message: `${name}:${number} (${abbreviation})\n${text}` }));
+  };
+
   return (
     <FlatList
-      data={readChapter(edition, book, chapter).filter(([, text]) => text)}
-      keyExtractor={([number]) => String(number)}
+      data={readingBlocks(readChapter(edition, book, chapter))}
+      keyExtractor={(block) => String(block[0][0])}
       contentContainerStyle={{ paddingHorizontal: space.lg, paddingTop: space.md, paddingBottom: space.xl }}
       // Starts below the see-through header, as Screen does.
       contentInsetAdjustmentBehavior="automatic"
@@ -108,29 +142,52 @@ function Chapter({ book, chapter, edition, previous, next, choose, chooseEdition
         <View style={{ marginBottom: space.sm }}>
           <View style={[styles.row, { justifyContent: 'space-between', flexWrap: 'wrap', gap: space.sm }]}>
             <Button label={name} icon="book.closed" kind="secondary" onPress={choose} style={{ paddingHorizontal: space.lg }} />
-            <Button label={abbreviation} kind="quiet" onPress={chooseEdition} style={{ paddingHorizontal: space.md }} />
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`Bible translation, ${abbreviation}`}
+              onPress={chooseEdition}
+              style={({ pressed }) => [
+                { minHeight: sizes.touch, justifyContent: 'center', paddingHorizontal: space.md, borderRadius: radius.round, backgroundColor: palette.skyTint },
+                pressed && styles.pressed,
+              ]}
+            >
+              <T variant="captionStrong" color="skyText">{abbreviation}</T>
+            </Pressable>
           </View>
           {markError ? <T color="textSecondary">{markError}</T> : null}
         </View>
       }
-      renderItem={({ item }) => {
-        const [number, text] = item;
-        const mark = marks?.[number];
-        return (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityHint={marks ? 'Opens note, highlight, and share options' : 'Opens the share sheet'}
-            onPress={() => {
-              if (marks) setSelectedVerse(item);
-              else void act(() => Share.share({ message: `${name}:${number} (${abbreviation})\n${text}` }));
+      renderItem={({ item: block }) => (
+        <View style={{ marginBottom: space.lg }}>
+          <T
+            variant="scripture"
+            accessibilityActions={block.map(([number]) => ({ name: String(number), label: `Verse ${number} options` }))}
+            onAccessibilityAction={({ nativeEvent }) => {
+              const verse = block.find(([number]) => String(number) === nativeEvent.actionName);
+              if (verse) openVerse(verse);
             }}
-            style={{ paddingVertical: space.sm, backgroundColor: mark?.highlight ? palette.track : undefined }}
           >
-            <T><T variant="caption" color="textSecondary">{number} </T>{text}</T>
-            {mark?.note ? <T variant="caption" color="textSecondary" style={{ marginTop: space.xs }}>{mark.note}</T> : null}
-          </Pressable>
-        );
-      }}
+            {block.map((verse, index) => (
+              <T
+                key={verse[0]}
+                variant="scripture"
+                accessibilityRole="button"
+                onPress={() => openVerse(verse)}
+                style={marks?.[verse[0]]?.highlight ? { backgroundColor: palette.track } : undefined}
+              >
+                {index > 0 ? ' ' : ''}
+                {/* A no-break space keeps the number on its verse's first line. */}
+                <T variant="verseNumber" color="accent">{`${verseNumber(verse[0])}\u00A0`}</T>{verse[1]}
+              </T>
+            ))}
+          </T>
+          {block.map(([number, text]) => marks?.[number]?.note ? (
+            <T key={number} variant="caption" color="textSecondary" onPress={() => openVerse([number, text])} style={{ marginTop: space.xs }}>
+              {`${number} · ${marks[number].note}`}
+            </T>
+          ) : null)}
+        </View>
+      )}
       ListFooterComponent={
         <View>
           {status === 'ready' ? (

@@ -3,14 +3,28 @@
 // of the few colors it uses in its asset catalog.
 
 export type Palette = {
-  /** The page. Two soft glows sit over it: see `glows`. */
   background: string;
+  backgroundBottom: string;
   textPrimary: string;
   /** Quieter text. Text is never drawn at lower opacity: it uses this instead. */
   textSecondary: string;
   iconInactive: string;
   /** Icons, links, labels, the leaf, and primary buttons. */
   accent: string;
+  accentText: string;
+  hollowStroke: string;
+  dotGreen: string;
+  dotGold: string;
+  todayText: string;
+  todayCapsuleFill: string;
+  todayCapsuleBorder: string;
+  /** The empty part of today's ring, which `track` would lose against the capsule. */
+  todayTrack: string;
+  sky: string;
+  skyText: string;
+  skyTint: string;
+  fruit: string;
+  fruitText: string;
   onAccent: string;
   /** The only color for done: a completed day, the done part of a pie or bar. */
   complete: string;
@@ -21,6 +35,8 @@ export type Palette = {
   track: string;
   /** "Not done yet" outlines and dashed empty states. */
   statusGray: string;
+  /** Behind someone's initials until they add a photo. */
+  noPhoto: string;
   /** Cards: translucent white over a blur. */
   card: string;
   border: string;
@@ -41,24 +57,39 @@ export type Palette = {
 };
 
 export const palette: Palette = {
-  background: '#F3F8F5',
-  textPrimary: '#0B2620',
-  textSecondary: '#3F5F57',
-  iconInactive: '#6B8780',
-  accent: '#2F8A63',
+  background: '#EAF6FC',
+  backgroundBottom: '#EFF8EA',
+  textPrimary: '#12331F',
+  textSecondary: '#4A6B55',
+  iconInactive: '#6E8A77',
+  accent: '#1F8A45',
+  accentText: '#1F7E41',
+  hollowStroke: '#9DB3A4',
+  dotGreen: '#43A85A',
+  dotGold: '#F5B841',
+  todayText: '#1A713B',
+  todayCapsuleFill: 'rgba(67,168,90,0.12)',
+  todayCapsuleBorder: 'rgba(67,168,90,0.25)',
+  todayTrack: '#B4D2BE',
+  sky: '#3A9FD8',
+  skyText: '#226A97',
+  skyTint: 'rgba(58,159,216,0.12)',
+  fruit: '#E8913A',
+  fruitText: '#A55716',
   onAccent: '#FFFFFF',
-  complete: '#4E9C78',
-  completeSoft: '#A6CEBB',
-  onComplete: '#FFFFFF',
-  track: '#E1E9E5',
-  statusGray: '#D3DDD8',
-  card: 'rgba(255,255,255,0.72)',
-  border: 'rgba(11,38,32,0.08)',
+  complete: '#43A85A',
+  completeSoft: '#B1DDB5',
+  onComplete: '#12331F',
+  track: '#E2EFE3',
+  statusGray: '#CFDCD2',
+  noPhoto: '#69756E',
+  card: 'rgba(255,255,255,0.80)',
+  border: 'rgba(18,51,31,0.06)',
   surface: '#FFFFFF',
   sheet: 'rgba(255,255,255,0.94)',
   sheetTint: 'rgba(255,255,255,0.3)',
-  overlay: 'rgba(18,48,42,0.18)',
-  scrim: 'rgba(11,38,32,0.55)',
+  overlay: 'rgba(18,51,31,0.20)',
+  scrim: 'rgba(18,51,31,0.55)',
   danger: '#B4412F',
   camera: '#0B1411',
   onCamera: '#FFFFFF',
@@ -67,49 +98,32 @@ export const palette: Palette = {
 
 /** Gradients, as color stops from start to end. */
 export const gradients = {
-  /** Outlines only, never a fill, with a slow shimmer. */
-  gold: ['#B8913E', '#F5DE9A', '#E8C873'],
+  complete: ['#6CC4F0', '#43A85A'],
+  amber: ['#FFE29A', '#F5B841', '#E8913A'],
   /** Only on the camera button. */
-  camera: ['#3DDC84', '#18B3A6', '#2563C9'],
-  /** The growth tree's trunk, from its base up, and its leaves, from light to deep. */
-  trunk: ['#1D4A3C', '#4E9C78'],
-  leaves: ['#8FF0D6', '#3DDC84', '#1F8A5B'],
-  /** The stream under the tree. */
-  stream: ['#8FF0D6', '#18B3A6', '#2563C9'],
-  /** The light band that sweeps across a gold outline. */
-  shimmer: ['rgba(255,255,255,0)', 'rgba(255,255,255,0.55)', 'rgba(255,255,255,0)'],
+  camera: ['#6CC4F0', '#3FB8A0', '#43A85A'],
 } as const;
 
-/** Small colors in the growth tree's art. */
-export const treeColors = {
-  blossom: '#FFFFFF',
-  blossomPink: '#F8DCE4',
-  fruit: '#E89B5A',
-  ground: '#D3EFE3',
-} as const;
-
-/** The page's two glows, as CSS gradients drawn over `background`. */
 export const glows = {
-  page: [
-    'radial-gradient(120% 55% at 50% 0%, #D3EFE3 0%, rgba(211,239,227,0) 100%)',
-    'radial-gradient(70% 45% at 100% 100%, rgba(130,175,235,0.20) 0%, rgba(130,175,235,0) 100%)',
-  ].join(', '),
-  /** Behind the growth tree. */
-  tree: 'radial-gradient(50% 50% at 50% 55%, rgba(61,220,132,0.22) 0%, rgba(61,220,132,0) 100%)',
+  page: linearGradient([palette.background, palette.backgroundBottom], 180),
+  tabBar: linearGradient(['rgba(239,248,234,0)', palette.backgroundBottom], 180),
 } as const;
+
+export const cardShadow = '0 6px 20px rgba(31,138,69,0.08)';
 
 /** CSS for a linear gradient through `stops`, at `angle` degrees (90 runs left to right). */
 export function linearGradient(stops: readonly string[], angle = 135): string {
   return `linear-gradient(${angle}deg, ${stops.join(', ')})`;
 }
 
-/** The profile colors you can choose from in Edit profile, for your initials when there's no photo. */
-export const profileColors = ['#2F8A63', '#18B3A6', '#2563C9', '#E89B5A', '#C46A87'] as const;
+/** Behind a group's initials when it has no photo, picked from its id. People's are gray. */
+export const groupColors = ['#2F8A63', '#18B3A6', '#2563C9', '#E89B5A', '#C46A87'] as const;
 
 /** Google Fonts, loaded at start: Newsreader for headings and numbers, Figtree for everything else. */
 export const fonts = {
   wordmark: 'Newsreader_500Medium_Italic',
   serif: 'Newsreader_600SemiBold',
+  reader: 'Newsreader_400Regular',
   sans: 'Figtree_400Regular',
   sansStrong: 'Figtree_600SemiBold',
 } as const;
@@ -133,9 +147,10 @@ export const sizes = {
   touch: 44,
   iconButton: 44,
   icon: 22,
-  cameraButton: 60,
+  cameraButton: 62,
   button: 50,
   bar: 6,
+  groupBar: 8,
   /** Gold and gray outlines, and the gap inside them on avatars. */
   ring: 2,
   ringGap: 2,
@@ -146,14 +161,59 @@ export const sizes = {
 export const motion = {
   fade: 300,
   sheet: 350,
-  tree: 500,
-  /** One pass of the gold shimmer, then a rest before the next. */
-  shimmer: 2400,
-  shimmerRest: 1800,
 } as const;
 
 /** Future days in calendars and weeks. */
-export const futureOpacity = 0.4;
+export const futureOpacity = 0.35;
+export const completion = {
+  ringSize: 38,
+  calendarSize: 32,
+  ringStroke: 5,
+  calendarStroke: 4,
+  ringRadius: 0.4,
+  ringDot: 9,
+  barDot: 10,
+  dotStroke: 1.6,
+  dayText: 12,
+  capsuleRadius: 18,
+  calendarCapsuleRadius: 14,
+  capsulePaddingTop: 8,
+  capsulePaddingBottom: 6,
+  capsulePaddingX: 6,
+  capsuleBorder: 1,
+  amberGlow: '0 0 5px rgba(245,184,65,0.55)',
+  amberGlowColor: '#F5B841',
+  amberGlowOpacity: 0.55,
+  amberBlur: 5,
+  groupCardFill: 'rgba(255,255,255,0.85)',
+  groupAvatar: 36,
+  groupCardPaddingY: 12,
+  groupCardPaddingX: 14,
+} as const;
+
+export const dock = {
+  fill: 'rgba(255,255,255,0.62)',
+  fallback: 'rgba(255,255,255,0.88)',
+  border: '#FFFFFF',
+  borderWidth: 1,
+  shadow: '0 14px 34px rgba(31,138,69,0.18)',
+  blur: 32,
+  paddingX: 24,
+  paddingY: 8,
+  gap: 30,
+  icon: 24,
+  stroke: 1.8,
+  dotSize: 5,
+  dotGap: 4,
+  orbIcon: 26,
+  /** How far the camera button's center sits above the bar's. */
+  orbLift: 8,
+  orbBorder: 'rgba(255,255,255,0.75)',
+  orbBorderWidth: 1.5,
+  halo: 'radial-gradient(circle at center, rgba(108,196,240,0.45), rgba(108,196,240,0) 72%)',
+  haloSize: 94,
+  fadeHeight: 120,
+} as const;
 
 const tracking = (px: number, em: number) => px * em;
 
@@ -165,6 +225,8 @@ export const typography = {
   /** Big numbers in stats. */
   number: { fontFamily: fonts.serif, fontSize: 32, lineHeight: 38, fontVariant: ['tabular-nums'] },
   body: { fontFamily: fonts.sans, fontSize: 15, lineHeight: 22.5 },
+  scripture: { fontFamily: fonts.reader, fontSize: 18, lineHeight: 28.8 },
+  verseNumber: { fontFamily: fonts.sansStrong, fontSize: 11 },
   /** Names and buttons. */
   bodyStrong: { fontFamily: fonts.sansStrong, fontSize: 15, lineHeight: 22.5 },
   caption: { fontFamily: fonts.sans, fontSize: 13, lineHeight: 18 },

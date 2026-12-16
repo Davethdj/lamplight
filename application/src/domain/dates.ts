@@ -55,9 +55,8 @@ export function weekday(key: DayKey): number {
 }
 
 /** The seven days of the week (Sunday first) that contains `key`. */
-/** The week holding `key`, Monday to Sunday. */
 export function weekOf(key: DayKey): DayKey[] {
-  const start = addDays(key, -((weekday(key) + 6) % 7));
+  const start = addDays(key, -weekday(key));
   return Array.from({ length: 7 }, (_, i) => addDays(start, i));
 }
 
@@ -98,16 +97,15 @@ export function addMonths(month: MonthKey, count: number): MonthKey {
   return `${Math.floor(index / 12)}-${String((index % 12) + 1).padStart(2, '0')}`;
 }
 
-/** The month's days in rows of seven, Sunday first. null fills the cells outside the month. */
-/** Each weekday's initial, Monday first, as weeks and calendars show them. */
-export const WEEK_INITIALS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'] as const;
+/** Weekday initials in display order, Sunday first. */
+export const WEEK_INITIALS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'] as const;
 
+/** A Sunday-first month grid. Null fills the cells outside the month. */
 export function monthGrid(month: MonthKey): (DayKey | null)[][] {
   const first = `${month}-01`;
   const length = daysBetween(first, `${addMonths(month, 1)}-01`);
   const cells: (DayKey | null)[] = [
-    // Weeks start on Monday.
-    ...Array.from({ length: (weekday(first) + 6) % 7 }, () => null),
+    ...Array.from({ length: weekday(first) }, () => null),
     ...Array.from({ length }, (_, i) => addDays(first, i)),
   ];
   while (cells.length % 7) cells.push(null);

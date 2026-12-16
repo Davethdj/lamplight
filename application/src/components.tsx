@@ -8,15 +8,14 @@ import * as Haptics from 'expo-haptics';
 import { countCommentsBy, react } from './backend/checkins.ts';
 import type { MyGroup } from './backend/groups.ts';
 import { REACTIONS, type CheckIn } from './backend/types.ts';
+import { groupDayCompletion } from './domain/completion.ts';
 import { relativeDay, type DayKey } from './domain/dates.ts';
-import { groupStreak } from './domain/groups.ts';
 import { formatPassage, type Passage } from './domain/passages.ts';
-import { countsByDay, type ReadersByDay } from './backend/days.ts';
 import { act } from './act.ts';
 import { GroupAvatar, GroupProgressBar, Streak } from './progress.tsx';
-import { useReady } from './session.tsx';
+import { useGroupToday, useReady } from './session.tsx';
 import { BottomSheet, useAfterClose } from './sheets.tsx';
-import { palette, radius, sizes, space } from './theme.ts';
+import { completion, palette, radius, space } from './theme.ts';
 import { CheckInPhotos } from './CheckInPhotos.tsx';
 import { Avatar, Button, Card, Icon, T, styles } from './ui.tsx';
 
@@ -65,56 +64,44 @@ export function EmptyGroupsCard({ onPress }: { onPress: () => void }) {
   );
 }
 
-/**
- * A group, the same on Main and People: its picture and leaf streak on the left, its name and
- * how much of the group is done today on the right. Opens the group.
- */
-export function GroupCard({ group, days, count, today, read, onPress, trailing }: {
+/** One group, with its streak under its picture. Home, People and the All groups pop-out share it. */
+export function GroupCard({ group, onPress, trailing }: {
   group: MyGroup;
-  days: ReadersByDay;
-  count: number | null;
-  today: DayKey;
-  /** Whether you've done your QT today, which outlines the bar in gold. */
-  read: boolean;
-  /** Instead of opening the group. */
   onPress?: () => void;
-  /** At the far right, such as a pin button. */
   trailing?: React.ReactNode;
 }) {
-  const readers = (days[today] ?? []).length;
-  const total = count ?? Math.max(1, readers);
-  const streak = groupStreak(countsByDay(days), total, today);
+  const { me, today } = useReady();
+  const { readers, count, periods, streak } = useGroupToday(group.id);
+  const progress = groupDayCompletion(periods, readers, today, me, count);
+  const accessibilityLabel = `Open ${group.name}. ${streak}-day group streak. ${readersLine(progress.readers.length, progress.total)}. ${progress.mine ? 'You did your part.' : 'You haven’t logged for this group.'}`;
   return (
-    <Card
-      onPress={onPress ?? (() => router.push(`/group/${group.id}`))}
-      accessibilityLabel={`Open ${group.name}. ${streak}-day group streak. ${readersLine(readers, count)}`}
-      style={{ marginTop: space.sm, paddingVertical: space.md }}
-    >
-      <GroupRow group={group} streak={streak} share={readers / total} read={read} trailing={trailing} />
+    <Card fill={completion.groupCardFill} style={{ marginTop: space.sm, paddingVertical: completion.groupCardPaddingY, paddingHorizontal: completion.groupCardPaddingX }}>
+      <View style={[styles.row, { gap: space.sm }]}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={accessibilityLabel}
+          onPress={onPress ?? (() => router.push(`/group/${group.id}`))}
+          style={({ pressed }) => [{ flex: 1 }, pressed && styles.pressed]}
+        >
+          <View style={[styles.row, { gap: space.md }]}>
+            <View style={{ alignItems: 'center', gap: space.xs, width: completion.groupAvatar }}>
+              <GroupAvatar id={group.id} name={group.name} photo={group.photo} size={completion.groupAvatar} />
+              <Streak count={streak} size="sm" label="for the group" />
+            </View>
+            <View style={{ flex: 1, gap: space.sm }}>
+              <View style={[styles.row, { justifyContent: 'space-between', gap: space.sm }]}>
+                <T variant="bodyStrong" style={{ flex: 1 }} numberOfLines={1}>{group.name}</T>
+                <T variant="caption" color="textSecondary" style={{ fontSize: completion.dayText }}>
+                  {`${progress.readers.length} of ${progress.total}`}
+                </T>
+              </View>
+              <GroupProgressBar share={progress.share} mine={progress.mine} />
+            </View>
+          </View>
+        </Pressable>
+        {trailing}
+      </View>
     </Card>
-  );
-}
-
-/** A group's picture and streak, then its name over its progress bar. */
-export function GroupRow({ group, streak, share, read, trailing }: {
-  group: MyGroup;
-  streak: number;
-  share: number;
-  read: boolean;
-  trailing?: React.ReactNode;
-}) {
-  return (
-    <View style={[styles.row, { gap: space.md }]}>
-      <View style={{ alignItems: 'center', gap: space.xs, width: sizes.touch + space.sm }}>
-        <GroupAvatar id={group.id} name={group.name} photo={group.photo} size={sizes.touch} />
-        <Streak count={streak} size="sm" label="for the group" />
-      </View>
-      <View style={{ flex: 1, gap: space.sm }}>
-        <T variant="bodyStrong" numberOfLines={1}>{group.name}</T>
-        <GroupProgressBar share={share} mine={read} />
-      </View>
-      {trailing}
-    </View>
   );
 }
 
@@ -221,7 +208,7 @@ export function CheckInCard({ db, checkIn, groupId, me, today, nameOf, photoOf, 
       >
         <View style={[styles.row, { gap: space.md }]}>
           <Pressable accessibilityRole="button" accessibilityLabel={`Open ${name}'s profile`} onPress={() => router.push(`/person/${checkIn.uid}`)}>
-            <Avatar uid={checkIn.uid} name={nameOf(checkIn.uid)} size={40} photo={photoOf?.(checkIn.uid)} />
+            <Avatar name={nameOf(checkIn.uid)} size={40} photo={photoOf?.(checkIn.uid)} />
           </Pressable>
           <View style={{ flex: 1 }}>
             <T variant="bodyStrong">{name}</T>

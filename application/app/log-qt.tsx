@@ -10,10 +10,11 @@ import { logDraft, takeMorePhotos, type LogDraft } from '../src/capture.ts';
 import type { Passage } from '../src/domain/passages.ts';
 import { PassageEditor, suggestedReading } from '../src/PassagePicker.tsx';
 import { dataUri } from '../src/phonePhotos.ts';
-import { logQuietTime, PHOTO_NOTICE, photosToEdit, photoTotal, tellMissed, useLogScreen, type EditPhoto } from '../src/quietTime.ts';
+import { PhotoPrivacyNotice } from '../src/PhotoPrivacyNotice.tsx';
+import { logQuietTime, photosToEdit, photoTotal, tellMissed, useLogScreen, type EditPhoto } from '../src/quietTime.ts';
 import { useReady } from '../src/session.tsx';
 import { palette, radius, space } from '../src/theme.ts';
-import { Button, Field, Icon, IconButton, Screen, T, styles } from '../src/ui.tsx';
+import { Button, Field, Icon, IconButton, Screen, styles } from '../src/ui.tsx';
 
 const THUMB = 76;
 
@@ -113,7 +114,7 @@ function LogQt({ start }: { start: LogDraft }) {
     <Screen padTop={false}>
       <Stack.Screen options={{ headerLeft: () => <IconButton icon="chevron.left" label="Back" onPress={close} /> }} />
       <Thumbnails photos={photos} canAdd={photos.length < room} onAdd={addPhotos} onDelete={remove} />
-      <T variant="caption" color="textSecondary" style={{ marginTop: space.sm }}>{PHOTO_NOTICE}</T>
+      <PhotoPrivacyNotice />
       <PassageEditor passages={passages} onChange={setPassages} suggested={suggestion} />
       <Field
         label="What stood out to you?"

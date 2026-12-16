@@ -1,4 +1,4 @@
-// Your QT days as a month of circles on Main: done days in the completion color with a gold ring.
+// Your QT days as a month of circles on Main: done days with amber rings.
 // Tap a day you read to see it under the calendar.
 import { useEffect, useState } from 'react';
 import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
@@ -57,7 +57,6 @@ export function QtCalendar({ heading = 'Your QT calendar', style }: { heading?: 
       today={today}
       shareOf={(day) => (byDay.has(day) ? 1 : 0)}
       describe={(day) => (byDay.has(day) ? 'done' : 'not done')}
-      selected={selected}
       summary={summary}
       style={style}
       onPick={(day) => {

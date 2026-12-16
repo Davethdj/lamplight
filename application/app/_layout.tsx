@@ -3,7 +3,7 @@ import { Stack, router, type ErrorBoundaryProps } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import * as Notifications from 'expo-notifications';
 import { StatusBar } from 'expo-status-bar';
-import { Newsreader_500Medium_Italic, Newsreader_600SemiBold } from '@expo-google-fonts/newsreader';
+import { Newsreader_400Regular, Newsreader_500Medium_Italic, Newsreader_600SemiBold } from '@expo-google-fonts/newsreader';
 import { Figtree_400Regular, Figtree_600SemiBold } from '@expo-google-fonts/figtree';
 import { useFonts } from 'expo-font';
 import { setInvitesReady, takePendingInvite } from '../src/invites.ts';
@@ -17,7 +17,7 @@ SplashScreen.preventAutoHideAsync().catch(() => undefined);
 /** How long the splash can stay up while the app loads, in ms. */
 const SPLASH_WAIT = 4000;
 
-const FONTS = { Newsreader_500Medium_Italic, Newsreader_600SemiBold, Figtree_400Regular, Figtree_600SemiBold };
+const FONTS = { Newsreader_400Regular, Newsreader_500Medium_Italic, Newsreader_600SemiBold, Figtree_400Regular, Figtree_600SemiBold };
 
 function useReminderTaps(ready: boolean) {
   const last = Notifications.useLastNotificationResponse();
