@@ -196,15 +196,23 @@ reports/{rid}                      a report of a post or profile: who sent it, w
                                    send one but never read it
 ```
 
-A day uses the reader's local calendar and weeks run Sunday through Saturday. A group streak
-still counts consecutive days when at least half the group checked in.
+A day uses the reader's local calendar and weeks run Sunday through Saturday.
 
-Group completion uses the people who belonged to the group at any time on that local date, and
-anyone who read that day: someone who joins today and logs yesterday counts on both days.
-Leaving or being removed archives the membership period in the same write. Older day marks
-can establish that a former reader belonged to the group, but departures that predate the
-archive cannot reveal former members who did not check in. Deploy the membership history
-rules and indexes before releasing a build that reads and writes these records.
+A day is complete for a group when everyone who was in it at the end of that day read. The group
+streak is the complete days in a row up to today, or up to yesterday while today is still open,
+so one person missing a day ends it. Logging yesterday can still complete yesterday. The phone
+works this out from the day documents (`src/domain/completion.ts`); nothing stores a streak.
+The group page's Stats add up every day since the group started: quiet times logged and complete
+days. Days older than 60 are read once when they're needed, not watched.
+
+- Joining counts from that day. Leaving or being removed stops counting from that day and saves
+  the join and leave dates to `membershipHistory` in the same write, so past days still expect
+  the people who were there. Departures before this existed left no dates.
+- Anyone with a reader mark counts on that day, so joining today and logging yesterday counts.
+- Groups over 100 members (`ROSTER_LIMIT`) go by how many members they have now, because reading
+  every member's dates would use too much of the free plan's daily reads.
+
+Deploy the membership history rules and indexes before releasing a build that uses them.
 
 Lifetime reading in `settings/stats` is counted from the check-ins the app reads to recount
 your streak, the last 400 days. Chapters counted once stay counted, so reading older than
@@ -216,14 +224,14 @@ Settings > Delete account deletes the person's check-ins with their photos, comm
 messages, prayer requests and join requests in every group, including ones they left or were
 removed from, then their reactions and their place in each group they're in, the nudges they sent and got, and their
 friendships, settings, codes, username and profile (`src/backend/account.ts`). The rules let
-whoever wrote a post delete it without being a member. Account deletion removes the person's
-user ID from archived membership periods and retains their anonymous dates for group totals.
+whoever wrote a post delete it without being a member. The dates they were in
+groups go too, so their group's past days count the people who are left.
 
 Posts are found with collection-group queries that need the indexes in
 `firebase/firestore.indexes.json`. Deploy the rules and indexes together (step 4 above). While
 an older post index is missing, deletion can finish leaving posts in groups the person had left,
-their join requests and the nudges they sent. Deletion waits for the membership-history index
-if it cannot unlink the account. Three things stay by design, all in groups the
+their join requests and the nudges they sent. Deletion stops with an error
+while the membership-history index is missing, and can be run again. Three things stay by design, all in groups the
 person had already left: other people's comments on their check-ins, a comment count that can read
 one too high after their comment is deleted, and their reactions and praying marks, which carry
 their user id and no name. Deletion reads from the server only, so without a connection it stops

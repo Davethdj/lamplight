@@ -1,4 +1,4 @@
-// A group: its week, members, calendar and history. Notes, chat, prayers and settings open from
+// A group: its week, members, stats, calendar and history. Notes, chat, prayers and settings open from
 // the top.
 import { useCallback, useEffect, useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
@@ -6,7 +6,6 @@ import { Stack, router, useFocusEffect, useLocalSearchParams } from 'expo-router
 import type { DocumentSnapshot } from 'firebase/firestore';
 import { act } from '../../../src/act.ts';
 import { groupCheckInsPage, shareCheckInWithGroup, watchGroupFeed } from '../../../src/backend/checkins.ts';
-import { countsByDay } from '../../../src/backend/days.ts';
 import { membersPage, watchRequests } from '../../../src/backend/groups.ts';
 import type { CheckIn, JoinRequest, Member } from '../../../src/backend/types.ts';
 import { CheckInCard } from '../../../src/components.tsx';
@@ -14,7 +13,8 @@ import { DaySheet, type PickedDay } from '../../../src/DaySheet.tsx';
 import { GroupCalendar, GroupWeek } from '../../../src/GroupDays.tsx';
 import type { GroupDayCompletion } from '../../../src/domain/completion.ts';
 import { weekOf } from '../../../src/domain/dates.ts';
-import { canManage, groupStreak } from '../../../src/domain/groups.ts';
+import { canManage } from '../../../src/domain/groups.ts';
+import { GroupStats } from '../../../src/GroupStats.tsx';
 import { GroupAvatar, StatusAvatar, Streak } from '../../../src/progress.tsx';
 import { useGroupToday, useReady } from '../../../src/session.tsx';
 import { PopOut, useAfterClose } from '../../../src/sheets.tsx';
@@ -57,7 +57,7 @@ function AddMemberTile({ groupId }: { groupId: string }) {
 export default function GroupScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { db, me, groups, today, blocked, nameOf, photoOf, myCheckIns, loadProfiles, rememberNames, refreshCounts } = useReady();
-  const { days, readers, count } = useGroupToday(id ?? '');
+  const { days, readers, count, streak } = useGroupToday(id ?? '');
   const group = groups.find((g) => g.id === id);
   const [feed, setFeed] = useState<CheckIn[]>([]);
   const [older, setOlder] = useState<CheckIn[]>([]);
@@ -125,7 +125,6 @@ export default function GroupScreen() {
     }, (b) => setBusy(b ? 'more' : null));
 
   const total = count ?? Math.max(readers.length, 1);
-  const streak = groupStreak(countsByDay(days), total, today);
   const week = weekOf(today);
   const myToday = myCheckIns.find((c) => c.day === today);
   const sharedHere = readers.includes(me);
@@ -202,7 +201,9 @@ export default function GroupScreen() {
         </Card>
       ) : null}
 
-      <GroupCalendar groupId={group.id} total={total} style={{ marginTop: space.xl }} onPick={pick} />
+      <GroupStats group={group} />
+
+      <GroupCalendar groupId={group.id} total={total} style={{ marginTop: space.lg }} onPick={pick} />
 
       <Card style={{ marginTop: space.lg }}>
         <CardTitle

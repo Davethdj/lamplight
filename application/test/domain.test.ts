@@ -10,8 +10,6 @@ import {
   canManage,
   cleanDescription,
   cleanGroupName,
-  groupDayTarget,
-  groupStreak,
   initials,
   namesSentence,
   newMembers,
@@ -154,20 +152,6 @@ test('group names, descriptions and new members', () => {
   assert.equal(cleanDescription('  Daily   reading\n\n\n\nand prayer '), 'Daily reading\n\nand prayer');
   assert.equal(cleanDescription('x'.repeat(400)).length, 300);
   assert.deepEqual(newMembers(['a', 'b'], ['b', 'c', 'c', 'd']), ['c', 'd']);
-});
-
-test('the group streak counts days at least half the group read', () => {
-  assert.equal(groupDayTarget(0), 1);
-  assert.equal(groupDayTarget(1), 1);
-  assert.equal(groupDayTarget(5), 3);
-  assert.equal(groupDayTarget(1000), 500);
-  const today = '2026-12-09';
-  const counts = { '2026-12-06': 500, '2026-12-07': 650, '2026-12-08': 900 };
-  // Today is still open, so the streak runs through yesterday.
-  assert.equal(groupStreak(counts, 1000, today), 3);
-  assert.equal(groupStreak({ ...counts, [today]: 500 }, 1000, today), 4);
-  assert.equal(groupStreak({ ...counts, '2026-12-07': 499 }, 1000, today), 1);
-  assert.equal(groupStreak({}, 1000, today), 0);
 });
 
 test('week insights for a large group', () => {

@@ -48,6 +48,19 @@ export function Streak({ count, size = 'md', label, personalBest }: {
   );
 }
 
+/** A number over what it counts, for rows of totals. */
+export function Stat({ value, label, leaf }: { value: string; label: string; leaf?: boolean }) {
+  return (
+    <View style={{ flex: 1, alignItems: 'center' }} accessible accessibilityLabel={`${label}: ${value}`}>
+      <View style={[styles.row, { gap: space.xs }]}>
+        {leaf ? <Icon name="leaf.fill" size={20} color="accent" /> : null}
+        <T variant="number">{value}</T>
+      </View>
+      <T variant="caption" color="textSecondary" align="center">{label}</T>
+    </View>
+  );
+}
+
 /** A group's picture, or its initials. */
 export function GroupAvatar({ id, name, photo, size = 44 }: { id: string; name: string; photo?: string | null; size?: number }) {
   return <Avatar uid={id} name={name} size={size} photo={photo} />;

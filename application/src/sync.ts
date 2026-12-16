@@ -3,8 +3,7 @@ import { useEffect } from 'react';
 import { AppState } from 'react-native';
 import { ExtensionStorage } from '@bacons/apple-targets';
 import { buildWidgetSnapshot, type WidgetSnapshot } from './domain/widget.ts';
-import { countsByDay } from './backend/days.ts';
-import { groupStreak } from './domain/groups.ts';
+import { groupDayCompletion } from './domain/completion.ts';
 import { formatPassages } from './domain/passages.ts';
 import { cancelAllNotifications, loadReminderPrefs, scheduleReminders, scheduleWeeklyRecap } from './notifications.ts';
 import { usePrefs } from './prefs.ts';
@@ -25,17 +24,17 @@ export function writeWidget(snapshot: WidgetSnapshot | null) {
 
 /** Mounted once, inside the signed-in app. */
 export function useBackgroundSync() {
-  const { status, profile, me, today, groups, groupDays, groupRecent, memberCounts, myCheckIns, todayCheckIn, nameOf } = useSession();
+  const { status, profile, me, today, groups, groupDays, groupRecent, groupPeriods, groupStreaks, memberCounts, myCheckIns, todayCheckIn, nameOf } = useSession();
   const prefs = usePrefs();
 
   const rows = groups.map((g) => {
-    const days = groupDays[g.id] ?? {};
     const count = memberCounts[g.id] ?? null;
+    const progress = groupDayCompletion(groupPeriods[g.id] ?? null, groupDays[g.id]?.[today] ?? [], today, me, count);
     return {
       name: g.name,
-      memberCount: count,
-      streak: groupStreak(countsByDay(days), count ?? (days[today]?.length ?? 1), today),
-      readers: days[today]?.length ?? 0,
+      memberCount: count === null ? null : progress.total,
+      streak: groupStreaks[g.id] ?? 0,
+      readers: progress.readers.length,
       recent: (groupRecent[g.id] ?? [])
         .filter((c) => c.day === today)
         .map((c) => ({

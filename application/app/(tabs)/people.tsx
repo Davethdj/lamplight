@@ -8,7 +8,7 @@ import { sizes, space } from '../../src/theme.ts';
 import { Button, Card, IconButton, Screen, SectionTitle, T, styles } from '../../src/ui.tsx';
 
 export default function People() {
-  const { me, friends, incoming, groups, groupDays, memberCounts, today } = useReady();
+  const { me, friends, incoming, groups } = useReady();
   const addGroup = useAddGroupSheet();
 
   return (
@@ -26,7 +26,7 @@ export default function People() {
         <EmptyGroupsCard onPress={addGroup.open} />
       ) : (
         groups.map((g) => (
-          <GroupCard key={g.id} group={g} days={groupDays[g.id] ?? {}} count={memberCounts[g.id] ?? null} today={today} me={me} />
+          <GroupCard key={g.id} group={g} />
         ))
       )}
 

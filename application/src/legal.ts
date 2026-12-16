@@ -140,7 +140,7 @@ export function privacyPolicy(contact: string | null): LegalDoc {
         heading: 'Deleting your data',
         blocks: [
           'Settings > Delete account removes your profile, quiet times and their photos (on the servers, and in the app on the iPhone you delete it from), comments, chat messages, prayer requests, reactions, nudges, friendships, blocked list, friend code, username and sign-in account, takes you out of your groups and ends Wellspring’s access to your Apple ID. A group you own passes to another member, or is deleted if you’re its only member.',
-          'Reactions and “praying” marks stay, without your name, on posts in groups you had already left. The dates you were in a group stay too, without your name or account, so its past totals stay right. Reports stay so the Wellspring team can act on them.',
+          'Reactions and “praying” marks stay, without your name, on posts in groups you had already left. Reports stay so the Wellspring team can act on them.',
         ],
       },
       {

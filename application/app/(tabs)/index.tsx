@@ -29,7 +29,7 @@ function byActivity(groups: readonly MyGroup[], groupDays: Record<string, Record
 
 /** Every group, pinned first, each with a pin. Tapping one opens it. */
 function AllGroups({ open, onClose, groups, shown }: { open: boolean; onClose: () => void; groups: MyGroup[]; shown: string[] }) {
-  const { db, me, today, groupDays, memberCounts } = useReady();
+  const { db, me } = useReady();
   const [full, setFull] = useState(false);
   const { after, onDismiss } = useAfterClose();
   const pinned = new Set(shown);
@@ -58,10 +58,6 @@ function AllGroups({ open, onClose, groups, shown }: { open: boolean; onClose: (
           <GroupCard
             key={g.id}
             group={g}
-            days={groupDays[g.id] ?? {}}
-            count={memberCounts[g.id] ?? null}
-            today={today}
-            me={me}
             onPress={() => {
               after(() => router.push(`/group/${g.id}`));
               onClose();
@@ -75,7 +71,7 @@ function AllGroups({ open, onClose, groups, shown }: { open: boolean; onClose: (
 }
 
 export default function Main() {
-  const { me, profile, today, todayCheckIn, myCheckIns, myStats, groups, groupDays, memberCounts, pinnedGroups, photoOf } = useReady();
+  const { me, profile, today, todayCheckIn, myCheckIns, myStats, groups, groupDays, pinnedGroups, photoOf } = useReady();
   const insets = useSafeAreaInsets();
   const openReading = useOpenReading();
   const addGroup = useAddGroupSheet();
@@ -134,7 +130,7 @@ export default function Main() {
           <EmptyGroupsCard onPress={addGroup.open} />
         ) : (
           pinned.map((g) => (
-            <GroupCard key={g.id} group={g} days={groupDays[g.id] ?? {}} count={memberCounts[g.id] ?? null} today={today} me={me} />
+            <GroupCard key={g.id} group={g} />
           ))
         )}
 

@@ -21,6 +21,7 @@ import {
 } from 'firebase/firestore';
 import { clearPhotosPostedBefore, deleteComment, deletePhotos, myComments, removeGroupCopy } from './checkins.ts';
 import { deleteReadingWeeks, leaveGroup, myJoinRequests, myPlaces, nextOwner } from './groups.ts';
+import { MEMBERSHIP_HISTORY } from './membership.ts';
 import { allMyMessages, myMessages } from './messages.ts';
 import { clearMyNudges } from './nudges.ts';
 import { allMyPrayers, myPrayers } from './prayers.ts';
@@ -141,7 +142,8 @@ async function clearMyMarks(db: Firestore, me: string, groupId: string): Promise
 /**
  * Deletes everything of yours: your check-ins with their photos (yours and the group copies, with
  * your reader marks), comments, chat messages, prayer requests and join requests, in every group,
- * including ones you left or were removed from; your reactions and place in each group you're in; the
+ * including ones you left or were removed from; your reactions and place in each group you're in;
+ * the dates you were in groups; the
  * nudges you sent and got; your friendships, settings, friend code, username and profile. The sign-in account itself,
  * and the photos kept on the phone, are deleted by the caller afterwards.
  *
@@ -175,12 +177,8 @@ export async function deleteMyData(db: Firestore, me: string): Promise<void> {
   }
   // Places in groups that are gone hold your name too.
   for (const p of places) if (!p.group) await deleteDoc(doc(db, 'groups', p.groupId, 'members', me));
-  const historyUnlinked = await eachPage(query(collectionGroup(db, 'membershipHistory'), where('uid', '==', me)), 100, async (docs) => {
-    const batch = writeBatch(db);
-    docs.forEach((entry) => batch.update(entry.ref, { uid: deleteField() }));
-    await batch.commit();
-  });
-  if (!historyUnlinked) throw new AppError('Your account isn’t fully deleted yet. Try again later to finish.');
+  const history = query(collectionGroup(db, MEMBERSHIP_HISTORY), where('uid', '==', me));
+  if (!(await eachPage(history, 100, (docs) => deleteAll(db, docs)))) throw new AppError('Your account isn’t fully deleted yet. Try again later to finish.');
   await clearMyNudges(db, me);
   await deleteSettings(db, me);
   const friendships = await getDocsFromServer(query(collection(db, 'friendships'), where('members', 'array-contains', me)));

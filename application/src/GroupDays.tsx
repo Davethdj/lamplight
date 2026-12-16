@@ -5,8 +5,7 @@ import { groupDayCompletion, type GroupDayCompletion } from './domain/completion
 import { addDays, addMonths, monthGrid, monthOf, type DayKey, type MonthKey } from './domain/dates.ts';
 import { MonthCalendar } from './MonthCalendar.tsx';
 import { WeekCircles } from './progress.tsx';
-import { useReady } from './session.tsx';
-import { useMembershipPeriods } from './useMembershipPeriods.ts';
+import { useGroupToday, useReady } from './session.tsx';
 
 type Pick = (day: DayKey, progress: GroupDayCompletion) => void;
 
@@ -19,7 +18,7 @@ export function GroupWeek({ groupId, days, byDay, total, today, onPick }: {
   onPick?: Pick;
 }) {
   const { me } = useReady();
-  const periods = useMembershipPeriods(groupId, days[0]);
+  const { periods } = useGroupToday(groupId);
   const values = Object.fromEntries(days.map((day) => [day, groupDayCompletion(periods, byDay[day] ?? [], day, me, total)]));
   return (
     <WeekCircles
@@ -43,7 +42,7 @@ export function GroupCalendar({ groupId, total, style, onPick }: {
   const [shown, setShown] = useState<{ month: MonthKey; byDay: ReadersByDay } | null>(null);
   const first = `${month}-01`;
   const last = addDays(`${addMonths(month, 1)}-01`, -1);
-  const periods = useMembershipPeriods(groupId, first);
+  const { periods } = useGroupToday(groupId);
 
   useEffect(
     () => watchDays(db, groupId, first, (byDay) => setShown({ month, byDay }), () => setShown({ month, byDay: {} }), last),

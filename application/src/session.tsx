@@ -1,19 +1,21 @@
 // Everything the screens share: who is signed in, their profile, groups (with today's readers
 // and recent days), friends, recent check-ins, nudges and a cache of names.
-// Groups have no size limit, so nothing here loads a whole member list: counts come from the
-// server, readers from each group's day documents, and names as screens need them.
+// Groups have no size limit, so only groups up to ROSTER_LIMIT load their member dates. Counts
+// come from the server, readers from each group's day documents, and names as screens need them.
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import { onAuthStateChanged, type User } from 'firebase/auth';
 import { doc, onSnapshot, type Firestore } from 'firebase/firestore';
 import { clearExpiredPhotos, watchGroupFeed, watchMyCheckIns } from './backend/checkins.ts';
-import { watchDays, type ReadersByDay } from './backend/days.ts';
+import { daysBefore, watchDays, type ReadersByDay } from './backend/days.ts';
 import { sortFriendships, watchFriendships } from './backend/friends.ts';
 import { memberCount, watchMyGroups, type MyGroup } from './backend/groups.ts';
+import { watchMembershipPeriods } from './backend/membership.ts';
 import { watchMyNudges } from './backend/nudges.ts';
 import { getProfiles, toProfile } from './backend/profiles.ts';
 import { watchBlocked, watchMyStats, watchPinnedGroups, type MyStats } from './backend/settings.ts';
 import type { CheckIn, Friendship, Nudge, Profile } from './backend/types.ts';
+import { groupStreak, type MembershipPeriod } from './domain/completion.ts';
 import { addDays, dayKey, type DayKey } from './domain/dates.ts';
 import { onDeleting } from './auth.ts';
 import { firebase, isConfigured } from './firebase.ts';
@@ -25,6 +27,12 @@ export type SessionStatus = 'unconfigured' | 'loading' | 'signedOut' | 'needsNam
 
 /** How far back each group's day marks are watched, for streaks and the week chart. */
 export const DAYS_WATCHED = 60;
+
+/**
+ * Groups up to this size load when each member joined, so past days count who was in the group
+ * then. Larger groups go by the members they have now, to keep the free plan's daily reads.
+ */
+export const ROSTER_LIMIT = 100;
 
 /** How often, at most, the app looks for photos past their days when it comes back. */
 const PHOTO_CLEANUP_MS = 60 * 60 * 1000;
@@ -43,6 +51,13 @@ type SessionValue = {
   groupRecent: Record<string, CheckIn[]>;
   /** Member counts by group id, refreshed when groups change and when the app comes back. */
   memberCounts: Record<string, number>;
+  /** When everyone was in each group, by group id; null for groups past ROSTER_LIMIT or not loaded. */
+  groupPeriods: Record<string, MembershipPeriod[] | null>;
+  /** Who read on the days before the ones in groupDays, once loadOlderDays has read them. */
+  groupOlderDays: Record<string, ReadersByDay>;
+  loadOlderDays: (groupId: string) => void;
+  /** Days in a row everyone in each group read, by group id. */
+  groupStreaks: Record<string, number>;
   refreshCounts: () => void;
   friendships: Friendship[];
   friends: string[];
@@ -116,6 +131,10 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
   const [groupDays, setGroupDays] = useState<Record<string, ReadersByDay>>({});
   const [groupRecent, setGroupRecent] = useState<Record<string, CheckIn[]>>({});
   const [memberCounts, setMemberCounts] = useState<Record<string, number>>({});
+  const [rosters, setRosters] = useState<Record<string, MembershipPeriod[] | null>>({});
+  // Days before `from`, read once. A new day moves `from`, and they're read again when needed.
+  const [older, setOlder] = useState<{ from: DayKey; days: Record<string, ReadersByDay> }>({ from: '', days: {} });
+  const olderAsked = useRef(new Set<string>());
   const [friendships, setFriendships] = useState<Friendship[]>([]);
   const [myCheckIns, setMyCheckIns] = useState<CheckIn[]>([]);
   const [nudges, setNudges] = useState<Nudge[]>([]);
@@ -140,6 +159,9 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
         setGroupDays({});
         setGroupRecent({});
         setMemberCounts({});
+        setRosters({});
+        setOlder({ from: '', days: {} });
+        olderAsked.current.clear();
         setFriendships([]);
         setMyCheckIns([]);
         setNudges([]);
@@ -203,16 +225,16 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
   }, [db, me, hasProfile]);
 
   const groupKey = groups.map((g) => g.id).join(',');
+  const from = addDays(today, -DAYS_WATCHED);
   useEffect(() => {
     if (!db || !groupKey) return;
     const ids = groupKey.split(',');
-    const from = addDays(today, -DAYS_WATCHED);
     const subs = ids.flatMap((gid) => [
       watchDays(db, gid, from, (days) => setGroupDays((prev) => ({ ...prev, [gid]: days }))),
       watchGroupFeed(db, gid, (items) => setGroupRecent((prev) => ({ ...prev, [gid]: items })), undefined, 5),
     ]);
     return () => subs.forEach((u) => u());
-  }, [db, groupKey, today]);
+  }, [db, groupKey, from]);
 
   const refreshCounts = useCallback(() => {
     if (!db || !groupKey) return;
@@ -228,6 +250,44 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     const sub = AppState.addEventListener('change', (s) => s === 'active' && refreshCounts());
     return () => sub.remove();
   }, [refreshCounts]);
+
+  const rosterKey = groups.filter((g) => (memberCounts[g.id] ?? Infinity) <= ROSTER_LIMIT).map((g) => g.id).join(',');
+  useEffect(() => {
+    if (!db || !rosterKey) return;
+    const subs = rosterKey.split(',').map((gid) =>
+      watchMembershipPeriods(db, gid, (periods) => setRosters((prev) => ({ ...prev, [gid]: periods }))));
+    return () => subs.forEach((u) => u());
+  }, [db, rosterKey]);
+  const groupPeriods = useMemo(
+    () => Object.fromEntries((rosterKey ? rosterKey.split(',') : []).map((gid) => [gid, rosters[gid] ?? null])),
+    [rosterKey, rosters],
+  );
+
+  const loadOlderDays = useCallback(
+    (gid: string) => {
+      const asked = `${gid}/${from}`;
+      if (!db || olderAsked.current.has(asked)) return;
+      olderAsked.current.add(asked);
+      daysBefore(db, gid, from)
+        .then((days) => setOlder((prev) => ({ from, days: { ...(prev.from === from ? prev.days : {}), [gid]: days } })))
+        .catch(() => olderAsked.current.delete(asked));
+    },
+    [db, from],
+  );
+  const groupOlderDays = useMemo(() => (older.from === from ? older.days : {}), [older, from]);
+
+  const groupStreaks = useMemo(
+    () => Object.fromEntries((groupKey ? groupKey.split(',') : []).map((gid) => [
+      gid,
+      groupStreak({ ...groupOlderDays[gid], ...groupDays[gid] }, groupPeriods[gid] ?? null, memberCounts[gid] ?? null, today),
+    ])),
+    [groupKey, groupDays, groupOlderDays, groupPeriods, memberCounts, today],
+  );
+  // A streak that fills every day watched may have started before them.
+  const longKey = Object.keys(groupStreaks).filter((gid) => groupStreaks[gid] >= DAYS_WATCHED).join(',');
+  useEffect(() => {
+    if (longKey) longKey.split(',').forEach(loadOlderDays);
+  }, [longKey, loadOlderDays]);
 
   const loadProfiles = useCallback(
     (uids: readonly string[]) => {
@@ -322,6 +382,10 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     groupDays,
     groupRecent: shownRecent,
     memberCounts,
+    groupPeriods,
+    groupOlderDays,
+    loadOlderDays,
+    groupStreaks,
     refreshCounts,
     friendships,
     friends: sorted.friends,
@@ -355,9 +419,15 @@ export function useProfileColor(uid: string): number | null {
   return uid === s.me ? (s.profile?.color ?? null) : (s.profiles[uid]?.color ?? null);
 }
 
-/** Today's readers, group streak and member count for one group. */
+/** One group's recent days, today's readers, its members and its streak. */
 export function useGroupToday(groupId: string) {
-  const { groupDays, memberCounts, today } = useSession();
+  const { groupDays, memberCounts, groupPeriods, groupStreaks, today } = useSession();
   const days = groupDays[groupId] ?? {};
-  return { days, readers: days[today] ?? [], count: memberCounts[groupId] ?? null };
+  return {
+    days,
+    readers: days[today] ?? [],
+    count: memberCounts[groupId] ?? null,
+    periods: groupPeriods[groupId] ?? null,
+    streak: groupStreaks[groupId] ?? 0,
+  };
 }

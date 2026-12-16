@@ -15,7 +15,7 @@ export type WidgetSnapshot = {
     read: number;
     /** Members, at least `read`; null before the count loads. */
     total: number | null;
-    /** Days in a row at least half the group read, as of `day`. */
+    /** Days in a row everyone in the group read, as of `day`. */
     streak: number;
     /** First names of today's newest readers, newest first, at most WIDGET_NAMES. */
     readers: string[];

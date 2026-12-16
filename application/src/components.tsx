@@ -10,13 +10,10 @@ import type { MyGroup } from './backend/groups.ts';
 import { REACTIONS, type CheckIn } from './backend/types.ts';
 import { groupDayCompletion } from './domain/completion.ts';
 import { relativeDay, type DayKey } from './domain/dates.ts';
-import { groupStreak } from './domain/groups.ts';
 import { formatPassage, type Passage } from './domain/passages.ts';
-import { countsByDay, type ReadersByDay } from './backend/days.ts';
 import { act } from './act.ts';
 import { GroupAvatar, GroupProgressBar, Streak } from './progress.tsx';
-import { useMembershipPeriods } from './useMembershipPeriods.ts';
-import { useReady } from './session.tsx';
+import { useGroupToday, useReady } from './session.tsx';
 import { BottomSheet, useAfterClose } from './sheets.tsx';
 import { completion, palette, radius, space } from './theme.ts';
 import { CheckInPhotos } from './CheckInPhotos.tsx';
@@ -67,20 +64,15 @@ export function EmptyGroupsCard({ onPress }: { onPress: () => void }) {
   );
 }
 
-/** One group card shared by Home, People, and the All groups pop-out. */
-export function GroupCard({ group, days, count, today, me, onPress, trailing }: {
+/** One group, with its streak under its picture. Home, People and the All groups pop-out share it. */
+export function GroupCard({ group, onPress, trailing }: {
   group: MyGroup;
-  days: ReadersByDay;
-  count: number | null;
-  today: DayKey;
-  me: string;
   onPress?: () => void;
   trailing?: React.ReactNode;
 }) {
-  const periods = useMembershipPeriods(group.id, today);
-  const currentReaders = days[today] ?? [];
-  const progress = groupDayCompletion(periods, currentReaders, today, me, count);
-  const streak = groupStreak(countsByDay(days), count ?? Math.max(1, currentReaders.length), today);
+  const { me, today } = useReady();
+  const { readers, count, periods, streak } = useGroupToday(group.id);
+  const progress = groupDayCompletion(periods, readers, today, me, count);
   const accessibilityLabel = `Open ${group.name}. ${streak}-day group streak. ${readersLine(progress.readers.length, progress.total)}. ${progress.mine ? 'You did your part.' : 'You haven’t logged for this group.'}`;
   return (
     <Card fill={completion.groupCardFill} style={{ marginTop: space.sm, paddingVertical: completion.groupCardPaddingY, paddingHorizontal: completion.groupCardPaddingX }}>

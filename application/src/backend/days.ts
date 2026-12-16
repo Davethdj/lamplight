@@ -1,6 +1,6 @@
 // groups/{gid}/days/{day}.readers marks who read on a day. Counts drive the group streak,
 // the week chart and the "who hasn't read yet" list, for a group of any size.
-import { collection, doc, documentId, onSnapshot, orderBy, query, where, type Firestore, type Unsubscribe } from 'firebase/firestore';
+import { collection, doc, documentId, getDocsFromServer, onSnapshot, orderBy, query, where, type Firestore, type Unsubscribe } from 'firebase/firestore';
 import type { DayKey } from '../domain/dates.ts';
 
 export type ReadersByDay = Record<DayKey, string[]>;
@@ -32,6 +32,12 @@ export function watchDays(
     },
     onError,
   );
+}
+
+/** Who read on each day before `day`, back to the group's first. Read once, not watched. */
+export async function daysBefore(db: Firestore, groupId: string, day: DayKey): Promise<ReadersByDay> {
+  const snap = await getDocsFromServer(query(collection(db, 'groups', groupId, 'days'), where(documentId(), '<', day)));
+  return Object.fromEntries(snap.docs.map((d) => [d.id, readers(d.data())]));
 }
 
 /** Who read today in one group. */

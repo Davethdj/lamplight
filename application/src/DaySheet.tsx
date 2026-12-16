@@ -119,7 +119,7 @@ export function DaySheet({ groupId, picked, onClose }: {
   const byName = (a: Member, b: Member) => sortName(a.name).localeCompare(sortName(b.name));
   const read = [...readerSet].map((u) => known[u]).filter((m): m is Member => !!m).sort(byName);
   const eligible = picked?.progress.memberIds;
-  const notRead = order.filter((u) => !readerSet.has(u) && eligible?.has(u)).map((u) => known[u]).filter((m): m is Member => !!m);
+  const notRead = order.filter((u) => !readerSet.has(u) && (!eligible || eligible.has(u))).map((u) => known[u]).filter((m): m is Member => !!m);
   const unnamedReaders = readerSet.size - read.length;
   const title = picked ? parseDayKey(picked.day).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' }) : '';
 

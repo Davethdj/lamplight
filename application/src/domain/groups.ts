@@ -1,4 +1,4 @@
-import { addDays, type DayKey } from './dates.ts';
+import type { DayKey } from './dates.ts';
 
 /** Groups have no size limit. Names and descriptions do. */
 export const MAX_GROUP_NAME = 40;
@@ -40,27 +40,6 @@ export function cleanGroupName(input: string): string {
 
 export function cleanDescription(input: string): string {
   return input.replace(/[ \t]+/g, ' ').replace(/\n{3,}/g, '\n\n').trim().slice(0, MAX_GROUP_DESCRIPTION);
-}
-
-/** How many members have to read for a day to count toward the group streak: half, rounded up. */
-export function groupDayTarget(memberCount: number): number {
-  return Math.max(1, Math.ceil(memberCount / 2));
-}
-
-/**
- * The group streak: days in a row on which at least half the group read, ending today, or
- * ending yesterday while today is still open.
- */
-export function groupStreak(readersByDay: Readonly<Record<DayKey, number>>, memberCount: number, today: DayKey): number {
-  const target = groupDayTarget(memberCount);
-  const met = (d: DayKey) => (readersByDay[d] ?? 0) >= target;
-  let cursor = met(today) ? today : addDays(today, -1);
-  let count = 0;
-  while (met(cursor)) {
-    count += 1;
-    cursor = addDays(cursor, -1);
-  }
-  return count;
 }
 
 /** One week of a group: readers each day, the share of the group that read, and the average. */

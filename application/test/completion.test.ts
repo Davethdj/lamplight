@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { groupDayCompletion, groupWeekPopulation, partDotTone, type MembershipPeriod } from '../src/domain/completion.ts';
+import { completeDays, groupDayCompletion, groupStreak, groupTotals, groupWeekPopulation, partDotTone, type MembershipPeriod } from '../src/domain/completion.ts';
 
 const members: MembershipPeriod[] = [
   { uid: 'me', joined: '2026-12-06', left: null },
@@ -24,9 +24,9 @@ test('logging yesterday after joining today counts you on both days', () => {
 });
 
 test('a week counts its members and anyone who read, each once', () => {
-  const periods = [...members, { uid: null, joined: '2026-12-01', left: '2026-12-07' }, { uid: 'new', joined: '2026-12-13', left: null }];
-  assert.equal(groupWeekPopulation(periods, '2026-12-06', '2026-12-12', []), 3);
-  assert.equal(groupWeekPopulation(periods, '2026-12-06', '2026-12-12', ['me', 'new']), 4);
+  const periods = [...members, { uid: 'gone', joined: '2026-11-01', left: '2026-12-06' }, { uid: 'new', joined: '2026-12-13', left: null }];
+  assert.equal(groupWeekPopulation(periods, '2026-12-06', '2026-12-12', []), 2);
+  assert.equal(groupWeekPopulation(periods, '2026-12-06', '2026-12-12', ['me', 'new']), 3);
 });
 
 test('rejoining on a departure date counts the person once', () => {
@@ -34,9 +34,61 @@ test('rejoining on a departure date counts the person once', () => {
   assert.equal(groupDayCompletion(rejoined, [], '2026-12-09', 'me').total, 2);
 });
 
-test('legacy reader marks are evidence and anonymous history preserves headcount', () => {
-  const periods = [...members, { uid: null, joined: '2026-12-06', left: '2026-12-08' }];
-  assert.equal(groupDayCompletion(periods, ['legacy'], '2026-12-08', 'me').total, 4);
+test('leaving stops counting that day, unless you had read', () => {
+  assert.equal(groupDayCompletion(members, ['me'], '2026-12-08', 'me').share, 0.5);
+  assert.equal(groupDayCompletion(members, ['me'], '2026-12-09', 'me').share, 1);
+  assert.equal(groupDayCompletion(members, ['other'], '2026-12-09', 'me').share, 0.5);
+});
+
+test('without member dates a day goes by the count, and is never complete without one', () => {
+  assert.equal(groupDayCompletion(null, ['a', 'b'], '2026-12-08', 'a', 2).share, 1);
+  assert.equal(groupDayCompletion(null, ['a', 'b'], '2026-12-08', 'a', 3).share, 2 / 3);
+  assert.equal(groupDayCompletion(null, ['a', 'b'], '2026-12-08', 'a').share, 0);
+  assert.equal(groupDayCompletion(null, ['a'], '2026-12-08', 'a', 2).memberIds, null);
+});
+
+test('the group streak only counts days everyone read', () => {
+  const trio: MembershipPeriod[] = ['a', 'b', 'c'].map((uid) => ({ uid, joined: '2026-12-01', left: null }));
+  const all = ['a', 'b', 'c'];
+  const days = { '2026-12-05': all, '2026-12-06': ['a', 'b'], '2026-12-07': all, '2026-12-08': all };
+  const streak = (byDay: Record<string, string[]>, periods: MembershipPeriod[] | null = trio) => groupStreak(byDay, periods, periods?.length ?? null, '2026-12-09');
+  // Two of three isn't enough: the 6th ends the run.
+  assert.equal(streak(days), 2);
+  // Today is open until it's over, and counts once the last person reads.
+  assert.equal(streak({ ...days, '2026-12-09': ['a', 'b'] }), 2);
+  assert.equal(streak({ ...days, '2026-12-09': all }), 3);
+  // One person missing yesterday ends it, until they log yesterday.
+  assert.equal(streak({ ...days, '2026-12-08': ['a', 'b'] }), 0);
+  assert.equal(streak({ ...days, '2026-12-08': ['a', 'b'], '2026-12-09': all }), 1);
+  // Many readers never make up for one who didn't.
+  assert.equal(groupStreak({ '2026-12-08': Array.from({ length: 99 }, (_, i) => `p${i}`) }, null, 100, '2026-12-09'), 0);
+  assert.equal(streak({}), 0);
+});
+
+test('joining, leaving and deleted accounts leave a group’s past days alone', () => {
+  const all = ['a', 'b'];
+  const days = { '2026-12-06': all, '2026-12-07': all, '2026-12-08': all };
+  const pair: MembershipPeriod[] = all.map((uid) => ({ uid, joined: '2026-12-01', left: null }));
+  const streak = (byDay: Record<string, string[]>, periods: MembershipPeriod[]) => groupStreak(byDay, periods, null, '2026-12-09');
+  // Someone who joins today counts from today.
+  const joined = [...pair, { uid: 'new', joined: '2026-12-09', left: null }];
+  assert.equal(streak(days, joined), 3);
+  assert.equal(streak({ ...days, '2026-12-09': all }, joined), 3);
+  assert.equal(streak({ ...days, '2026-12-09': [...all, 'new'] }, joined), 4);
+  // Someone who leaves today without reading doesn't hold the rest back.
+  const left = [...pair, { uid: 'gone', joined: '2026-12-01', left: '2026-12-09' }];
+  const three = Object.fromEntries(Object.entries(days).map(([day, who]) => [day, [...who, 'gone']]));
+  assert.equal(streak({ ...three, '2026-12-09': all }, left), 4);
+  // A deleted account takes its marks and its dates with it.
+  assert.equal(streak({ ...days, '2026-12-09': all }, pair), 4);
+});
+
+test('group totals count each quiet time and each day everyone read', () => {
+  const trio: MembershipPeriod[] = ['a', 'b', 'c'].map((uid) => ({ uid, joined: '2026-12-01', left: null }));
+  const days = { '2026-12-01': ['a', 'b', 'c'], '2026-12-02': ['a'], '2026-12-03': [], '2026-12-04': ['a', 'b', 'c'] };
+  assert.deepEqual(groupTotals(days, trio, 3), { quietTimes: 7, completeDays: 2 });
+  assert.deepEqual(completeDays(days, trio, 3), ['2026-12-01', '2026-12-04']);
+  assert.deepEqual(groupTotals({}, trio, 3), { quietTimes: 0, completeDays: 0 });
 });
 
 test('0%, 50% and 100% use a hollow dot when unlogged; only a full completed shape gets a gold dot', () => {

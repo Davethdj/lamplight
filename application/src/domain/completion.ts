@@ -1,28 +1,36 @@
 import type { DayKey } from './dates.ts';
+import { streakFromDays } from './streaks.ts';
 
+/** When someone was in a group, in this phone's dates. `left` is null while they're still in it. */
 export type MembershipPeriod = {
-  uid: string | null;
+  uid: string;
   joined: DayKey | null;
   left: DayKey | null;
 };
 
+/** Who read on each day, by day. */
+type Readers = Readonly<Record<DayKey, readonly string[]>>;
+
 export type GroupDayCompletion = {
   readers: string[];
-  memberIds: ReadonlySet<string>;
+  /** Everyone who counts that day, or null when only the number of members is known. */
+  memberIds: ReadonlySet<string> | null;
   total: number;
   share: number;
   mine: boolean;
 };
 
-function rosterInRange(periods: readonly MembershipPeriod[], from: DayKey, to: DayKey) {
+/**
+ * Who was in the group when any day from `from` through `to` ended. Joining counts from that
+ * day; leaving stops counting from that day, so it can't hold back those who stay.
+ */
+function membersInRange(periods: readonly MembershipPeriod[], from: DayKey, to: DayKey): Set<string> {
   const members = new Set<string>();
-  let anonymous = 0;
-  for (const period of periods) {
-    if ((period.joined && period.joined > to) || (period.left && period.left < from)) continue;
-    if (period.uid) members.add(period.uid);
-    else anonymous += 1;
+  for (const { uid, joined, left } of periods) {
+    if ((joined && joined > to) || (left && left <= from)) continue;
+    members.add(uid);
   }
-  return { members, anonymous };
+  return members;
 }
 
 /** Number of people who belonged to the group during the displayed week, or read in it. */
@@ -32,15 +40,16 @@ export function groupWeekPopulation(
   to: DayKey,
   readers: Iterable<string>,
 ): number {
-  const { members, anonymous } = rosterInRange(periods, from, to);
+  const members = membersInRange(periods, from, to);
   for (const uid of readers) members.add(uid);
-  return members.size + anonymous;
+  return members.size;
 }
 
 /**
- * Member periods include the join and departure dates. On a rejoin date a person counts once.
- * Everyone with a reader mark counts too: only members can make one, so a mark outside the
- * recorded dates is someone who joined and then logged yesterday, or whose dates weren't kept.
+ * How much of a group read on a day. Everyone with a reader mark counts, member that day or not:
+ * only members can make one, so a mark outside the recorded dates is someone who joined and then
+ * logged yesterday, who left later that day, or whose dates weren't kept. Without `periods` it
+ * goes by `fallbackCount`, the members the group has now; without either, nothing is complete.
  */
 export function groupDayCompletion(
   periods: readonly MembershipPeriod[] | null,
@@ -50,15 +59,37 @@ export function groupDayCompletion(
   fallbackCount: number | null = null,
 ): GroupDayCompletion {
   const readers = [...new Set(marks)];
-  const { members: memberIds, anonymous } = rosterInRange(periods ?? [], day, day);
-  for (const uid of readers) memberIds.add(uid);
-  const total = periods ? memberIds.size + anonymous : Math.max(fallbackCount ?? 0, readers.length);
+  const memberIds = periods && membersInRange(periods, day, day);
+  for (const uid of readers) memberIds?.add(uid);
+  const total = memberIds ? memberIds.size : Math.max(fallbackCount ?? 0, readers.length);
+  const known = memberIds !== null || fallbackCount !== null;
   return {
     readers,
     memberIds,
     total,
-    share: total ? readers.length / total : 0,
+    share: known && total ? readers.length / total : 0,
     mine: readers.includes(me),
+  };
+}
+
+/** The days on which everyone in the group read: the gold ones. */
+export function completeDays(byDay: Readers, periods: readonly MembershipPeriod[] | null, count: number | null): DayKey[] {
+  return Object.keys(byDay).filter((day) => groupDayCompletion(periods, byDay[day], day, '', count).share === 1);
+}
+
+/**
+ * The group streak: days in a row on which everyone in the group read, ending today, or ending
+ * yesterday while today is still open. One person missing a day ends it.
+ */
+export function groupStreak(byDay: Readers, periods: readonly MembershipPeriod[] | null, count: number | null, today: DayKey): number {
+  return streakFromDays(completeDays(byDay, periods, count), today);
+}
+
+/** A group's totals over `byDay`: quiet times logged, one per person per day, and complete days. */
+export function groupTotals(byDay: Readers, periods: readonly MembershipPeriod[] | null, count: number | null): { quietTimes: number; completeDays: number } {
+  return {
+    quietTimes: Object.values(byDay).reduce((sum, readers) => sum + readers.length, 0),
+    completeDays: completeDays(byDay, periods, count).length,
   };
 }
 

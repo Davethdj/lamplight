@@ -7,10 +7,9 @@ import { MAX_WEEKLY_STAKE_LENGTH, saveReadingGoal, watchReadingGoal, type MyGrou
 import { groupWeekPopulation } from '../../../src/domain/completion.ts';
 import { addDays, parseDayKey, weekOf } from '../../../src/domain/dates.ts';
 import { canManage, weekTally } from '../../../src/domain/groups.ts';
-import { useReady } from '../../../src/session.tsx';
+import { useGroupToday, useReady } from '../../../src/session.tsx';
 import { space } from '../../../src/theme.ts';
 import { Button, Card, Field, Screen, T, styles } from '../../../src/ui.tsx';
-import { useMembershipPeriods } from '../../../src/useMembershipPeriods.ts';
 
 /** The most people listed by name; the rest are counted. */
 const LISTED = 50;
@@ -39,7 +38,7 @@ function Recap({ group, start, current }: { group: MyGroup; start: string; curre
   const [goal, setGoal] = useState<ReadingGoal | null>();
   const [error, setError] = useState<string>();
   const end = addDays(start, 6);
-  const periods = useMembershipPeriods(group.id, start);
+  const { periods } = useGroupToday(group.id);
   const admin = canManage({ me, ownerId: group.ownerId, role: group.myRole });
 
   useEffect(() => {

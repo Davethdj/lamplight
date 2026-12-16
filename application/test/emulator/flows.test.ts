@@ -2,9 +2,10 @@
 // real security rules. Run with `npm run test:emulator`.
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { collection, collectionGroup, deleteDoc, disableNetwork, doc, enableNetwork, getDoc, getDocs, query, serverTimestamp, setDoc, Timestamp, updateDoc, where } from 'firebase/firestore';
-import { addDays } from '../../src/domain/dates.ts';
-import { groupStreak, weekInsights } from '../../src/domain/groups.ts';
+import { collection, collectionGroup, deleteDoc, deleteField, disableNetwork, doc, enableNetwork, getDoc, getDocs, query, serverTimestamp, setDoc, Timestamp, updateDoc, where } from 'firebase/firestore';
+import { addDays, dayKey } from '../../src/domain/dates.ts';
+import { groupStreak, groupTotals, type MembershipPeriod } from '../../src/domain/completion.ts';
+import { weekInsights } from '../../src/domain/groups.ts';
 import { PLAN_PRESETS, planFromPreset } from '../../src/domain/plans.ts';
 import { decodeChapters, readingTotals } from '../../src/domain/reading.ts';
 import { createProfile, getProfile, getProfiles, lookupUsername, renameProfile, setProfilePhoto, setUsername } from '../../src/backend/profiles.ts';
@@ -59,7 +60,8 @@ import {
   undoCheckIn,
   watchGroupFeed,
 } from '../../src/backend/checkins.ts';
-import { countsByDay, watchDays, type ReadersByDay } from '../../src/backend/days.ts';
+import { countsByDay, daysBefore, watchDays, type ReadersByDay } from '../../src/backend/days.ts';
+import { watchMembershipPeriods } from '../../src/backend/membership.ts';
 import { reactToMessage, sendMessage, watchMessages } from '../../src/backend/messages.ts';
 import { addPrayer, setPrayerStatus, setPraying, watchPrayers } from '../../src/backend/prayers.ts';
 import { sendNudge, watchMyNudges } from '../../src/backend/nudges.ts';
@@ -275,7 +277,8 @@ test('a challenge group grows past forty people, reads together and keeps a grou
   );
   assert.equal(days[yesterday].length, 25);
   const counts = countsByDay(days);
-  assert.equal(groupStreak(counts, 40, today), 2);
+  // All forty read today, but only 25 did yesterday.
+  assert.equal(groupStreak(days, null, 40, today), 1);
   assert.equal(weekInsights(counts, 40, [yesterday, today], today).best, 40);
   assert.deepEqual((await getProfile(dbFor(env, owner), owner))!.streak, { count: 2, lastDay: today });
 
@@ -760,7 +763,7 @@ test('a group that missed a replaced photo gets the new one with the next edit',
   assert.deepEqual(await getCheckInPhotos(db, copy), ['Yg==']);
 });
 
-test('departures archive membership dates through rejoining and erase the identity on account deletion', async () => {
+test('departures archive membership dates through rejoining and go when the account does', async () => {
   const owner = { uid: 'archive-owner', name: 'Archive owner' };
   const member = { uid: 'archive-member', name: 'Archive member' };
   const ownerDb = dbFor(env, owner.uid);
@@ -783,12 +786,57 @@ test('departures archive membership dates through rejoining and erase the identi
   assert.equal((await join()).outcome, 'joined');
   await removeMember(ownerDb, group.id, member.uid);
   assert.equal((await getDocs(history)).size, 2);
+  // Nobody else can erase or rewrite them, and they go with the account.
+  const stranger = dbFor(env, 'archive-stranger');
+  await assert.rejects(deleteDoc(doc(stranger, first.ref.path)));
+  await assert.rejects(updateDoc(doc(memberDb, first.ref.path), { uid: deleteField() }));
   await deleteMyData(memberDb, member.uid);
-  const anonymous = await getDocs(history);
-  assert.equal(anonymous.size, 2);
-  assert.ok(anonymous.docs.every((record) => record.data().uid === undefined));
+  assert.ok((await getDocs(history)).empty);
+
+  const other = { uid: 'archive-other', name: 'Archive other' };
+  const otherDb = dbFor(env, other.uid);
+  await createProfile(otherDb, other.uid, other.name, seeded(107));
+  await joinGroupByCode(otherDb, other, group.inviteCode);
+  await leaveGroup(otherDb, other.uid, group);
+  assert.equal((await getDocs(history)).size, 1);
   await deleteGroup(ownerDb, owner.uid, group);
   await env.withSecurityRulesDisabled(async (context) => {
     assert.ok((await getDocs(collection(context.firestore(), 'groups', group.id, 'membershipHistory'))).empty);
   });
+});
+
+test('a group streak needs everyone, and survives a member leaving or deleting their account', async () => {
+  const people = ['all-a', 'all-b', 'all-c'].map((uid) => ({ uid, name: uid }));
+  const [a, b, c] = people;
+  // Leaving is stamped with the real time, so this one runs on the real date.
+  const now = dayKey();
+  const day = (ago: number) => addDays(now, -ago);
+  for (const [i, p] of people.entries()) await createProfile(dbFor(env, p.uid), p.uid, p.name, seeded(120 + i));
+  const group = await createGroup(dbFor(env, a.uid), a, { name: 'Everyone reads' }, seeded(130));
+  for (const p of [b, c]) await joinGroupByCode(dbFor(env, p.uid), p, group.inviteCode);
+  const read = (uid: string, ago: number) =>
+    checkIn(dbFor(env, uid), uid, { day: day(ago), passages: [{ book: 'John', from: 1, to: 1 }], note: null, photos: [] }, [group.id]);
+  for (const ago of [2, 1]) for (const p of people) await read(p.uid, ago);
+  await read(a.uid, 70);
+  await read(a.uid, 0);
+  await read(b.uid, 0);
+
+  // They joined long ago as far as the dates go, so past days expect all three.
+  await env.withSecurityRulesDisabled(async (context) => {
+    for (const p of people) await updateDoc(doc(context.firestore(), 'groups', group.id, 'members', p.uid), { joinedAt: new Date(Date.now() - 100 * 864e5) });
+  });
+  const state = async () => {
+    const db = dbFor(env, a.uid);
+    const days = { ...(await daysBefore(db, group.id, day(60))), ...(await once<ReadersByDay>((cb) => watchDays(db, group.id, day(60), cb))) };
+    const periods = await once<MembershipPeriod[] | null>((cb) => watchMembershipPeriods(db, group.id, cb));
+    return { streak: groupStreak(days, periods, null, now), ...groupTotals(days, periods, null) };
+  };
+  // Two full days. Today waits on c, and the quiet time from 70 days ago is in the total.
+  assert.deepEqual(await state(), { streak: 2, quietTimes: 9, completeDays: 2 });
+  // c leaves without reading today: the two who stay finished it.
+  await leaveGroup(dbFor(env, c.uid), c.uid, group);
+  assert.deepEqual(await state(), { streak: 3, quietTimes: 9, completeDays: 3 });
+  // c's account goes, with their quiet times. The days the others finished still count.
+  await deleteMyData(dbFor(env, c.uid), c.uid);
+  assert.deepEqual(await state(), { streak: 3, quietTimes: 7, completeDays: 3 });
 });
