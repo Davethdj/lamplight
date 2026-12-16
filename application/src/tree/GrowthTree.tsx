@@ -34,8 +34,8 @@ function Scene({ source, top, width, height }: {
     [top + height * 0.066, 1],
     [top + height * 0.83, 1],
     [top + height * 0.915, 0.66],
-    [bottom, 0.38],
-    [bottom + landscape.bankDepth * 0.4, 0.16],
+    [bottom, landscape.bankEdgeOpacity],
+    [bottom + landscape.bankDepth * 0.4, landscape.bankTailOpacity],
     [end, 0],
   ];
   return (

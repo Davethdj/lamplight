@@ -101,6 +101,7 @@ export const gradients = {
 export const glows = {
   page: linearGradient([palette.background, palette.backgroundBottom], 180),
   landscape: [
+    'radial-gradient(ellipse 95% 28% at 50% 65%, rgba(255,255,255,0.72) 24%, rgba(255,255,255,0) 100%)',
     'radial-gradient(100% 40% at 0% 60%, rgba(58,159,216,0.08), rgba(58,159,216,0) 100%)',
     'radial-gradient(112% 48% at 100% 61%, rgba(67,168,90,0.08), rgba(67,168,90,0) 100%)',
     linearGradient([palette.background, palette.backgroundBottom], 180),
@@ -113,6 +114,8 @@ export const landscape = {
   maximumHeight: 340,
   headerOverlap: 18,
   bankDepth: 122,
+  bankEdgeOpacity: 0.27,
+  bankTailOpacity: 0.10,
 } as const;
 
 export const cardShadow = '0 6px 20px rgba(31,138,69,0.08)';
