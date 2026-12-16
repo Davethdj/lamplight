@@ -102,7 +102,7 @@ export function privacyPolicy(contact: string | null): LegalDoc {
         blocks: [
           [
             'Your account: an identifier from Sign in with Apple, and your name if you share it. Wellspring doesn’t ask Apple for your email address.',
-            'Your profile: the name and username you choose, a friend code, your reading streak and the chapters you’ve logged, and the picture, color and favorite verse you add.',
+            'Your profile: the name and username you choose, a friend code, your reading streak and the chapters you’ve logged, and the picture and favorite verse you add.',
             'Your quiet times: the day, the passages, your note and up to three photos. The photos stay on Wellspring’s servers for 7 days after you post them.',
             'What you share with groups and friends: chat messages and photos, comments, reactions, prayer requests, nudges, weekly goals, groups you create and join with the dates you joined and left, and friend requests.',
             'The people you block, and the reports you send, including the words of the post you reported.',
@@ -113,7 +113,7 @@ export function privacyPolicy(contact: string | null): LegalDoc {
         heading: 'Who sees it',
         blocks: [
           [
-            'Your name, username, picture, color, favorite verse and streak: people signed in to Wellspring, so friends and groups can find you.',
+            'Your name, username, picture, favorite verse and streak: people signed in to Wellspring, so friends and groups can find you.',
             'Your quiet times: you and your friends, and the members of the groups you share them with.',
             'Quiet-time photos: the same people, for 7 days after you post them. Then no one else can see them, and the app deletes them from the servers the next time you open it.',
             'Group chat, comments and prayer requests: the members of that group.',

@@ -35,6 +35,8 @@ export type Palette = {
   track: string;
   /** "Not done yet" outlines and dashed empty states. */
   statusGray: string;
+  /** Behind someone's initials until they add a photo. */
+  noPhoto: string;
   /** Cards: translucent white over a blur. */
   card: string;
   border: string;
@@ -80,6 +82,7 @@ export const palette: Palette = {
   onComplete: '#12331F',
   track: '#E2EFE3',
   statusGray: '#CFDCD2',
+  noPhoto: '#69756E',
   card: 'rgba(255,255,255,0.80)',
   border: 'rgba(18,51,31,0.06)',
   surface: '#FFFFFF',
@@ -113,8 +116,8 @@ export function linearGradient(stops: readonly string[], angle = 135): string {
   return `linear-gradient(${angle}deg, ${stops.join(', ')})`;
 }
 
-/** The profile colors you can choose from in Edit profile, for your initials when there's no photo. */
-export const profileColors = ['#2F8A63', '#18B3A6', '#2563C9', '#E89B5A', '#C46A87'] as const;
+/** Behind a group's initials when it has no photo, picked from its id. People's are gray. */
+export const groupColors = ['#2F8A63', '#18B3A6', '#2563C9', '#E89B5A', '#C46A87'] as const;
 
 /** Google Fonts, loaded at start: Newsreader for headings and numbers, Figtree for everything else. */
 export const fonts = {
@@ -203,10 +206,10 @@ export const dock = {
   dotSize: 5,
   dotGap: 4,
   orbIcon: 26,
-  orbLift: 20,
+  /** How far the camera button's center sits above the bar's. */
+  orbLift: 8,
   orbBorder: 'rgba(255,255,255,0.75)',
   orbBorderWidth: 1.5,
-  orbHighlight: 'rgba(255,255,255,0.82)',
   halo: 'radial-gradient(circle at center, rgba(108,196,240,0.45), rgba(108,196,240,0) 72%)',
   haloSize: 94,
   fadeHeight: 120,

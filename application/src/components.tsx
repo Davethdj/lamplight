@@ -208,7 +208,7 @@ export function CheckInCard({ db, checkIn, groupId, me, today, nameOf, photoOf, 
       >
         <View style={[styles.row, { gap: space.md }]}>
           <Pressable accessibilityRole="button" accessibilityLabel={`Open ${name}'s profile`} onPress={() => router.push(`/person/${checkIn.uid}`)}>
-            <Avatar uid={checkIn.uid} name={nameOf(checkIn.uid)} size={40} photo={photoOf?.(checkIn.uid)} />
+            <Avatar name={nameOf(checkIn.uid)} size={40} photo={photoOf?.(checkIn.uid)} />
           </Pressable>
           <View style={{ flex: 1 }}>
             <T variant="bodyStrong">{name}</T>

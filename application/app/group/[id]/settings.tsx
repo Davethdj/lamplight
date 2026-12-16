@@ -9,9 +9,10 @@ import { PLAN_PRESETS, planEndDay, planFromPreset, type Plan } from '../../../sr
 import { shortDate } from '../../../src/domain/dates.ts';
 import { pickAvatar } from '../../../src/photo.ts';
 import { useSafety } from '../../../src/safety.tsx';
+import { GroupAvatar } from '../../../src/progress.tsx';
 import { useReady } from '../../../src/session.tsx';
 import { space } from '../../../src/theme.ts';
-import { Avatar, Button, Card, Field, Icon, Row, Screen, SectionTitle, Segmented, T, styles } from '../../../src/ui.tsx';
+import { Button, Card, Field, Icon, Row, Screen, SectionTitle, Segmented, T, styles } from '../../../src/ui.tsx';
 
 export default function GroupSettings() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -55,7 +56,7 @@ export default function GroupSettings() {
     <Screen padTop={false}>
       {safety.sheet}
       <View style={{ alignItems: 'center', gap: space.sm }}>
-        <Avatar uid={group.id} name={group.name} photo={group.photo} size={84} />
+        <GroupAvatar id={group.id} name={group.name} photo={group.photo} size={84} />
         {admin ? (
           <View style={[styles.row, { gap: space.sm }]}>
             <Button label={group.photo ? 'Change picture' : 'Add a picture'} kind="quiet" busy={busy === 'photo'} onPress={changePhoto} />

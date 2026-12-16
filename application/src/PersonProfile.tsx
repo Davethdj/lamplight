@@ -29,7 +29,7 @@ const PILL = 32;
 function BigFace({ uid, name, photo, done, streak, personalBest }: { uid: string; name: string; photo: string | null; done: boolean; streak: number; personalBest?: boolean }) {
   return (
     <View style={{ marginBottom: PILL / 2, alignSelf: 'center' }}>
-      <StatusAvatar uid={uid} name={name} size={FACE} photo={photo} done={done} />
+      <StatusAvatar name={name} size={FACE} photo={photo} done={done} />
       <View style={{ position: 'absolute', left: 0, right: 0, bottom: -PILL / 2, alignItems: 'center', pointerEvents: 'none' }}>
         <Glass height={PILL} style={{ paddingHorizontal: space.md }}>
           <Streak count={streak} personalBest={personalBest} />

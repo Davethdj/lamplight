@@ -155,8 +155,8 @@ The rules no longer accept new photos inside a check-in.
 ## Data layout
 
 ```
-users/{uid}                        name, friend code, username, personal streak, profile color
-                                   (0-4, or null for one picked from the uid), favorite verse
+users/{uid}                        name, friend code, username, personal streak, picture,
+                                   favorite verse
 users/{uid}/checkins/{day}         your check-in for a day: passages, note, `photoCount` and
                                    `photosPostedAt` (when the newest photos were posted; removed
                                    once they're deleted); you and your friends read it
@@ -202,7 +202,7 @@ A day is complete for a group when everyone who was in it at the end of that day
 streak is the complete days in a row up to today, or up to yesterday while today is still open,
 so one person missing a day ends it. Logging yesterday can still complete yesterday. The phone
 works this out from the day documents (`src/domain/completion.ts`); nothing stores a streak.
-The group page's Stats add up every day since the group started: quiet times logged and complete
+Group stats, from the top of the group page, add up every day since the group started: quiet times logged and complete
 days. Days older than 60 are read once when they're needed, not watched.
 
 - Joining counts from that day. Leaving or being removed stops counting from that day and saves

@@ -103,7 +103,7 @@ export default function Prayers() {
           return (
             <Card key={p.id} onPress={() => more(p)} accessibilityLabel={`Prayer request from ${nameOf(p.uid)}`}>
               <View style={[styles.row, { gap: space.md }]}>
-                <Avatar uid={p.uid} name={nameOf(p.uid)} size={32} photo={photoOf(p.uid)} />
+                <Avatar name={nameOf(p.uid)} size={32} photo={photoOf(p.uid)} />
                 <T variant="bodyStrong" style={{ flex: 1 }}>{p.uid === me ? 'You' : nameOf(p.uid)}</T>
                 {p.status === 'answered' ? <Chip label="Answered" tone="complete" /> : null}
               </View>

@@ -31,7 +31,7 @@ export default function Blocked() {
             <View key={uid}>
               {i > 0 ? <Divider /> : null}
               <Row
-                leading={<Avatar uid={uid} name={nameOf(uid)} size={36} photo={photoOf(uid)} />}
+                leading={<Avatar name={nameOf(uid)} size={36} photo={photoOf(uid)} />}
                 title={nameOf(uid)}
                 trailing={
                   <Button

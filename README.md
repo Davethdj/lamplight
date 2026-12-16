@@ -15,14 +15,14 @@ what they read and what stood out to them, and their groups see it right away.
   Friends and groups see the photos for 7 days; after that they stay in the app on your iPhone.
 - **Groups** of any size, with the group's week and a monthly calendar (each day a ring of
   who read; tap a day to see who did their QT on it), members outlined in gold once they've read
-  today, stats since the group started, a group history with reactions and threaded comments, a group chat with reading
+  today, stats since the group started (from the top of the page), a group history with reactions and threaded comments, a group chat with reading
   reminders, prayer requests, and Notes with this week's passage. Every group page has an Add
   member button: add friends straight in, or share the invite code.
 - **Your profile**: your picture (outlined in gold once you've read today) with your leaf streak,
   your name, @username and favorite verse, Share and Edit profile, then lifetime numbers, how
   much of the Bible you've read, and an eight-week report. Your username is unique and separate
-  from your name; you choose it when you sign up and can change it in Edit profile, along with
-  your profile color.
+  from your name; you choose it when you sign up and can change it in Edit profile. Until you
+  add a photo, your picture is your initials on gray.
 - **Goals, recaps and history** let groups set a weekly target and a friendly stake, share
   a recap, and look back through past check-ins.
 - **Offline Bible** includes four public-domain editions in English, Spanish and French,

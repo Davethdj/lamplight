@@ -80,7 +80,7 @@ function Face({ member, read, label }: { member: Member; read: boolean; label: s
   return (
     <View accessible accessibilityLabel={`${label}, ${read ? 'done' : 'not done'}`} style={{ width: '33.333%', alignItems: 'center', paddingVertical: space.sm }}>
       <View style={{ opacity: read ? 1 : DIMMED }}>
-        <StatusAvatar uid={member.uid} name={member.name} size={FACE} photo={photoOf(member.uid)} done={read} />
+        <StatusAvatar name={member.name} size={FACE} photo={photoOf(member.uid)} done={read} />
       </View>
       <T variant={read ? 'captionStrong' : 'caption'} color={read ? 'textPrimary' : 'textSecondary'} numberOfLines={1} style={{ marginTop: space.xs, maxWidth: '92%' }}>
         {label}

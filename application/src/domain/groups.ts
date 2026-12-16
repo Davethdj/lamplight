@@ -103,11 +103,9 @@ export function initials(name: string): string {
   return (first + last).toUpperCase();
 }
 
-const AVATAR_HUES = [18, 36, 152, 200, 222, 262, 330, 96];
-
-/** A stable colour hue for a person's initials circle. */
-export function avatarHue(uid: string): number {
+/** Which of `colors` colors a group without a photo gets: always the same one for its id. */
+export function groupColorIndex(id: string, colors: number): number {
   let h = 0;
-  for (const ch of uid) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
-  return AVATAR_HUES[h % AVATAR_HUES.length];
+  for (const ch of id) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return h % colors;
 }

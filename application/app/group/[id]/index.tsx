@@ -1,5 +1,5 @@
-// A group: its week, members, stats, calendar and history. Notes, chat, prayers and settings open from
-// the top.
+// A group: its week, members, calendar and history. Stats, notes, chat, prayers and settings open
+// from the top.
 import { useCallback, useEffect, useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import { Stack, router, useFocusEffect, useLocalSearchParams } from 'expo-router';
@@ -68,6 +68,7 @@ export default function GroupScreen() {
   const [busy, setBusy] = useState<string | null>(null);
   // A day tapped in the week or the calendar, shown in a sheet of who was done.
   const [menuOpen, setMenuOpen] = useState(false);
+  const [statsOpen, setStatsOpen] = useState(false);
   const { after, onDismiss } = useAfterClose();
   const [picked, setPicked] = useState<PickedDay | null>(null);
   const admin = group ? canManage({ me, ownerId: group.ownerId, role: group.myRole }) : false;
@@ -138,6 +139,7 @@ export default function GroupScreen() {
           title: '',
           headerRight: () => (
             <View style={styles.row}>
+              <IconButton icon="chart.line.uptrend.xyaxis" label="Group stats" onPress={() => setStatsOpen(true)} />
               <IconButton icon="note.text" label="Notes" onPress={() => router.push(`/group/${group.id}/notes`)} />
               <IconButton icon="ellipsis" label="More group options" onPress={() => setMenuOpen(true)} />
             </View>
@@ -186,7 +188,7 @@ export default function GroupScreen() {
             onPress={() => router.push(`/person/${m.uid}`)}
             style={({ pressed }) => [{ width: FACE_SLOT, alignItems: 'center' }, pressed && styles.pressed]}
           >
-            <StatusAvatar uid={m.uid} name={m.name} size={FACE} photo={photoOf(m.uid)} done={readers.includes(m.uid)} />
+            <StatusAvatar name={m.name} size={FACE} photo={photoOf(m.uid)} done={readers.includes(m.uid)} />
             <T variant="caption" numberOfLines={1} style={{ marginTop: space.xs, maxWidth: FACE_SLOT }}>
               {m.uid === me ? 'You' : m.name.split(/\s+/)[0]}
             </T>
@@ -201,9 +203,7 @@ export default function GroupScreen() {
         </Card>
       ) : null}
 
-      <GroupStats group={group} />
-
-      <GroupCalendar groupId={group.id} total={total} style={{ marginTop: space.lg }} onPick={pick} />
+      <GroupCalendar groupId={group.id} total={total} style={{ marginTop: space.xl }} onPick={pick} />
 
       <Card style={{ marginTop: space.lg }}>
         <CardTitle
@@ -242,6 +242,7 @@ export default function GroupScreen() {
           />
         ))}
       </PopOut>
+      <GroupStats group={group} open={statsOpen} onClose={() => setStatsOpen(false)} />
       <DaySheet key={`${group.id}:${total}`} groupId={group.id} picked={picked} onClose={() => setPicked(null)} />
     </Screen>
   );

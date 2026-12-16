@@ -109,7 +109,7 @@ export default function Activity() {
         ) : (
           <Card key={item.key} onPress={() => router.push(`/person/${item.checkIn.uid}`)}>
             <View style={[styles.row, { gap: space.md }]}>
-              <Avatar uid={item.checkIn.uid} name={nameOf(item.checkIn.uid)} size={40} photo={photoOf(item.checkIn.uid)} />
+              <Avatar name={nameOf(item.checkIn.uid)} size={40} photo={photoOf(item.checkIn.uid)} />
               <View style={{ flex: 1 }}>
                 <T variant="bodyStrong">{nameOf(item.checkIn.uid)}</T>
                 <T variant="caption" color="textSecondary">{relativeDay(item.checkIn.day, today)} · Friend</T>

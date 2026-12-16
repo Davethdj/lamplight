@@ -101,7 +101,7 @@ export default function AddMembers() {
                 onPress={() => toggle(uid)}
                 style={[styles.row, { gap: space.md, paddingVertical: space.sm }]}
               >
-                <Avatar uid={uid} name={nameOf(uid)} photo={photoOf(uid)} size={42} />
+                <Avatar name={nameOf(uid)} photo={photoOf(uid)} size={42} />
                 <T variant="bodyStrong" style={{ flex: 1 }} numberOfLines={1}>{nameOf(uid)}</T>
                 <View
                   style={{

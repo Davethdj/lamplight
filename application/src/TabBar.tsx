@@ -79,7 +79,6 @@ export function CameraOrb({ onPress }: { onPress: () => void }) {
           justifyContent: 'center',
         }, pressed && styles.pressed]}
       >
-        <View pointerEvents="none" style={[StyleSheet.absoluteFill, { borderRadius: radius.round, borderTopWidth: dock.orbBorderWidth, borderTopColor: dock.orbHighlight }]} />
         <DockIcon name="camera" size={dock.orbIcon} color={palette.onCamera} />
       </Pressable>
     </View>

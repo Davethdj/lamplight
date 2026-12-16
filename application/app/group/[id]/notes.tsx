@@ -22,7 +22,7 @@ function NoteCard({ note, onMore }: { note: CheckIn; onMore?: () => void }) {
   return (
     <Card>
       <View style={[styles.row, { gap: space.md }]}>
-        <Avatar uid={note.uid} name={nameOf(note.uid)} size={36} photo={photoOf(note.uid)} />
+        <Avatar name={nameOf(note.uid)} size={36} photo={photoOf(note.uid)} />
         <View style={{ flex: 1 }}>
           <T variant="bodyStrong" numberOfLines={1}>{note.uid === me ? 'You' : nameOf(note.uid)}</T>
           <T variant="caption" color="textSecondary">{relativeDay(note.day, today)}</T>

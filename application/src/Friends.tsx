@@ -20,7 +20,7 @@ export function PersonRow({ uid, subtitle, children, onPress }: { uid: string; s
   const streak = liveStreak(uid === me ? profile?.streak : profiles[uid]?.streak, today);
   const body = (
     <View style={[styles.row, { gap: space.md, paddingVertical: space.xs }]}>
-      <StatusAvatar uid={uid} name={nameOf(uid)} size={42} photo={photoOf(uid)} done={doneToday(uid)} />
+      <StatusAvatar name={nameOf(uid)} size={42} photo={photoOf(uid)} done={doneToday(uid)} />
       <View style={{ flex: 1, gap: 2 }}>
         <T variant="bodyStrong" numberOfLines={1}>{nameOf(uid)}</T>
         {subtitle ? <T variant="caption" color="textSecondary">{subtitle}</T> : <Streak count={streak} size="sm" />}
@@ -67,7 +67,7 @@ export function FriendsStrip() {
     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.sm, paddingVertical: space.xs }}>
       {ordered.map((uid) => (
         <Pressable key={uid} accessibilityRole="button" accessibilityLabel={nameOf(uid)} onPress={() => router.push(`/person/${uid}`)}>
-          <StatusAvatar uid={uid} name={nameOf(uid)} size={36} photo={photoOf(uid)} done={!!read[uid]} />
+          <StatusAvatar name={nameOf(uid)} size={36} photo={photoOf(uid)} done={!!read[uid]} />
         </Pressable>
       ))}
     </ScrollView>
@@ -92,7 +92,7 @@ export function FriendsList() {
             onPress={() => router.push(`/person/${uid}`)}
             style={[styles.row, { gap: space.md, paddingVertical: space.sm }]}
           >
-            <StatusAvatar uid={uid} name={nameOf(uid)} size={40} photo={photoOf(uid)} done={!!checkIn} />
+            <StatusAvatar name={nameOf(uid)} size={40} photo={photoOf(uid)} done={!!checkIn} />
             <View style={{ flex: 1 }}>
               <T variant="bodyStrong" numberOfLines={1}>{nameOf(uid)}</T>
               {looked ? (

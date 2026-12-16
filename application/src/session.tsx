@@ -409,16 +409,6 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 
-/**
- * Someone's chosen profile color (an index into profileColors), or null for the default. Safe to
- * call outside the session, where it's always null.
- */
-export function useProfileColor(uid: string): number | null {
-  const s = useContext(Ctx);
-  if (!s) return null;
-  return uid === s.me ? (s.profile?.color ?? null) : (s.profiles[uid]?.color ?? null);
-}
-
 /** One group's recent days, today's readers, its members and its streak. */
 export function useGroupToday(groupId: string) {
   const { groupDays, memberCounts, groupPeriods, groupStreaks, today } = useSession();

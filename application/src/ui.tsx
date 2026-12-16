@@ -24,10 +24,9 @@ import { BlurView } from 'expo-blur';
 import { GlassView, isGlassEffectAPIAvailable, isLiquidGlassAvailable } from 'expo-glass-effect';
 import { SymbolView, type SymbolViewProps } from 'expo-symbols';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { avatarHue, initials } from './domain/groups.ts';
+import { initials } from './domain/groups.ts';
 import { reportScroll } from './onScreen.ts';
-import { useProfileColor } from './session.tsx';
-import { cardShadow, glows, margin, motion, palette, profileColors, radius, sizes, space, typography, type Palette, type TypeVariant } from './theme.ts';
+import { cardShadow, glows, margin, motion, palette, radius, sizes, space, typography, type Palette, type TypeVariant } from './theme.ts';
 
 export type IconName = SymbolViewProps['name'];
 type Tone = keyof Palette;
@@ -388,19 +387,8 @@ export function Field(props: TextInputProps & { label?: string }) {
   );
 }
 
-/**
- * A face: the photo, or initials on the person's profile color. Always fully round. `color`
- * previews a profile color before it's saved.
- */
-/** The profile color someone has until they choose one: an index into profileColors. */
-export function defaultProfileColor(uid: string): number {
-  return avatarHue(uid) % profileColors.length;
-}
-
-export function Avatar({ uid, name, size = 36, photo, color: preview }: { uid: string; name: string; size?: number; photo?: string | null; color?: number | null }) {
-  const saved = useProfileColor(uid);
-  const chosen = preview !== undefined ? preview : saved;
-  const color = profileColors[chosen ?? defaultProfileColor(uid)];
+/** A round picture: the photo, or initials on gray. Groups pass their own `fill`. */
+export function Avatar({ name, size = 36, photo, fill = palette.noPhoto }: { name: string; size?: number; photo?: string | null; fill?: string }) {
   const frame = { width: size, height: size, borderRadius: radius.round, overflow: 'hidden' as const };
   if (photo) {
     return (
@@ -410,7 +398,7 @@ export function Avatar({ uid, name, size = 36, photo, color: preview }: { uid: s
     );
   }
   return (
-    <View accessibilityLabel={name} style={[frame, { backgroundColor: color, alignItems: 'center', justifyContent: 'center' }]}>
+    <View accessibilityLabel={name} style={[frame, { backgroundColor: fill, alignItems: 'center', justifyContent: 'center' }]}>
       <Text style={[typography.bodyStrong, { fontSize: size * 0.38, lineHeight: size * 0.5, color: palette.onAccent }]}>{initials(name)}</Text>
     </View>
   );

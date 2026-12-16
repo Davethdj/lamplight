@@ -4,7 +4,7 @@ rules_version = '2';
 // Groups have no size limit: membership is one document per person, never a list on the group.
 //
 //   users/{uid}                          profile: name, friend code, username, streak, picture,
-//                                        profile color, favorite verse
+//                                        favorite verse
 //   users/{uid}/checkins/{day}           your check-in for a day; you and your friends read it.
 //                                        Passages, note, and a photo record: how many photos and
 //                                        when the newest were posted
@@ -145,7 +145,7 @@ service cloud.firestore {
         && request.resource.data.createdAt == request.time;
       // A new username must be claimed in usernames/ in the same write, and the old one freed.
       allow update: if signedIn() && me() == uid
-        && changed().hasOnly(['name', 'streak', 'photo', 'username', 'color', 'verse'])
+        && changed().hasOnly(['name', 'streak', 'photo', 'username', 'verse'])
         && (!changed().hasAny(['username']) || (
           isUsername(request.resource.data.username)
           && getAfter(/databases/$(database)/documents/usernames/$(request.resource.data.username)).data.uid == uid
@@ -154,8 +154,6 @@ service cloud.firestore {
         && shortText(request.resource.data.name, 40)
         && validStreak(request.resource.data.streak)
         && optionalImage(request.resource.data.get('photo', null), 40000)
-        && (request.resource.data.get('color', null) == null
-          || (request.resource.data.color is int && request.resource.data.color >= 0 && request.resource.data.color < 5))
         && (request.resource.data.get('verse', null) == null || shortText(request.resource.data.verse, 120));
       allow delete: if signedIn() && me() == uid;
 

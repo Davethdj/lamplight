@@ -3,14 +3,14 @@ import { Pressable, View, type StyleProp, type ViewStyle } from 'react-native';
 import Svg, { Circle, Defs, FeGaussianBlur, Filter, LinearGradient, Path, Stop } from 'react-native-svg';
 import { partDotTone } from './domain/completion.ts';
 import { shortWeekday, parseDayKey } from './domain/dates.ts';
+import { groupColorIndex } from './domain/groups.ts';
 import { Avatar, Icon, T, styles } from './ui.tsx';
-import { completion, futureOpacity, gradients, linearGradient, palette, radius, sizes, space } from './theme.ts';
+import { completion, futureOpacity, gradients, groupColors, linearGradient, palette, radius, sizes, space } from './theme.ts';
 
 const clamp = (share: number) => Math.max(0, Math.min(1, share));
 
 /** A face's ring describes today's status, with a page-colored gap inside. */
-export function StatusAvatar({ uid, name, photo, done, size = 40 }: {
-  uid: string;
+export function StatusAvatar({ name, photo, done, size = 40 }: {
   name: string;
   photo?: string | null;
   done: boolean;
@@ -23,7 +23,7 @@ export function StatusAvatar({ uid, name, photo, done, size = 40 }: {
       style={{ padding: sizes.ring, borderRadius: radius.round, backgroundColor: done ? palette.dotGold : palette.statusGray, backgroundImage: done ? linearGradient(gradients.amber) : undefined }}
     >
       <View style={{ padding: sizes.ringGap, borderRadius: radius.round, backgroundColor: palette.background }}>
-        <Avatar uid={uid} name={name} size={size} photo={photo} />
+        <Avatar name={name} size={size} photo={photo} />
       </View>
     </View>
   );
@@ -63,7 +63,7 @@ export function Stat({ value, label, leaf }: { value: string; label: string; lea
 
 /** A group's picture, or its initials. */
 export function GroupAvatar({ id, name, photo, size = 44 }: { id: string; name: string; photo?: string | null; size?: number }) {
-  return <Avatar uid={id} name={name} size={size} photo={photo} />;
+  return <Avatar name={name} size={size} photo={photo} fill={groupColors[groupColorIndex(id, groupColors.length)]} />;
 }
 
 /** Reading progress, independent of quiet-time completion. */

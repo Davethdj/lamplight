@@ -108,7 +108,7 @@ export default function CheckInDetail() {
       style={[styles.row, { alignItems: 'flex-start', gap: space.sm, marginLeft: c.replyTo ? space.lg : 0 }]}
     >
       <Pressable accessibilityRole="button" accessibilityLabel={`${nameOf(c.uid)}’s profile`} onPress={() => router.push(`/person/${c.uid}`)}>
-        <Avatar uid={c.uid} name={nameOf(c.uid)} size={30} photo={photoOf(c.uid)} />
+        <Avatar name={nameOf(c.uid)} size={30} photo={photoOf(c.uid)} />
       </Pressable>
       <View style={{ flex: 1 }}>
         <T variant="caption" color="textSecondary">{c.uid === me ? 'You' : nameOf(c.uid)}</T>

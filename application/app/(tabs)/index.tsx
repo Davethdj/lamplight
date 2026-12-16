@@ -105,7 +105,7 @@ export default function Main() {
         <View style={[styles.row, { gap: space.md }]}>
           <Streak count={streak} personalBest={streak > 0 && myStats != null && streak >= myStats.longestStreak} />
           <Pressable accessibilityRole="button" accessibilityLabel="Your profile" onPress={() => router.push(`/person/${me}`)} hitSlop={6}>
-            <StatusAvatar uid={me} name={profile?.name ?? ''} photo={photoOf(me)} done={todayCheckIn !== null} size={34} />
+            <StatusAvatar name={profile?.name ?? ''} photo={photoOf(me)} done={todayCheckIn !== null} size={34} />
           </Pressable>
         </View>
       </View>
