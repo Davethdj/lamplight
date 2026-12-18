@@ -26,8 +26,44 @@ const SEED_SHINE = 'M27.4 51.3 C28.2 50.5 29.2 50.2 30 50.2';
 
 const drawing = { width: sprout.size, height: sprout.size, viewBox: `0 0 ${sprout.units} ${sprout.units}` };
 
-function to(value: Animated.Value, at: number, duration: number) {
-  return Animated.timing(value, { toValue: 1, delay: at, duration, easing: ease, useNativeDriver: true });
+function SproutGradient({ id }: { id: string }) {
+  return (
+    <Defs>
+      <LinearGradient id={id} x1="0.85" y1="0" x2="0.35" y2="1">
+        <Stop offset="0" stopColor={sprout.leafLight} />
+        <Stop offset="0.55" stopColor={sprout.leafMid} />
+        <Stop offset="1" stopColor={sprout.leafDark} />
+      </LinearGradient>
+    </Defs>
+  );
+}
+
+/** The sprout as a still logo, `height` points tall, cropped to its shadow, leaves and seed. */
+export function SproutMark({ height }: { height: number }) {
+  // The drawing's 60-unit box, cropped to what's in it: x 13 to 48 (the shadow 16 to 44), y 16 to 57.
+  const box = { x: 12, y: 15, width: 36, height: 43 };
+  return (
+    <Svg width={(height * box.width) / box.height} height={height} viewBox={`${box.x} ${box.y} ${box.width} ${box.height}`} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      <SproutGradient id="sprout-mark" />
+      <Ellipse cx={30} cy={55} rx={14} ry={2.2} fill={sprout.shadow} fillOpacity={sprout.shadowOpacity} />
+      <Path d={SHAPE} fill="url(#sprout-mark)" />
+      <Path d={SEED} fill={sprout.seed} />
+      <Path d={SEED_SHINE} fill="none" stroke="#FFFFFF" strokeOpacity={sprout.highlightOpacity} strokeWidth={0.8} strokeLinecap="round" />
+    </Svg>
+  );
+}
+
+/** When the intro is over: the wordmark is in place. */
+const INTRO = sprout.wordmarkAt + sprout.wordmarkFor;
+// The whole intro runs off one clock on the UI thread. Animated's `delay` waits on a JavaScript
+// timer, which fires late while the app is still starting, so each step is instead a stretch of
+// the clock, eased by sampling the app's curve (the native driver can't run an easing function).
+const STEPS = Array.from({ length: 25 }, (_, i) => i / 24);
+const EASED = STEPS.map((t) => ease(t));
+
+/** 0 to 1 over `duration` ms from `at` ms into the intro, on the app's curve. */
+function stretch(clock: Animated.Value, at: number, duration: number) {
+  return clock.interpolate({ inputRange: STEPS.map((t) => at + t * duration), outputRange: EASED, extrapolate: 'clamp' });
 }
 
 export function Sprout({ ready, onShown, onDone }: {
@@ -40,13 +76,18 @@ export function Sprout({ ready, onShown, onDone }: {
 }) {
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
-  const [seed] = useState(() => new Animated.Value(0));
-  const [grow] = useState(() => new Animated.Value(0));
-  const [growIn] = useState(() => new Animated.Value(0));
-  const [wordmark] = useState(() => new Animated.Value(0));
+  // Milliseconds into the intro, 0 to INTRO.
+  const [clock] = useState(() => new Animated.Value(0));
+  const [{ seed, grow, growIn, wordmark }] = useState(() => ({
+    seed: stretch(clock, sprout.seedAt, sprout.seedFor),
+    grow: stretch(clock, sprout.growAt, sprout.growFor),
+    growIn: stretch(clock, sprout.growAt, sprout.growFor * sprout.growFadeShare),
+    wordmark: stretch(clock, sprout.wordmarkAt, sprout.wordmarkFor),
+  }));
   const [sway] = useState(() => new Animated.Value(0));
   const [shown] = useState(() => new Animated.Value(1));
   const [introDone, setIntroDone] = useState(false);
+  const [drawn, setDrawn] = useState(false);
   const leaving = useRef(false);
   const readyNow = useRef(ready);
   const swaying = useRef<Animated.CompositeAnimation | null>(null);
@@ -56,35 +97,47 @@ export function Sprout({ ready, onShown, onDone }: {
     readyNow.current = ready;
   }, [ready]);
 
-  // Upright, back, forward, upright, again and again. It starts at rest at 0°, so it joins the
-  // end of the growth without a jump.
-  const startSway = () => {
-    const turn = (angle: number, share: number) =>
-      Animated.timing(sway, { toValue: angle, duration: sprout.swayCycle * share, easing: Easing.inOut(Easing.sin), useNativeDriver: true });
-    const run = Animated.loop(Animated.sequence([turn(-sprout.swayTurn, 0.25), turn(sprout.swayTurn, 0.5), turn(0, 0.25)]));
-    swaying.current = run;
-    run.start();
-  };
-
-  // Starts once the background has drawn, so the first frame matches the system launch screen.
-  const start = () => {
-    if (started.current) return;
-    started.current = true;
-    requestAnimationFrame(() => onShown());
+  // The intro starts once the background has drawn (so the first frame matches the system launch
+  // screen) and the app has built what's behind it, or after `appWait` if it's still loading:
+  // building it holds up the UI thread, which would make the first moments jump. Until then the
+  // screen is the still background. With Reduce Motion the finished sprout shows straight away
+  // and stays for `stillFor` before it can fade.
+  useEffect(() => {
+    if (!drawn || started.current) return;
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const show = () => {
+      started.current = true;
+      requestAnimationFrame(() => onShown());
+    };
     void whenReduceMotionKnown().then((reduce) => {
+      if (cancelled || started.current) return;
       if (reduce) {
-        [seed, grow, growIn, wordmark].forEach((v) => v.setValue(1));
-        setIntroDone(true);
+        clock.setValue(INTRO);
+        show();
+        setTimeout(() => setIntroDone(true), sprout.stillFor);
         return;
       }
-      to(seed, sprout.seedAt, sprout.seedFor).start();
-      to(growIn, sprout.growAt, sprout.growFor * sprout.growFadeShare).start();
-      to(grow, sprout.growAt, sprout.growFor).start(({ finished }) => {
-        if (finished && !readyNow.current) startSway();
-      });
-      to(wordmark, sprout.wordmarkAt, sprout.wordmarkFor).start(() => setIntroDone(true));
+      timer = setTimeout(() => {
+        show();
+        Animated.timing(clock, { toValue: INTRO, duration: INTRO, easing: Easing.linear, useNativeDriver: true }).start(() => setIntroDone(true));
+        // Once grown, if still loading: upright, back, forward, upright, again and again. It starts
+        // at rest at 0°, so it joins the growth without a jump, even if this timer runs late.
+        setTimeout(() => {
+          if (readyNow.current || leaving.current) return;
+          const turn = (angle: number, share: number) =>
+            Animated.timing(sway, { toValue: angle, duration: sprout.swayCycle * share, easing: Easing.inOut(Easing.sin), useNativeDriver: true });
+          const run = Animated.loop(Animated.sequence([turn(-sprout.swayTurn, 0.25), turn(sprout.swayTurn, 0.5), turn(0, 0.25)]));
+          swaying.current = run;
+          run.start();
+        }, sprout.growAt + sprout.growFor);
+      }, ready ? sprout.appSettle : sprout.appWait);
     });
-  };
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [drawn, ready, clock, sway, onShown]);
 
   // Loaded, and the intro over: come upright if swaying, then fade into the app.
   useEffect(() => {
@@ -109,7 +162,7 @@ export function Sprout({ ready, onShown, onDone }: {
   return (
     <Animated.View style={[StyleSheet.absoluteFill, { opacity: shown, backgroundColor: palette.background }]}>
       {/* Sized to the screen: left to itself, the picture keeps its own, smaller size. */}
-      <Image source={BACKGROUND} style={{ position: 'absolute', top: 0, left: 0, width, height }} resizeMode="cover" fadeDuration={0} onLoad={start} onError={start} />
+      <Image source={BACKGROUND} style={{ position: 'absolute', top: 0, left: 0, width, height }} resizeMode="cover" fadeDuration={0} onLoad={() => setDrawn(true)} onError={() => setDrawn(true)} />
       <View
         style={{ flex: 1, alignItems: 'center', justifyContent: 'center', paddingTop: insets.top, paddingBottom: insets.bottom }}
         accessible
@@ -139,13 +192,7 @@ export function Sprout({ ready, onShown, onDone }: {
               ]}
             >
               <Svg {...drawing}>
-                <Defs>
-                  <LinearGradient id="sprout-shape" x1="0.85" y1="0" x2="0.35" y2="1">
-                    <Stop offset="0" stopColor={sprout.leafLight} />
-                    <Stop offset="0.55" stopColor={sprout.leafMid} />
-                    <Stop offset="1" stopColor={sprout.leafDark} />
-                  </LinearGradient>
-                </Defs>
+                <SproutGradient id="sprout-shape" />
                 <Path d={SHAPE} fill="url(#sprout-shape)" />
               </Svg>
             </Animated.View>

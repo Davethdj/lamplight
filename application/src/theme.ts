@@ -205,6 +205,12 @@ export const sprout = {
   wordmarkSize: 34,
   wordmarkGap: 18,
   wordmarkRise: 10,
+  /**
+   * Before the intro, on the still background: until the app has built its first screen and
+   * `appSettle` more, or `appWait` if it's still loading by then.
+   */
+  appSettle: 250,
+  appWait: 600,
   seedAt: 100,
   seedFor: 500,
   /** The sprout scales up from `growFrom`, fading in over the first `growFadeShare` of it. */
@@ -217,6 +223,8 @@ export const sprout = {
   /** Only while still loading, once grown: upright, this far back, this far forward, upright. */
   swayTurn: 2.5,
   swayCycle: 4000,
+  /** With Reduce Motion: how long the finished sprout shows before it can fade into the app. */
+  stillFor: 1000,
   /** Into the app, once loaded and the intro is over. */
   fadeOut: 400,
 } as const;
