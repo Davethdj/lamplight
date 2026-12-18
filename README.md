@@ -41,8 +41,8 @@ what they read and what stood out to them, and choose which groups receive a cop
   slurs are refused, and the Terms of Use, agreed to at sign-in, don't allow objectionable
   content or abuse.
 - **Settings**: a daily reminder at a time you pick (skipped on days you've already logged), a
-  Sunday recap of your week, the selfie toggle, the Bible translation, and your account,
-  with the people you blocked; then Contact us, the Terms of Use and the Privacy Policy.
+  Sunday recap of your week, the selfie toggle, the Bible translation, and your account
+  (with the month you joined), with the people you blocked; then Contact us, the Terms of Use and the Privacy Policy.
 - **A website** on Firebase Hosting with a support page, the Terms and Privacy Policy, and the
   page invite links open when the app isn't installed.
 - **Widgets** for the Home Screen and Lock Screen with your streak and your groups' progress.
