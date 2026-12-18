@@ -12,7 +12,8 @@ what they read and what stood out to them, and choose which groups receive a cop
   show a dashed card that opens Join a group or Create a group.
 - **The camera** in the middle of the tab bar opens straight to the viewfinder: take several
   photos (or choose from the library), optionally with a selfie after each, then add the passage
-  and what stood out to you. If today already has an entry, you choose to add to it or replace it.
+  (Log needs at least one) and what stood out to you. If today already has an entry, you choose
+  to add to it or replace it.
   Friends see every entry. Choose groups under Share with. Both editors remember where you
   shared a saved entry. Turning a group off and confirming removes its copy and comments.
   New photo documents expire for readers after 7 days. Cleanup can happen later. Earlier
