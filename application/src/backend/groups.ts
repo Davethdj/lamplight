@@ -507,7 +507,10 @@ export function watchMyGroups(
       // Says when a membership written here reaches the server.
       { includeMetadataChanges: true },
       (snap) => {
-        failures = 0;
+        // A local snapshot on re-subscription does not mean access has recovered.
+        // Wait for a server answer before restoring memberships or resetting the delay.
+        if (failures && snap.metadata.fromCache) return;
+        if (!snap.metadata.fromCache) failures = 0;
         const seen = new Set<string>();
         for (const d of snap.docs) {
           const gid = d.ref.parent.parent?.id;
@@ -531,6 +534,15 @@ export function watchMyGroups(
         emit();
       },
       (e) => {
+        // Stop child watches and their timers. A later server answer must recreate
+        // them even if their own retry budget expired during the refusal.
+        subs.forEach((u) => u());
+        subs.clear();
+        groups.clear();
+        settled.clear();
+        roles.clear();
+        ready = false;
+        onChange([]);
         onError?.(e);
         if (stopped) return;
         const timer = setTimeout(listenMembers, Math.min(MEMBERS_RETRY_MAX_MS, GROUP_RETRY_MS * 2 ** failures));

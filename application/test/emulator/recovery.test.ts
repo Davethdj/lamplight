@@ -7,6 +7,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import type { RulesTestEnvironment } from '@firebase/rules-unit-testing';
 import { createGroup, watchMyGroups, type MyGroup } from '../../src/backend/groups.ts';
+import { getGroupCheckIn, getMyCheckIn, saveWithSharing, undoCheckIn } from '../../src/backend/checkins.ts';
 import { createProfile } from '../../src/backend/profiles.ts';
 import { dbFor, seeded, startEnv } from './env.ts';
 
@@ -67,4 +68,58 @@ test('your list of groups comes back after the server refused it, without restar
     stop();
     await loadRules(RULES);
   }
+});
+
+test('cached memberships cannot reset retry delays or revive a refused group', async () => {
+  const uid = 'warm';
+  const db = dbFor(env, uid);
+  await createProfile(db, uid, 'Sam', seeded(51));
+  await createGroup(db, { uid, name: 'Sam' }, { name: 'Existing group' }, seeded(52));
+  const seen: MyGroup[][] = [];
+  const prime = watchMyGroups(db, uid, (list) => seen.push(list));
+  try {
+    await eventually(() => seen.at(-1)?.length === 1, 6000, 'a cached group');
+  } finally {
+    prime();
+  }
+  await loadRules(REFUSE_ALL);
+  const errors: number[] = [];
+  const stop = watchMyGroups(db, uid, (list) => seen.push(list), () => errors.push(Date.now()));
+  try {
+    await eventually(() => errors.length >= 3, 12000, 'three refusals');
+    assert.ok(errors[2] - errors[1] >= 1900, 'second retry waits two seconds even with cached data');
+    assert.deepEqual(seen.at(-1), []);
+    await loadRules(RULES);
+    await eventually(() => seen.at(-1)?.[0]?.name === 'Existing group', 10000, 'restored access');
+  } finally {
+    stop();
+    await loadRules(RULES);
+  }
+});
+
+test('take back verifies membership before deleting even when the live roster is empty', async () => {
+  const uid = 'recover';
+  const db = dbFor(env, uid);
+  const day = '2026-12-16';
+  await createProfile(db, uid, 'Sam', seeded(61));
+  const group = await createGroup(db, { uid, name: 'Sam' }, { name: 'Shared' }, seeded(62));
+  const entry = { day, passages: [], note: 'Example', photos: [{ base64: 'YQ==' }] };
+  const sharing = { ids: [group.id], selected: [group.id], previous: [], unavailable: [] };
+  assert.deepEqual((await saveWithSharing(db, uid, entry, sharing)).missed, []);
+  const id = uid + '_' + day;
+  const denied = RULES.replace('match /{path=**}/members/{uid} {', 'match /{path=**}/disabledMembers/{uid} {');
+  assert.notEqual(denied, RULES);
+  await loadRules(denied);
+  try {
+    await assert.rejects(undoCheckIn(dbFor(env, uid), uid, day, []), { code: 'permission-denied' });
+  } finally {
+    await loadRules(RULES);
+  }
+  const fresh = dbFor(env, uid);
+  assert.ok(await getMyCheckIn(fresh, uid, day));
+  assert.ok(await getGroupCheckIn(fresh, group.id, id));
+  await undoCheckIn(fresh, uid, day, []);
+  const checked = dbFor(env, uid);
+  assert.equal(await getGroupCheckIn(checked, group.id, id), null);
+  assert.equal(await getMyCheckIn(checked, uid, day), null);
 });
