@@ -4,7 +4,8 @@ Wellspring (formerly Lamplight) is a free iPhone app for reading the Bible toget
 feature is available without a subscription. Friends log a quiet time (QT) each day with photos,
 what they read and what stood out to them, and choose which groups receive a copy.
 
-- **Main**: this week as seven day rings, Sunday first; up to three pinned groups (each with its
+- **Main**: this week as seven day rings, Sunday first (amber with that day's first photo inside
+  once you've read, dashed for a day you missed, faded for days to come); up to three pinned groups (each with its
   streak of days everyone in it read, and a bar of how much of the group has read today, gold
   once everyone has, with a dot for whether you have) and an All groups list to pin from; your
   QT calendar; the Bible; and this month's insights. Until you're in a group, Main and People
@@ -17,7 +18,7 @@ what they read and what stood out to them, and choose which groups receive a cop
   New photo documents expire for readers after 7 days. Cleanup can happen later. Earlier
   inline photos remain readable until removed. Local photos stay on the phone when saved.
 - **Groups** of any size, with the group's week and a monthly calendar (each day a ring of
-  who read; tap a day to see who did their QT on it), members outlined in gold once they've read
+  who read, dashed when nobody did; tap a day to see who did their QT on it), members outlined in gold once they've read
   today, stats since the group started (from the top of the page), a group history with reactions and threaded comments, a group chat with reading
   reminders, prayer requests, and Notes with this week's passage. Every group page has an Add
   member button: add friends straight in, or share the invite code.

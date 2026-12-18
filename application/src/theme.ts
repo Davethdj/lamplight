@@ -20,6 +20,8 @@ export type Palette = {
   todayCapsuleBorder: string;
   /** The empty part of today's ring, which `track` would lose against the capsule. */
   todayTrack: string;
+  /** The dashed outline of a missed day. */
+  missedStroke: string;
   sky: string;
   skyText: string;
   skyTint: string;
@@ -70,7 +72,8 @@ export const palette: Palette = {
   todayText: '#1A713B',
   todayCapsuleFill: 'rgba(67,168,90,0.12)',
   todayCapsuleBorder: 'rgba(67,168,90,0.25)',
-  todayTrack: '#B4D2BE',
+  todayTrack: '#C3D6C8',
+  missedStroke: '#A9BDB0',
   sky: '#3A9FD8',
   skyText: '#226A97',
   skyTint: 'rgba(58,159,216,0.12)',
@@ -161,6 +164,26 @@ export const sizes = {
 export const motion = {
   fade: 300,
   sheet: 350,
+  /** A ring's arc or a group bar moving to its value. */
+  draw: 700,
+  /** Between rings in a row or grid as they draw in, and at most this much in all. */
+  stagger: 40,
+  staggerMax: 400,
+  /** Amber fading in over a ring or bar that just closed. */
+  amber: 450,
+  /** The glow swelling once and settling, after the amber. */
+  swell: 1200,
+  /** Your dot scaling in after its arc or bar settles, and changing color. */
+  dot: 350,
+  dotTone: 300,
+  /** A group's "X of N" changing. */
+  count: 300,
+  /** A ring's photo fading in. */
+  photo: 200,
+  /** Home, after you log: when your groups' bars move. */
+  logBars: 1500,
+  /** The one curve for all of it: ease-out, no overshoot. */
+  curve: [0.2, 0.7, 0.2, 1] as const,
 } as const;
 
 /** Future days in calendars and weeks. */
@@ -182,9 +205,18 @@ export const completion = {
   capsulePaddingX: 6,
   capsuleBorder: 1,
   amberGlow: '0 0 5px rgba(245,184,65,0.55)',
+  /** The glow at the top of its one swell: twice as wide. */
+  amberGlowSwell: '0 0 10px rgba(245,184,65,0.75)',
   amberGlowColor: '#F5B841',
   amberGlowOpacity: 0.55,
   amberBlur: 5,
+  /** A missed day: a dashed ring instead of the track, scaled with the ring from ringSize. */
+  missedStroke: 2.2,
+  missedCalendarStroke: 1.8,
+  missedDash: 3.2,
+  missedGap: 3.6,
+  /** A done day's photo sits this far inside the ring's stroke. */
+  photoInset: 2,
   groupCardFill: 'rgba(255,255,255,0.85)',
   groupAvatar: 36,
   groupCardPaddingY: 12,
