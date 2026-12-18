@@ -1,4 +1,8 @@
-# Backend: Firebase
+# Wellspring backend on Firebase
+
+**Release on hold.** Use the local demo emulator for checks. Deployment and migration
+instructions are for the release owner after separate authorization and confirmation of
+the existing project and migration state. See the [source of truth](../SOURCE-OF-TRUTH.md).
 
 Wellspring keeps profiles, friends, groups, check-ins, comments and chat in Cloud Firestore, and
 signs people in with Sign in with Apple through Firebase Authentication. Everything the app
@@ -20,18 +24,22 @@ not in each other's contacts is awkward, and it can only be tested on a Mac with
 
 Signing in to Firebase and accepting its terms are yours to do.
 
-1. Open https://console.firebase.google.com with your Google account and choose
-   **Create a project**. Any name works, for example `lamplight`. Google Analytics can stay off.
+1. For an existing installation, confirm the project with the owner before proceeding.
+   Only for an authorized new environment, open https://console.firebase.google.com and
+   choose **Create a project**. The display name can be Wellspring. Keep existing project IDs
+   and hosting domains unchanged. Google Analytics can stay off.
 2. **Build > Authentication > Get started > Sign-in method > Apple > Enable > Save.**
-   Signing in on an iPhone works without the other fields. Deleting an account also revokes the
-   person's Sign in with Apple, which App Review expects, and Firebase's
-   [guide](https://firebase.google.com/docs/auth/ios/apple#token_revocation) says to fill them in
-   first: the **Services ID**, and under **OAuth code flow configuration** the **Apple Team ID**,
-   **Key ID** and **private key**. Make the Services ID and a Sign in with Apple key under
-   Certificates, Identifiers & Profiles on developer.apple.com. Paste the key into Firebase only,
-   never into the repository. Check it by deleting a test account on an iPhone: Wellspring should
-   be gone from Settings > your name > Sign in with Apple. If the revoke failed, the app says
-   that Wellspring may still be listed there.
+   When deleting an account, Wellspring attempts to revoke the Sign in with Apple token.
+   Account deletion can succeed even if revocation fails. In that case, the app tells the
+   person that Wellspring may still be listed under Sign in with Apple.
+
+   For an authorized setup, follow Firebase's
+   [token revocation guide](https://firebase.google.com/docs/auth/ios/apple#token_revocation).
+   The setup fields include the **Services ID** and, under **OAuth code flow configuration**,
+   the **Apple Team ID**, **Key ID** and **private key**. Keep the key out of the repository.
+
+   During an authorized iPhone test, record account deletion and Apple revocation separately.
+   Check Settings > your name > Sign in with Apple and record whether Wellspring is still listed.
 3. **Build > Firestore Database > Create database.** Pick a location near your testers
    (for example `nam5 (United States)`) and start in **production mode**.
 4. Put the data rules and indexes in place, from `application/`:

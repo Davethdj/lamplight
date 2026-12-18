@@ -1,6 +1,7 @@
-# Lamplight collaboration
+# Wellspring collaboration
 
-Read `README.md`, then `docs/BACKEND.md` and `docs/TESTFLIGHT.md` for the area you touch.
+Read `README.md` and [the source of truth](SOURCE-OF-TRUTH.md), then `docs/BACKEND.md`
+and `docs/TESTFLIGHT.md` for the area you touch.
 Where a doc disagrees with the code, trust the code and fix the doc in the same change.
 
 ## Boundaries
@@ -18,9 +19,9 @@ Where a doc disagrees with the code, trust the code and fix the doc in the same 
 
 - Branch from `main`; one topic per pull request.
 - Merge only when CI is green and the other person (@nmapaye or @Davethdj) has reviewed.
-  CODEOWNERS requests @nmapaye on every pull request. The private free plan cannot enforce
-  this, so it is a team rule.
-- Squash merge only. Delete the branch after merging.
+  `.github/CODEOWNERS` lists @nmapaye for all files.
+- Squash merge only. Normally delete the branch after merging. For the Wellspring
+  consolidation, retain all branches and worktrees until Nathan approves removal.
 - Include verification evidence: the commands run and their counts.
 
 ## Verification

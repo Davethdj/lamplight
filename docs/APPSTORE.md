@@ -1,4 +1,7 @@
-# App Store submission
+# Wellspring App Store submission
+
+**Release on hold.** These are reference notes. See the [source of truth](../SOURCE-OF-TRUTH.md)
+before doing any release work.
 
 What's in the app for App Review, and what goes in App Store Connect. Nathan is the account
 holder and David is an App Manager. `docs/TESTFLIGHT.md` covers the build and upload.
@@ -16,7 +19,7 @@ against the exact candidate before submission.
 | A way to block abusive users (1.2) | Block in the same menus and on profiles, which also files a report; Settings > Blocked people |
 | Filtering objectionable content (1.2) | Posts, names, usernames, group names and verses with strong profanity or slurs are refused (`application/src/domain/moderation.ts`) |
 | Contact information (1.2) | Settings > Help and policies > Contact us, the website's home page, and the end of both policies |
-| Account deletion in the app (5.1.1) | Settings > Delete account also attempts to revoke Apple access. Check revocation separately because Wellspring account deletion can succeed without it. |
+| Account deletion in the app (5.1.1) | Settings > Delete account. Apple token revocation can fail separately. Verify both outcomes as described in [the backend notes](BACKEND.md). |
 | Privacy policy in the app and on the web (5.1.1) | Settings > Help and policies > Privacy Policy, and `/privacy` on the website |
 | Sign in with Apple (4.8) | The only sign-in |
 | A privacy manifest and purpose strings (5.1.1) | `application/app.json`: see the App Privacy section below; camera and photo prompts say what they're for. The widget has its own manifest in `application/targets/widget/PrivacyInfo.xcprivacy` |
@@ -43,19 +46,19 @@ against the exact candidate before submission.
    Note the group code for the review notes.
 5. Build, archive and upload version 1.0.0 as in `docs/TESTFLIGHT.md`, and try it from
    TestFlight on a clean iPhone.
-6. Once the app record exists, its App Store link is
+6. The existing app record's App Store link takes the form
    `https://apps.apple.com/app/id<Apple ID>` (App Information > Apple ID). Put it in
    `EXPO_PUBLIC_APP_STORE_URL` and deploy the website again, so invite pages link to it.
 
 ## App Store Connect
 
 **App Information**
-- Name: Wellspring: Read Together ("Wellspring" alone is taken). The name under the icon stays
-  Wellspring.
+- Keep the listing name **Wellspring: Read Together**. The name under the icon stays Wellspring.
 - Subtitle (30 characters): Read the Bible with friends
 - Category: Reference, with Lifestyle second.
-- Content rights: the app shows no third-party content. The Bible translations are public
-  domain.
+- **Content rights require review.** Before answering in App Store Connect, the release
+  owner must verify the rights to the bundled Bible translations and any other third-party
+  content, and review how the app handles user posts. Leave the answer pending until then.
 - Age rating: 13+. Yes to user-generated content and to messaging and chat, No or None to the
   rest. Apple works that out as 4+, and "Override to Higher Age Rating" raises it: Apple requires
   the rating to match the minimum age in the Terms, which is 13 (`MINIMUM_AGE` in

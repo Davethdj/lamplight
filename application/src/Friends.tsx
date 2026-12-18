@@ -5,6 +5,7 @@ import { router, useFocusEffect } from 'expo-router';
 import { friendsCheckInsOn } from './backend/checkins.ts';
 import type { CheckIn } from './backend/types.ts';
 import { formatPassages } from './domain/passages.ts';
+import { resolvePeopleSearch } from './domain/peopleSearch.ts';
 import { extendStreak, liveStreak } from './domain/streaks.ts';
 import { useReady } from './session.tsx';
 import { StatusAvatar, Streak } from './progress.tsx';
@@ -13,6 +14,14 @@ import { Card, Chevron, T, styles } from './ui.tsx';
 
 /** Friends whose day is looked up, one read each. Past this, they show without today's status. */
 const FRIENDS_LOOKED_UP = 50;
+
+/** Keep a query only while the person can see and clear the search field. */
+export function usePeopleSearch(...lists: (readonly string[])[]) {
+  const [input, setQuery] = useState('');
+  const search = resolvePeopleSearch(input, ...lists);
+  if (input !== search.query) setQuery(search.query);
+  return { ...search, setQuery };
+}
 
 /** A person with their face, name and leaf streak, or whatever `children` puts on the right. */
 export function PersonRow({ uid, subtitle, children, onPress }: { uid: string; subtitle?: string; children?: React.ReactNode; onPress?: () => void }) {
@@ -42,19 +51,32 @@ export function PersonRow({ uid, subtitle, children, onPress }: { uid: string; s
  */
 function useFriendsToday() {
   const { db, today, friends, nameOf } = useReady();
-  const [read, setRead] = useState<Record<string, CheckIn | null>>({});
+  const [result, setResult] = useState<{
+    db: typeof db;
+    today: typeof today;
+    key: string;
+    read: Record<string, CheckIn | null>;
+  }>();
   const byName = useMemo(() => [...friends].sort((a, b) => nameOf(a).localeCompare(nameOf(b))), [friends, nameOf]);
   const key = byName.slice(0, FRIENDS_LOOKED_UP).join(',');
 
-  const load = useCallback(async () => {
-    if (key) setRead(await friendsCheckInsOn(db, key.split(','), today));
-  }, [db, key, today]);
   useFocusEffect(
     useCallback(() => {
-      load().catch(() => undefined);
-    }, [load]),
+      if (!key) return;
+      // The list or day can change before a previous lookup finishes.
+      let current = true;
+      friendsCheckInsOn(db, key.split(','), today)
+        .then((read) => {
+          if (current) setResult({ db, today, key, read });
+        })
+        .catch(() => undefined);
+      return () => {
+        current = false;
+      };
+    }, [db, key, today]),
   );
 
+  const read = result && result.db === db && result.today === today && result.key === key ? result.read : {};
   const ordered = [...byName.filter((u) => read[u]), ...byName.filter((u) => !read[u])];
   return { ordered, read };
 }
@@ -74,13 +96,15 @@ export function FriendsStrip() {
   );
 }
 
-/** Every friend with what they read today and their streak. */
-export function FriendsList() {
+/** Friends with what they read today and their streak, narrowed to `only` when searching. */
+export function FriendsList({ only }: { only?: readonly string[] }) {
   const { today, profiles, nameOf, photoOf } = useReady();
   const { ordered, read } = useFriendsToday();
+  // Keep the focus effect mounted across empty searches without showing an empty card.
+  if (only?.length === 0) return null;
   return (
     <Card>
-      {ordered.map((uid) => {
+      {(only ?? ordered).map((uid) => {
         const checkIn = read[uid];
         const looked = uid in read;
         const streak = checkIn ? extendStreak(profiles[uid]?.streak, today).count : liveStreak(profiles[uid]?.streak, today);
