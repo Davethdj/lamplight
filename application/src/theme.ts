@@ -186,6 +186,41 @@ export const motion = {
   curve: [0.2, 0.7, 0.2, 1] as const,
 } as const;
 
+/**
+ * The launch screen: a sprout grows from a seed, then the wordmark rises in. Sizes are in the
+ * sprout's 60-unit drawing, which shows at `size` points. Times are in ms from when it appears.
+ */
+export const sprout = {
+  size: 120,
+  units: 60,
+  seed: '#8C6A3E',
+  stem: '#2E9E4F',
+  stemWidth: 2.6,
+  leafLight: '#8FE07A',
+  leafDark: '#2E9E4F',
+  shadow: '#43A85A',
+  shadowOpacity: 0.18,
+  wordmarkSize: 34,
+  wordmarkGap: 18,
+  wordmarkRise: 10,
+  seedAt: 100,
+  seedFor: 500,
+  stemAt: 500,
+  stemFor: 800,
+  leftLeafAt: 1100,
+  rightLeafAt: 1300,
+  leafFor: 600,
+  leafTurn: 20,
+  wordmarkAt: 1600,
+  wordmarkFor: 600,
+  /** While still loading: the sway starts here, turns this far each way, over this long a cycle. */
+  swayAt: 1800,
+  swayTurn: 2.5,
+  swayCycle: 3200,
+  /** Into the app, once loaded and the intro is over. */
+  fadeOut: 400,
+} as const;
+
 /** Future days in calendars and weeks. */
 export const futureOpacity = 0.35;
 export const completion = {

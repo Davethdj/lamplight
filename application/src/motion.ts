@@ -18,7 +18,15 @@ function setReduceMotion(on: boolean) {
   reduceMotion = on;
   reduceListeners.forEach((l) => l());
 }
-AccessibilityInfo.isReduceMotionEnabled().then(setReduceMotion, () => undefined);
+const reduceMotionKnown = AccessibilityInfo.isReduceMotionEnabled().then((on) => {
+  setReduceMotion(on);
+  return on;
+}, () => false);
+
+/** The Reduce Motion setting, once the system has said it (at launch it isn't known straight away). */
+export function whenReduceMotionKnown(): Promise<boolean> {
+  return reduceMotionKnown.then(() => reduceMotion);
+}
 AccessibilityInfo.addEventListener('reduceMotionChanged', setReduceMotion);
 
 function subscribeReduceMotion(listener: () => void) {
@@ -33,11 +41,31 @@ export function useReduceMotion(): boolean {
   return useSyncExternalStore(subscribeReduceMotion, () => reduceMotion);
 }
 
+// The launch screen covers the app until it fades; until then no screen counts as in view, so
+// rings draw in as the app appears rather than behind it.
+let launchCovering = true;
+const coverListeners = new Set<() => void>();
+
+/** Called as the launch screen starts to fade, or when it won't show. */
+export function uncoverLaunch(): void {
+  if (!launchCovering) return;
+  launchCovering = false;
+  coverListeners.forEach((l) => l());
+}
+
+function subscribeCover(listener: () => void) {
+  coverListeners.add(listener);
+  return () => {
+    coverListeners.delete(listener);
+  };
+}
+
 /**
  * Counts visits to the screen this is on: it goes up each time the screen comes into view, and is
  * null while the screen is out of view, so values that change meanwhile wait for the next visit.
  */
 export function useVisit(): number | null {
+  const covered = useSyncExternalStore(subscribeCover, () => launchCovering);
   const [visit, setVisit] = useState(0);
   const [inView, setInView] = useState(false);
   useFocusEffect(
@@ -47,7 +75,7 @@ export function useVisit(): number | null {
       return () => setInView(false);
     }, []),
   );
-  return inView && visit > 0 ? visit : null;
+  return inView && !covered && visit > 0 ? visit : null;
 }
 
 let loggedAt = 0;
