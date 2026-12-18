@@ -187,17 +187,19 @@ export const motion = {
 } as const;
 
 /**
- * The launch screen: a sprout grows from a seed, then the wordmark rises in. Sizes are in the
- * sprout's 60-unit drawing, which shows at `size` points. Times are in ms from when it appears.
+ * The launch screen: a seed appears, the sprout grows out of it as one piece, then the wordmark
+ * rises in. Sizes are in the sprout's 60-unit drawing (the same as assets/icon.svg), which shows
+ * at `size` points. Times are in ms from when it appears.
  */
 export const sprout = {
   size: 120,
   units: 60,
+  /** The sprout's one gradient, from the top right of its shape to the bottom left. */
+  leafLight: '#A3E86A',
+  leafMid: '#3DAA55',
+  leafDark: '#1E7D3D',
   seed: '#8C6A3E',
-  stem: '#2E9E4F',
-  stemWidth: 2.6,
-  leafLight: '#8FE07A',
-  leafDark: '#2E9E4F',
+  highlightOpacity: 0.45,
   shadow: '#43A85A',
   shadowOpacity: 0.18,
   wordmarkSize: 34,
@@ -205,18 +207,16 @@ export const sprout = {
   wordmarkRise: 10,
   seedAt: 100,
   seedFor: 500,
-  stemAt: 500,
-  stemFor: 800,
-  leftLeafAt: 1100,
-  rightLeafAt: 1300,
-  leafFor: 600,
-  leafTurn: 20,
+  /** The sprout scales up from `growFrom`, fading in over the first `growFadeShare` of it. */
+  growAt: 500,
+  growFor: 1100,
+  growFrom: 0.15,
+  growFadeShare: 0.25,
   wordmarkAt: 1600,
   wordmarkFor: 600,
-  /** While still loading: the sway starts here, turns this far each way, over this long a cycle. */
-  swayAt: 1800,
+  /** Only while still loading, once grown: upright, this far back, this far forward, upright. */
   swayTurn: 2.5,
-  swayCycle: 3200,
+  swayCycle: 4000,
   /** Into the app, once loaded and the intro is over. */
   fadeOut: 400,
 } as const;

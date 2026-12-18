@@ -1,11 +1,11 @@
-// The launch screen: a seed settles, a stem draws up, two leaves unfurl and the wordmark rises
-// in. While the app is still loading after that, the sprout sways; once it's loaded it settles and
-// fades into the app. Its background is the same image as the system launch screen, so the
-// handoff from one to the other doesn't show. Everything moves on the UI thread.
+// The launch screen: a seed appears, the sprout grows out of its top as one piece and the wordmark
+// rises in. While the app is still loading after that, the sprout sways; once it's loaded it comes
+// upright and fades into the app. Its background is the same image as the system launch screen,
+// so the handoff from one to the other doesn't show. Everything moves on the UI thread.
 import { useEffect, useRef, useState } from 'react';
 import { Animated, Easing, Image, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Svg, { Circle, Defs, Ellipse, LinearGradient, Path, Stop } from 'react-native-svg';
+import Svg, { Defs, Ellipse, LinearGradient, Path, Stop } from 'react-native-svg';
 import { ease, uncoverLaunch, whenReduceMotionKnown } from './motion.ts';
 import { fonts, palette, sprout } from './theme.ts';
 
@@ -13,20 +13,20 @@ const BACKGROUND = require('../assets/launch-background.png');
 
 /** From the sprout's 60-unit drawing to points. */
 const pt = (units: number) => (units * sprout.size) / sprout.units;
-const SEED = { x: pt(30), y: pt(52) };
-/** Where each leaf meets the stem: its pivot as it unfurls. */
-const LEFT_JOINT = { x: pt(30), y: pt(36) };
-const RIGHT_JOINT = { x: pt(30), y: pt(30) };
-/** The stem's tip with its round cap, to the bottom of the seed: the window that reveals it. */
-const STEM_TOP = pt(28) - pt(sprout.stemWidth) / 2;
-const STEM_WINDOW = SEED.y + pt(3) - STEM_TOP;
+/** The top of the seed: the sprout grows and sways around it. */
+const BASE: [number, number, number] = [pt(30), pt(50), 0];
+/** The middle of the seed, which it scales in around. */
+const SEED_CENTER: [number, number, number] = [pt(30), pt(52.15), 0];
 
-const LEFT_LEAF = 'M30 36 C30 28 24 22 13 23 C14 32 21 36 30 36Z';
-const RIGHT_LEAF = 'M30 30 C30 22 36 15 48 16 C47 25 40 30 30 30Z';
+/** Stem and both leaves, one shape (the same as assets/icon.svg). */
+const SHAPE =
+  'M13.00 23.00 L13.19 24.31 L13.48 25.56 L13.84 26.72 L14.54 28.32 L15.10 29.31 L15.74 30.23 L16.45 31.07 L17.63 32.20 L18.50 32.87 L19.43 33.48 L20.42 34.02 L22.00 34.70 L23.12 35.07 L24.28 35.38 L26.10 35.73 L28.28 35.95 L28.49 36.02 L28.64 36.18 L28.70 36.40 L28.72 50.43 L28.91 50.90 L29.30 51.29 L29.77 51.48 L30.27 51.47 L30.70 51.29 L31.07 50.94 L31.21 50.68 L31.30 50.21 L31.30 31.39 L31.37 31.15 L31.57 30.98 L31.69 30.95 L33.77 30.60 L35.25 30.25 L36.63 29.84 L37.96 29.35 L39.18 28.80 L40.35 28.18 L41.93 27.13 L42.90 26.35 L43.78 25.51 L44.58 24.60 L45.62 23.14 L46.23 22.08 L46.97 20.41 L47.37 19.21 L47.81 17.33 L48.00 16.00 L46.25 15.91 L44.57 15.95 L42.98 16.10 L41.47 16.36 L40.06 16.73 L38.71 17.20 L37.46 17.76 L35.74 18.77 L34.71 19.54 L33.74 20.40 L32.87 21.32 L31.72 22.82 L31.06 23.89 L30.24 25.59 L29.60 27.39 L29.15 29.19 L28.94 29.42 L28.83 29.48 L28.59 29.50 L28.37 29.38 L27.83 28.55 L27.18 27.68 L26.44 26.87 L25.62 26.12 L24.72 25.44 L23.74 24.84 L22.11 24.07 L20.92 23.66 L19.66 23.33 L17.61 23.01 L15.39 22.89Z';
+const SEED = 'M26 52.6 C26 50.4 27.8 49.4 30 49.4 C32.2 49.4 34 50.4 34 52.6 C34 54.2 32.2 54.9 30 54.9 C27.8 54.9 26 54.2 26 52.6Z';
+const SEED_SHINE = 'M27.4 51.3 C28.2 50.5 29.2 50.2 30 50.2';
 
 const drawing = { width: sprout.size, height: sprout.size, viewBox: `0 0 ${sprout.units} ${sprout.units}` };
 
-function grow(value: Animated.Value, at: number, duration: number) {
+function to(value: Animated.Value, at: number, duration: number) {
   return Animated.timing(value, { toValue: 1, delay: at, duration, easing: ease, useNativeDriver: true });
 }
 
@@ -41,9 +41,8 @@ export function Sprout({ ready, onShown, onDone }: {
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
   const [seed] = useState(() => new Animated.Value(0));
-  const [stem] = useState(() => new Animated.Value(0));
-  const [leftLeaf] = useState(() => new Animated.Value(0));
-  const [rightLeaf] = useState(() => new Animated.Value(0));
+  const [grow] = useState(() => new Animated.Value(0));
+  const [growIn] = useState(() => new Animated.Value(0));
   const [wordmark] = useState(() => new Animated.Value(0));
   const [sway] = useState(() => new Animated.Value(0));
   const [shown] = useState(() => new Animated.Value(1));
@@ -57,6 +56,16 @@ export function Sprout({ ready, onShown, onDone }: {
     readyNow.current = ready;
   }, [ready]);
 
+  // Upright, back, forward, upright, again and again. It starts at rest at 0°, so it joins the
+  // end of the growth without a jump.
+  const startSway = () => {
+    const turn = (angle: number, share: number) =>
+      Animated.timing(sway, { toValue: angle, duration: sprout.swayCycle * share, easing: Easing.inOut(Easing.sin), useNativeDriver: true });
+    const run = Animated.loop(Animated.sequence([turn(-sprout.swayTurn, 0.25), turn(sprout.swayTurn, 0.5), turn(0, 0.25)]));
+    swaying.current = run;
+    run.start();
+  };
+
   // Starts once the background has drawn, so the first frame matches the system launch screen.
   const start = () => {
     if (started.current) return;
@@ -64,33 +73,20 @@ export function Sprout({ ready, onShown, onDone }: {
     requestAnimationFrame(() => onShown());
     void whenReduceMotionKnown().then((reduce) => {
       if (reduce) {
-        [seed, stem, leftLeaf, rightLeaf, wordmark].forEach((v) => v.setValue(1));
+        [seed, grow, growIn, wordmark].forEach((v) => v.setValue(1));
         setIntroDone(true);
         return;
       }
-      Animated.parallel([
-        grow(seed, sprout.seedAt, sprout.seedFor),
-        grow(stem, sprout.stemAt, sprout.stemFor),
-        grow(leftLeaf, sprout.leftLeafAt, sprout.leafFor),
-        grow(rightLeaf, sprout.rightLeafAt, sprout.leafFor),
-        grow(wordmark, sprout.wordmarkAt, sprout.wordmarkFor),
-      ]).start(() => setIntroDone(true));
-      setTimeout(() => {
-        if (readyNow.current) return;
-        const half = sprout.swayCycle / 2;
-        const turn = (to: number, duration: number) =>
-          Animated.timing(sway, { toValue: to, duration, easing: Easing.inOut(Easing.sin), useNativeDriver: true });
-        const run = Animated.sequence([
-          turn(sprout.swayTurn, half / 2),
-          Animated.loop(Animated.sequence([turn(-sprout.swayTurn, half), turn(sprout.swayTurn, half)])),
-        ]);
-        swaying.current = run;
-        run.start();
-      }, sprout.swayAt);
+      to(seed, sprout.seedAt, sprout.seedFor).start();
+      to(growIn, sprout.growAt, sprout.growFor * sprout.growFadeShare).start();
+      to(grow, sprout.growAt, sprout.growFor).start(({ finished }) => {
+        if (finished && !readyNow.current) startSway();
+      });
+      to(wordmark, sprout.wordmarkAt, sprout.wordmarkFor).start(() => setIntroDone(true));
     });
   };
 
-  // Loaded, and the intro over: settle to upright, then fade into the app.
+  // Loaded, and the intro over: come upright if swaying, then fade into the app.
   useEffect(() => {
     if (!ready || !introDone || leaving.current) return;
     leaving.current = true;
@@ -110,15 +106,6 @@ export function Sprout({ ready, onShown, onDone }: {
     });
   }, [ready, introDone, shown, sway, onDone]);
 
-  const reveal = stem.interpolate({ inputRange: [0, 1], outputRange: [STEM_WINDOW, 0] });
-  const leaf = (value: Animated.Value, turn: number, joint: { x: number; y: number }) => ({
-    transformOrigin: [joint.x, joint.y, 0],
-    transform: [
-      { rotate: value.interpolate({ inputRange: [0, 1], outputRange: [`${turn}deg`, '0deg'] }) },
-      { scale: value },
-    ],
-  });
-
   return (
     <Animated.View style={[StyleSheet.absoluteFill, { opacity: shown, backgroundColor: palette.background }]}>
       {/* Sized to the screen: left to itself, the picture keeps its own, smaller size. */}
@@ -129,57 +116,45 @@ export function Sprout({ ready, onShown, onDone }: {
         accessibilityLabel="Wellspring"
       >
         <View style={{ width: sprout.size, height: sprout.size }}>
+          {/* Back to front: the shadow, the sprout, then the seed it grows out of. */}
           <Animated.View style={[StyleSheet.absoluteFill, { opacity: seed }]}>
             <Svg {...drawing}>
-              <Ellipse cx={30} cy={54} rx={14} ry={2.5} fill={sprout.shadow} fillOpacity={sprout.shadowOpacity} />
+              <Ellipse cx={30} cy={55} rx={14} ry={2.2} fill={sprout.shadow} fillOpacity={sprout.shadowOpacity} />
             </Svg>
           </Animated.View>
-          <Animated.View style={[StyleSheet.absoluteFill, { opacity: seed, transformOrigin: [SEED.x, SEED.y, 0], transform: [{ scale: seed }] }]}>
-            <Svg {...drawing}>
-              <Circle cx={30} cy={52} r={3} fill={sprout.seed} />
-            </Svg>
-          </Animated.View>
-          {/* The stem and leaves sway together around the stem's base. */}
           <Animated.View
             style={[
               StyleSheet.absoluteFill,
-              {
-                transformOrigin: [SEED.x, SEED.y, 0],
-                transform: [{ rotate: sway.interpolate({ inputRange: [-10, 10], outputRange: ['-10deg', '10deg'] }) }],
-              },
+              { transformOrigin: BASE, transform: [{ rotate: sway.interpolate({ inputRange: [-10, 10], outputRange: ['-10deg', '10deg'] }) }] },
             ]}
           >
-            {/* A window that slides up over the stem while the stem holds still: it draws upward. */}
-            <Animated.View style={{ position: 'absolute', left: 0, right: 0, top: STEM_TOP, height: STEM_WINDOW, overflow: 'hidden', transform: [{ translateY: reveal }] }}>
-              <Animated.View style={{ position: 'absolute', left: 0, top: -STEM_TOP, transform: [{ translateY: Animated.multiply(reveal, -1) }] }}>
-                <Svg {...drawing}>
-                  <Path d="M30 52 C30 44 30 36 30 28" stroke={sprout.stem} strokeWidth={sprout.stemWidth} strokeLinecap="round" fill="none" />
-                </Svg>
-              </Animated.View>
-            </Animated.View>
-            <Animated.View style={[StyleSheet.absoluteFill, leaf(leftLeaf, sprout.leafTurn, LEFT_JOINT)]}>
+            <Animated.View
+              style={[
+                StyleSheet.absoluteFill,
+                {
+                  opacity: growIn,
+                  transformOrigin: BASE,
+                  transform: [{ scale: grow.interpolate({ inputRange: [0, 1], outputRange: [sprout.growFrom, 1] }) }],
+                },
+              ]}
+            >
               <Svg {...drawing}>
                 <Defs>
-                  <LinearGradient id="sprout-left" x1="0" y1="0" x2="1" y2="1">
+                  <LinearGradient id="sprout-shape" x1="0.85" y1="0" x2="0.35" y2="1">
                     <Stop offset="0" stopColor={sprout.leafLight} />
+                    <Stop offset="0.55" stopColor={sprout.leafMid} />
                     <Stop offset="1" stopColor={sprout.leafDark} />
                   </LinearGradient>
                 </Defs>
-                <Path d={LEFT_LEAF} fill="url(#sprout-left)" />
+                <Path d={SHAPE} fill="url(#sprout-shape)" />
               </Svg>
             </Animated.View>
-            <Animated.View style={[StyleSheet.absoluteFill, leaf(rightLeaf, -sprout.leafTurn, RIGHT_JOINT)]}>
-              <Svg {...drawing}>
-                <Defs>
-                  {/* Mirrored, so both leaves are lightest at their tips. */}
-                  <LinearGradient id="sprout-right" x1="1" y1="0" x2="0" y2="1">
-                    <Stop offset="0" stopColor={sprout.leafLight} />
-                    <Stop offset="1" stopColor={sprout.leafDark} />
-                  </LinearGradient>
-                </Defs>
-                <Path d={RIGHT_LEAF} fill="url(#sprout-right)" />
-              </Svg>
-            </Animated.View>
+          </Animated.View>
+          <Animated.View style={[StyleSheet.absoluteFill, { opacity: seed, transformOrigin: SEED_CENTER, transform: [{ scale: seed }] }]}>
+            <Svg {...drawing}>
+              <Path d={SEED} fill={sprout.seed} />
+              <Path d={SEED_SHINE} fill="none" stroke="#FFFFFF" strokeOpacity={sprout.highlightOpacity} strokeWidth={0.8} strokeLinecap="round" />
+            </Svg>
           </Animated.View>
         </View>
         <Animated.Text
